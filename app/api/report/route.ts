@@ -4,7 +4,8 @@ import { getMemberships, getUser, isPlatformAdmin, type User } from "../../../li
 import { fail, json, readJson, sameOrigin } from "../../../lib/server/http";
 import { allow } from "../../../lib/server/rate-limit";
 import { mailReady, sendMail } from "../../../lib/server/mailer";
-import { lastMonth, monthlyReport, monthStart, nextMonth, prevMonth, reportMail, validMonth } from "../../../lib/server/monthly-report";
+import { lastMonth, monthlyReport, reportMail, validMonth } from "../../../lib/server/monthly-report";
+import { reportMonths, thisMonth } from "../../../lib/report-month";
 
 export const dynamic = "force-dynamic";
 
@@ -19,13 +20,10 @@ async function reportBusiness(db: D1Database, user: User, wanted: string | null)
   return { owned, pick };
 }
 
-/** Months with a report: from the business's first month to last month, newest first (at most 12). */
-async function months(db: D1Database, business: string): Promise<string[]> {
+/** Months with a report: this month so far, then back to the business's first month (newest first, at most 12). */
+async function months(db: D1Database, business: string): Promise<{ list: string[]; first: string }> {
   const row = await db.prepare("SELECT created FROM businesses WHERE id = ?").bind(business).first<{ created: string }>();
-  const out: string[] = [];
-  let m = lastMonth();
-  while (out.length < 12 && row && monthStart(nextMonth(m)) > row.created) { out.push(m); m = prevMonth(m); }
-  return out;
+  return reportMonths(row?.created ?? new Date().toISOString());
 }
 
 // GET /api/report?business=…&month=2026-10 → last month's report (or the month asked for).
@@ -36,12 +34,12 @@ export async function GET(request: Request) {
   const q = new URL(request.url).searchParams;
   const { owned, pick } = await reportBusiness(db, user, q.get("business"));
   if (!pick) return fail("forbidden", 403, "Owner permission required");
-  const list = await months(db, pick.id);
-  const month = validMonth(q.get("month")) ? q.get("month")! : list[0] ?? lastMonth();
+  const { list, first } = await months(db, pick.id);
+  const month = validMonth(q.get("month")) ? q.get("month")! : first;
   const report = await monthlyReport(db, pick.id, month);
   if (!report) return fail("not_found", 404);
   const b = await db.prepare("SELECT report_email FROM businesses WHERE id = ?").bind(pick.id).first<{ report_email: number }>();
-  return json({ report, months: list, businesses: owned, email: { on: b?.report_email !== 0, ready: mailReady(env) }, to: user.email });
+  return json({ report, months: list, current: thisMonth(), businesses: owned, email: { on: b?.report_email !== 0, ready: mailReady(env) }, to: user.email });
 }
 
 // POST { action: "send_me", business, month } → the report to the signed-in user's own email (to see it before the 1st).

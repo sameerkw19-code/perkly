@@ -24,10 +24,26 @@ export function nextMonth(ym: string): string {
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 }
 
+/** This month, in Israel (still going on). */
+export function thisMonth(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit" }).format(now).slice(0, 7);
+}
+
 /** The last full month, in Israel. */
 export function lastMonth(now = new Date()): string {
-  const ym = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit" }).format(now).slice(0, 7);
-  return prevMonth(ym);
+  return prevMonth(thisMonth(now));
+}
+
+/**
+ * The months to pick from: this month so far, then each full month back to the business's first (at most 12). The one
+ * shown first: the last full month (the emailed report), or this month for a business that opened this month.
+ */
+export function reportMonths(created: string, now = new Date()): { list: string[]; first: string } {
+  const list: string[] = [];
+  let m = thisMonth(now);
+  while (list.length < 12 && monthStart(nextMonth(m)) > created) { list.push(m); m = prevMonth(m); }
+  if (!list.length) list.push(thisMonth(now));
+  return { list, first: list[1] ?? list[0] };
 }
 
 export function validMonth(v: unknown): v is string {

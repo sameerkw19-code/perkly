@@ -60,8 +60,10 @@ export async function monthlyReport(db: D1Database, businessId: string, ym: stri
   const start = monthStart(ym);
   const end = monthStart(nextMonth(ym));
   const before = monthStart(prevMonth(ym));
-  const awayCut = new Date(Date.parse(end) - AWAY_DAYS * 86_400_000).toISOString();
-  const lostCut = new Date(Date.parse(end) - LOST_DAYS * 86_400_000).toISOString();
+  // For this month (still going on), "away" is counted from today, not from the month's end.
+  const until = Math.min(Date.parse(end), Date.now());
+  const awayCut = new Date(until - AWAY_DAYS * 86_400_000).toISOString();
+  const lostCut = new Date(until - LOST_DAYS * 86_400_000).toISOString();
   const [now, prev, customers, friends, messages, away] = await Promise.all([
     stats(db, b.id, start, end),
     stats(db, b.id, before, start),

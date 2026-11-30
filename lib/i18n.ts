@@ -244,6 +244,8 @@ const words: Record<string, Entry> = {
   rpPurchases: ["קניות", "مشتريات", "Purchases"],
   rpSales: ["סכום הקניות", "مجموع المشتريات", "Sales"],
   rpVsPrev: ["באחוזים: השינוי לעומת החודש הקודם.", "بالنسبة المئوية: التغيير مقارنة بالشهر السابق.", "Percent: the change from the month before."],
+  rpSoFar: ["עד היום", "حتى اليوم", "so far"],
+  rpPartial: ["החודש עוד לא הסתיים, אז המספרים יעלו עד סופו.", "الشهر لم ينتهِ بعد، لذا ستزداد الأرقام حتى نهايته.", "This month isn't over yet, so the numbers will keep growing."],
   rpFriends: ["{n} לקוחות חדשים הגיעו בהזמנה של חבר.", "{n} زبائن جدد جاؤوا بدعوة من صديق.", "{n} new customers came through a friend's invite."],
   rpBest: ["ההודעה שעבדה הכי טוב: \"{text}\". {n} מתוך {total} הגיעו תוך 7 ימים.", "الرسالة الأنجح: \"{text}\". {n} من {total} جاؤوا خلال 7 أيام.", "Your best message: \"{text}\". {n} of {total} came in within 7 days."],
   rpAway: ["{n} לקוחות קבועים לא הגיעו כבר יותר מ־30 יום", "{n} زبائن دائمين لم يأتوا منذ أكثر من 30 يوماً", "{n} regulars haven't come in for over 30 days"],
