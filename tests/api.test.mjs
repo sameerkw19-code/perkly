@@ -1033,10 +1033,12 @@ test("monthly report: the owner sees the month's numbers; strangers can't; the e
   assert.equal(r.body.report.now.stamps, 1);
   assert.equal(r.body.report.now.returning, 0, "joined this month, so not a returning customer");
   assert.equal(r.body.email.on, true);
-  // The default month is last month; a new business has no full month yet.
+  // A business that opened this month opens on this month so far (it didn't exist last month).
   const def = await owner.get(`/api/report?business=${biz}`);
   assert.equal(def.status, 200);
-  assert.deepEqual(def.body.months, []);
+  assert.deepEqual(def.body.months, [def.body.current]);
+  assert.equal(def.body.report.month, def.body.current);
+  assert.equal(def.body.report.customers, 2);
   assert.equal((await owner.act(biz, "set_report_email", { on: false })).status, 200);
   assert.equal((await owner.get(`/api/report?business=${biz}&month=${month}`)).body.email.on, false);
   const stranger = new Client();

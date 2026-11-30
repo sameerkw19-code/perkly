@@ -12,7 +12,7 @@ type Report = {
   month: string; business: { id: string; name: string; program: string; currency: string }; customers: number;
   now: Stats; prev: Stats; friends: number; best: { text: string; visited: number; recipients: number } | null; away: { count: number; names: string[] };
 };
-type Data = { report: Report; months: string[]; businesses: { id: string; name: string }[]; email: { on: boolean; ready: boolean }; to: string };
+type Data = { report: Report; months: string[]; current: string; businesses: { id: string; name: string }[]; email: { on: boolean; ready: boolean }; to: string };
 
 export default function ReportView() {
   const { lang, t, dir } = useLang();
@@ -93,14 +93,14 @@ export default function ReportView() {
                 <label className="special-biz">
                   <span>{t("rpMonth")}</span>
                   <select value={r.month} onChange={(e) => setMonth(e.target.value)}>
-                    {data.months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+                    {data.months.map((m) => <option key={m} value={m}>{monthLabel(m)}{m === data.current ? ` · ${t("rpSoFar")}` : ""}</option>)}
                   </select>
                 </label>
               )}
             </div>
             <section className="panel">
               <div>
-                <h2>{r.business.name} · {monthLabel(r.month)}</h2>
+                <h2>{r.business.name} · {monthLabel(r.month)}{r.month === data.current ? ` · ${t("rpSoFar")}` : ""}</h2>
                 <p className="muted">{t("rpCustomers", { n: r.customers })}</p>
               </div>
               <table className="mreport-table">
@@ -117,7 +117,7 @@ export default function ReportView() {
                   })}
                 </tbody>
               </table>
-              <p className="form-hint">{t("rpVsPrev")}</p>
+              <p className="form-hint">{t("rpVsPrev")}{r.month === data.current ? ` ${t("rpPartial")}` : ""}</p>
               <ul className="report-notes">
                 {r.friends > 0 && <li>🤝 {t("rpFriends", { n: r.friends })}</li>}
                 {r.best && r.best.recipients > 0 && <li>📣 {t("rpBest", { text: r.best.text, n: r.best.visited, total: r.best.recipients })}</li>}

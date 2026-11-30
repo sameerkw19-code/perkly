@@ -199,7 +199,7 @@ test("near text by time: morning line from the morning hour, evening line from t
   assert.equal(nearTemplate({}, 20), "");
 });
 
-import { monthStart, prevMonth, nextMonth, lastMonth, validMonth, change, monthName } from "../lib/report-month.ts";
+import { monthStart, prevMonth, nextMonth, lastMonth, validMonth, change, monthName, thisMonth, reportMonths } from "../lib/report-month.ts";
 test("monthly report: months start at midnight in Israel; neighbours, last month, change", () => {
   assert.equal(monthStart("2026-11"), "2026-10-31T22:00:00.000Z"); // winter, UTC+2
   assert.equal(monthStart("2026-07"), "2026-06-30T21:00:00.000Z"); // summer, UTC+3
@@ -396,4 +396,14 @@ test("simple cards: service a month and a week before, payment the day before, p
   assert.deepEqual(passedDueStages("pass", "2026-11-30", new Date("2026-11-26T10:00:00Z")), ["d7"]);
   assert.match(simpleReminder("service", "m30", "he", "מוסך כהן", "2027-03-10", { label: "טיפול 10,000" }), /^מוסך כהן: טיפול 10,000 בעוד חודש, 10\.3\.2027/);
   assert.equal(simpleReminder("pass", "low", "he", "סטודיו", "2026-11-26", { left: 2 }), "סטודיו: נשארו 2 כניסות בכרטיסייה.");
+});
+
+test("monthly report months: this month so far, and a new business opens on it", () => {
+  const now = new Date("2026-11-30T10:00:00Z");
+  assert.equal(thisMonth(now), "2026-11");
+  // Opened this month: only this month, shown first (last month it didn't exist yet).
+  assert.deepEqual(reportMonths("2026-11-12T08:00:00Z", now), { list: ["2026-11"], first: "2026-11" });
+  // Opened before: this month, then the full months; the last full month is shown first.
+  assert.deepEqual(reportMonths("2026-09-20T08:00:00Z", now), { list: ["2026-11", "2026-10", "2026-09"], first: "2026-10" });
+  assert.equal(reportMonths("2020-01-01T00:00:00Z", now).list.length, 12);
 });
