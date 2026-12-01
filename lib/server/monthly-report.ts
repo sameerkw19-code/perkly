@@ -10,6 +10,7 @@ import { change, lastMonth, monthName, monthStart, nextMonth, prevMonth, validMo
 export { lastMonth, monthStart, nextMonth, prevMonth, validMonth };
 import { visitedAfter, RESULT_DAYS } from "./message-results";
 import { mailReady, sendMail, type Mail, type MailEnv } from "./mailer";
+import { cameBackSql } from "./returning";
 
 /** Visits: a stamp, a reward, a purchase or use of balance. */
 const VISIT = "('stamp', 'redeem', 'earn', 'spend', 'visit')";
@@ -38,7 +39,7 @@ async function stats(db: D1Database, business: string, start: string, end: strin
     .prepare(
       `SELECT
          COUNT(DISTINCT e.customer) AS visitors,
-         COUNT(DISTINCT CASE WHEN c.created < ?2 THEN e.customer END) AS came_back,
+         COUNT(DISTINCT CASE WHEN ${cameBackSql("?2")} THEN e.customer END) AS came_back,
          COALESCE(SUM(CASE WHEN e.kind = 'stamp' THEN e.delta ELSE 0 END), 0) AS stamps,
          COALESCE(SUM(e.kind = 'redeem'), 0) AS redeemed,
          COALESCE(SUM(e.kind = 'earn'), 0) AS purchases,

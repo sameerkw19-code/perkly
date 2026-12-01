@@ -32,6 +32,7 @@ import { activeBranches, cardAction, cardState, type Business, type Customer } f
 import { recentTitles } from "../../../lib/server/loans";
 import { LOAN_DAYS_MAX, LOAN_EXT_DAYS_MAX, LOAN_MAX_EXT_MAX, validDate } from "../../../lib/library";
 import { CLUB_PCT_MAX, PASS_DAYS_MAX, PASS_SIZE_MAX, SERVICE_MONTHS_MAX, isSimple } from "../../../lib/programs";
+import { cameBackSql } from "../../../lib/server/returning";
 
 export const dynamic = "force-dynamic";
 
@@ -181,7 +182,7 @@ export async function GET(request: Request) {
     const mid = new Date(Date.now() - days * 86_400_000).toISOString();
     const start = new Date(Date.now() - 2 * days * 86_400_000).toISOString();
     return db.prepare(
-      // Returning: customers who came in the period and had joined before it started.
+      // Returning: customers who came in the period and had joined before it, or had visited before (lib/server/returning).
       `SELECT
          COALESCE(SUM(CASE WHEN e.kind = 'stamp' AND e.created >= ?2 THEN e.delta ELSE 0 END), 0) AS stamps_now,
          COALESCE(SUM(CASE WHEN e.kind = 'stamp' AND e.created < ?2 THEN e.delta ELSE 0 END), 0) AS stamps_prev,
@@ -189,8 +190,8 @@ export async function GET(request: Request) {
          COALESCE(SUM(e.kind = 'redeem' AND e.created < ?2), 0) AS redeemed_prev,
          COUNT(DISTINCT CASE WHEN e.created >= ?2 THEN e.customer END) AS visitors_now,
          COUNT(DISTINCT CASE WHEN e.created < ?2 THEN e.customer END) AS visitors_prev,
-         COUNT(DISTINCT CASE WHEN e.created >= ?2 AND c.created < ?2 THEN e.customer END) AS returning_now,
-         COUNT(DISTINCT CASE WHEN e.created < ?2 AND c.created < ?3 THEN e.customer END) AS returning_prev,
+         COUNT(DISTINCT CASE WHEN e.created >= ?2 AND ${cameBackSql("?2")} THEN e.customer END) AS returning_now,
+         COUNT(DISTINCT CASE WHEN e.created < ?2 AND ${cameBackSql("?3")} THEN e.customer END) AS returning_prev,
          (SELECT COUNT(*) FROM customers WHERE business = ?1 AND created >= ?2) AS joined_now,
          (SELECT COUNT(*) FROM customers WHERE business = ?1 AND created >= ?3 AND created < ?2) AS joined_prev,
          -- Balance card: purchases, their total, the credit given and the balance used (minor units).
