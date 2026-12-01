@@ -10,7 +10,7 @@ import { assetMeta, liveDesign, ownsAssets, passLook, publishedDesign } from "..
 import { originalPhone, releaseArchivedPhone } from "../../../lib/server/customers";
 import { AMOUNT_MAX, AVG_TARGET_MAX, BP_MAX, BP_MIN, type Program } from "../../../lib/cashback.ts";
 import { START_DAYS, businessAccess, freeLimitReached, hasPaidDesign } from "../../../lib/server/billing";
-import { formatBirthday, parseBirthday, upcomingKeys } from "../../../lib/birthday";
+import { birthdayKeys, formatBirthday, parseBirthday, upcomingKeys } from "../../../lib/birthday";
 import { pushAppleBusiness } from "../../../lib/server/apple-push";
 import { resolvePlace } from "../../../lib/server/geo";
 import { NEAR_TEXT_MAX, nearPhase } from "../../../lib/near-text";
@@ -33,6 +33,8 @@ import { recentTitles } from "../../../lib/server/loans";
 import { LOAN_DAYS_MAX, LOAN_EXT_DAYS_MAX, LOAN_MAX_EXT_MAX, validDate } from "../../../lib/library";
 import { CLUB_PCT_MAX, PASS_DAYS_MAX, PASS_SIZE_MAX, SERVICE_MONTHS_MAX, isSimple } from "../../../lib/programs";
 import { cameBackSql } from "../../../lib/server/returning";
+import { greetBirthday } from "../../../lib/server/customer-messages";
+import { validOpenHours } from "../../../lib/open-hours.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +49,7 @@ function validTarget(v: unknown, program?: string): v is number {
 
 async function loadBusiness(db: D1Database, id: string) {
   const row = await db
-    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, pass_size, pass_days, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on FROM businesses WHERE id = ?")
+    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, pass_size, pass_days, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours FROM businesses WHERE id = ?")
     .bind(id)
     .first<Omit<Business, "social"> & { social: string | null }>();
   return row ? { ...row, social: parseSocial(row.social) } : null;
@@ -133,12 +135,14 @@ export async function GET(request: Request) {
   const keys = [...upcoming.keys()];
   const bdays = business!.birthdays
     ? await db
-        .prepare(`SELECT id, name, birthday FROM customers WHERE business = ? AND archived IS NULL AND birthday IN (${keys.map(() => "?").join(",")})`)
+        .prepare(`SELECT id, name, birthday, bday_at FROM customers WHERE business = ? AND archived IS NULL AND birthday IN (${keys.map(() => "?").join(",")})`)
         .bind(business!.id, ...keys)
-        .all<{ id: string; name: string; birthday: string }>()
-    : { results: [] as { id: string; name: string; birthday: string }[] };
+        .all<{ id: string; name: string; birthday: string; bday_at: string | null }>()
+    : { results: [] as { id: string; name: string; birthday: string; bday_at: string | null }[] };
+  // Greeted: got the greeting in the last few days (this birthday).
+  const recent = new Date(Date.now() - 3 * 86_400_000).toISOString();
   const birthdays = bdays.results
-    .map((c) => ({ id: c.id, name: c.name, date: formatBirthday(c.birthday), inDays: upcoming.get(c.birthday) ?? 0 }))
+    .map((c) => ({ id: c.id, name: c.name, date: formatBirthday(c.birthday), inDays: upcoming.get(c.birthday) ?? 0, greeted: !!c.bday_at && c.bday_at > recent }))
     .sort((a, b) => a.inDays - b.inDays);
   // No QR or join link until the business may accept customers (paid, free access, or not suspended).
   if (!access.ok) business!.join_code = null;
@@ -152,7 +156,10 @@ export async function GET(request: Request) {
     comp?.comp_until && comp.comp_until > new Date().toISOString() && !comp.comp_until.startsWith("9999") && !["active", "trialing"].includes(comp.status ?? "")
       ? { until: comp.comp_until }
       : null;
-  const base = { me, memberships, role, manage: admin, ownsBusiness: membership !== managed, business, branches, myBranch: membership.branch, design: await liveDesign(db, business!), access, setup, birthdays, system, googleWallet: walletConfig(env) !== null };
+  const design = await liveDesign(db, business!);
+  // Birthday greetings: none, automatic, or sent by the staff from today's list.
+  const greet = !business!.birthdays || !design.walletBirthday ? "off" : design.birthdayApprove ? "approve" : "auto";
+  const base = { me, memberships, role, manage: admin, ownsBusiness: membership !== managed, business, branches, myBranch: membership.branch, design, access, setup, birthdays, greet, system, googleWallet: walletConfig(env) !== null };
 
   if (role === "staff") {
     const mine = await db
@@ -868,6 +875,25 @@ export async function POST(request: Request) {
       }
       await db.prepare("UPDATE businesses SET services = ? WHERE id = ?").bind(clean.length ? JSON.stringify(clean) : null, business.id).run();
       return json({ ok: true, services: clean });
+    }
+    case "birthday_greet": {
+      // The staff sends a customer their birthday greeting (on their birthday, once a year).
+      const design = await liveDesign(db, business);
+      if (!business.birthdays || !design.walletBirthday) return fail("greet_off", 400, "Birthday greetings are off");
+      const c = await db.prepare("SELECT id, business, birthday, google_wallet FROM customers WHERE id = ? AND business = ? AND archived IS NULL")
+        .bind(p.customer ?? "", business.id).first<{ id: string; business: string; birthday: string | null; google_wallet: string | null }>();
+      if (!c) return fail("not_found", 404, "Customer not found");
+      const today = israelNow();
+      if (!c.birthday || !birthdayKeys(today.md, today.year).includes(c.birthday)) return fail("not_birthday", 400, "Not their birthday today");
+      const sent = await greetBirthday(db, c, today.year, new Date().toISOString());
+      return json({ ok: true, sent, already: !sent });
+    }
+    case "set_open_hours": {
+      // Opening hours (Sunday first; null = closed): messages to customers go out only while open. Null: every day 08-22.
+      const denied = ownerOnly(); if (denied) return denied;
+      if (p.hours !== null && !validOpenHours(p.hours)) return fail("bad_details", 400, "Invalid opening hours");
+      await db.prepare("UPDATE businesses SET open_hours = ? WHERE id = ?").bind(p.hours === null ? null : JSON.stringify(p.hours), business.id).run();
+      return json({ ok: true });
     }
     case "set_report_email": {
       // The monthly report by email (on by default).

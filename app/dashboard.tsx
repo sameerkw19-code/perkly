@@ -16,7 +16,7 @@ import { parseServices } from "../lib/calendar";
 import {
   Activity, AlertTriangle, Trash2, Cake, Check, Copy, CreditCard, Download, Gift, LayoutDashboard, Link2, LogOut, Minus, Plus, QrCode,
   ChevronRight, History, Palette, RefreshCw, RotateCcw, ScanLine, Search, Settings, Share2, Store, UserPlus, Users, UserRound, X,
-  Phone, MapPin, Megaphone, BarChart3, CalendarDays, CalendarCheck, BookOpen, PawPrint,
+  Phone, MapPin, Megaphone, BarChart3, CalendarDays, CalendarCheck, BookOpen, PawPrint, Clock,
   type LucideIcon,
 } from "lucide-react";
 import type { Design } from "../lib/design";
@@ -32,12 +32,13 @@ import { Num } from "../components/loyalty-card";
 import { QrImage } from "../components/qr";
 import { BirthdayFields } from "../components/birthday-fields";
 import { birthdayFromParts, formatBirthday } from "../lib/birthday";
-import { AWAY_DAYS, daysSince, isAway } from "../lib/visits";
+import { AWAY_DAYS, daysSince, isAway, STAMPS_AT_ONCE } from "../lib/visits";
+import { OPEN_DEFAULT, parseOpenHours, type OpenHours } from "../lib/open-hours";
 import { weekChange } from "../lib/weekly";
 import { Brand } from "../components/brand";
 
 type Role = "owner" | "staff";
-type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust?: number; reward_mode?: "bank" | "block"; reward_expiry_days?: number; birthdays?: number; social?: Social; program?: "stamps" | "cashback" | "average" | "appointments" | "library" | SimpleProgram; cashback_bp?: number; cashback_min?: number; currency?: string; avg_cap?: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: "none" | "stamps" | "points" | "cashback"; appt_points?: number; work_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number;
+type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust?: number; reward_mode?: "bank" | "block"; reward_expiry_days?: number; birthdays?: number; social?: Social; program?: "stamps" | "cashback" | "average" | "appointments" | "library" | SimpleProgram; cashback_bp?: number; cashback_min?: number; currency?: string; avg_cap?: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: "none" | "stamps" | "points" | "cashback"; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number;
   pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; booking_on?: number; booking_key?: string | null; vet_on?: number };
 type CardState = { id: string; name: string; stamps: number; target: number; rewardReady: boolean; rewards?: number; nextExpiry?: string | null; phone?: string; balance?: number; roundTotal?: number; rewardValue?: number | null; apptAt?: string | null; loans?: Loan[];
   passLeft?: number; passUntil?: string | null; dueDate?: string | null; dueLabel?: string | null; couponUsed?: string | null; monthCount?: number };
@@ -52,7 +53,9 @@ type Data = {
   breakdown?: { staff: BreakdownRow[]; branches: BreakdownRow[] };
   access?: { ok: true; free?: { limit: number; used: number } } | { ok: false; code: "business_suspended" | "subscription_required" };
   setup?: { until: string } | null;
-  birthdays?: { id: string; name: string; date: string; inDays: number }[];
+  birthdays?: { id: string; name: string; date: string; inDays: number; greeted?: boolean }[];
+  /** Birthday greetings: none, automatic, or sent by the staff from today's list. */
+  greet?: "off" | "auto" | "approve";
   googleWallet?: boolean;
   system?: { maintenance: boolean; maintenanceMessage: string; announcement: string; signupsOpen?: boolean };
   memberships: { business: string; role: Role; businessName: string; branch: string | null }[];
@@ -419,7 +422,17 @@ export default function Dashboard() {
             <span>{t("birthdaysTitle")}</span>
             <ul>
               {data.birthdays.map((x) => (
-                <li key={x.id}><b>{x.name}</b> · {x.inDays === 0 ? t("bdayToday") : x.inDays === 1 ? t("bdayTomorrow") : <Num>{x.date}</Num>}</li>
+                <li key={x.id}>
+                  <b>{x.name}</b> · {x.inDays === 0 ? t("bdayToday") : x.inDays === 1 ? t("bdayTomorrow") : <Num>{x.date}</Num>}
+                  {x.inDays === 0 && data.greet !== "off" && (x.greeted
+                    ? <span className="bday-sent"><Check size={13} />{t("bdaySent")}</span>
+                    : data.greet === "approve"
+                      ? <button type="button" className="btn soft small bday-send" disabled={busy} onClick={async () => {
+                          const r = await call({ action: "birthday_greet", customer: x.id });
+                          if (r) { notify(r.already ? t("bdayAlready") : t("bdaySentTo", { name: x.name })); load(); }
+                        }}><Cake size={13} />{t("bdaySend")}</button>
+                      : <span className="bday-sent muted">{t("bdayAuto")}</span>)}
+                </li>
               ))}
             </ul>
           </div>
@@ -657,6 +670,7 @@ export default function Dashboard() {
                 )}
               </section>
               <Branches branches={data.branches ?? []} t={t} busy={busy} call={call} reload={load} />
+              <OpenHoursPanel business={b} t={t} busy={busy} call={call} reload={load} notify={notify} />
               <NearText business={b} t={t} lang={lang} busy={busy} call={call} reload={load} />
               <Referral business={b} t={t} busy={busy} call={call} reload={load} />
               <section className="panel">
@@ -1363,7 +1377,7 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
   const hour = new Date().getHours();
   const greeting = hour >= 5 && hour < 12 ? t("sxMorning") : hour >= 12 && hour < 17 ? t("sxAfternoon") : hour >= 17 && hour < 22 ? t("sxEvening") : t("sxNight");
   const full = !!selected && selected.stamps >= selected.target; // "block" mode: redeem before stamping again
-  const maxQty = business.reward_mode === "bank" ? 10 : Math.min(10, remaining);
+  const maxQty = business.reward_mode === "bank" ? STAMPS_AT_ONCE : Math.min(STAMPS_AT_ONCE, remaining);
   const onlyBranch = branches.length === 1 ? branches[0] : null;
   const branchControl = fixedBranch || onlyBranch ? <span className="pill branch-pill">{t("workingAt", { b: (fixedBranch ?? onlyBranch)!.name })}</span>
     : branches.length > 1 && (
@@ -2209,12 +2223,63 @@ function NearText({ business, t, lang, busy, call, reload }: { business: Busines
 function canFixMin(current: number) { return current - 5; }
 function canFixMax(current: number, target: number) { return Math.min(target, current + 5); }
 
+/** Opening hours: messages to customers go out only while the business is open (no hours: every day 08:00-22:00). */
+function OpenHoursPanel({ business, t, busy, call, reload, notify }: {
+  business: Business; t: T; busy: boolean; call: Call; reload: () => void; notify: (s: string, bad?: boolean) => void;
+}) {
+  const saved = business.open_hours ? parseOpenHours(business.open_hours) : null;
+  const [draft, setDraft] = useState<OpenHours>(saved ?? OPEN_DEFAULT);
+  const bad = draft.some((d) => d && d[0] >= d[1]) || draft.every((d) => !d);
+  const set = (i: number, v: [string, string] | null) => setDraft(draft.map((d, j) => (j === i ? v : d)));
+  return (
+    <section className="panel open-hours">
+      <div className="section-head"><h2><Clock size={18} /> {t("ohTitle")}</h2></div>
+      <p className="form-hint">{saved ? t("ohHint") : t("ohDefault")}</p>
+      <div className="cal-hours">
+        {draft.map((d, i) => (
+          <div key={i} className="cal-hours-row">
+            <label className="check-row"><input type="checkbox" checked={!!d} onChange={(e) => set(i, e.target.checked ? ["08:00", "22:00"] : null)} /><span>{t("wd_" + i)}</span></label>
+            {d ? (
+              <span className="cal-hours-times">
+                <input type="time" step={300} value={d[0]} aria-label={`${t("wd_" + i)} ${t("calFrom")}`} onChange={(e) => set(i, [e.target.value, d[1]])} />
+                <span aria-hidden="true">–</span>
+                <input type="time" step={300} value={d[1]} aria-label={`${t("wd_" + i)} ${t("calTo")}`} onChange={(e) => set(i, [d[0], e.target.value])} />
+              </span>
+            ) : <span className="muted">{t("calClosedShort")}</span>}
+          </div>
+        ))}
+      </div>
+      {bad && <p className="form-error" role="alert">{t("ohBad")}</p>}
+      <div className="row-actions">
+        <button type="button" className="btn primary small" disabled={busy || bad} onClick={async () => {
+          if (await call({ action: "set_open_hours", hours: draft })) { notify(t("saved")); reload(); }
+        }}>{t("save")}</button>
+        {saved && <button type="button" className="btn soft small" disabled={busy} onClick={async () => {
+          if (await call({ action: "set_open_hours", hours: null })) { setDraft(OPEN_DEFAULT); notify(t("saved")); reload(); }
+        }}>{t("ohReset")}</button>}
+      </div>
+    </section>
+  );
+}
+
+/** − / + buttons around a number the staff can also type (kept within min and max). */
 function Stepper({ value, min, max, onChange, label }: { value: number; min: number; max: number; onChange: (v: number) => void; label: string }) {
+  // What is typed, until it is a number in range (an empty field while typing is fine).
+  const [draft, setDraft] = useState<string | null>(null);
+  const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
   return (
     <div className="stepper" role="group" aria-label={label}>
-      <button type="button" aria-label="−" disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}><Minus size={18} /></button>
-      <output aria-live="polite"><Num>{value}</Num></output>
-      <button type="button" aria-label="+" disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}><Plus size={18} /></button>
+      <button type="button" aria-label="−" disabled={value <= min} onClick={() => { setDraft(null); onChange(Math.max(min, value - 1)); }}><Minus size={18} /></button>
+      <input type="text" inputMode="numeric" pattern="[0-9]*" dir="ltr" aria-label={label} value={draft ?? String(value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => {
+          const v = e.target.value.replace(/\D/g, "").slice(0, 4);
+          setDraft(v);
+          if (v !== "" && Number(v) >= min && Number(v) <= max) onChange(Number(v));
+        }}
+        onBlur={() => { if (draft !== null) { onChange(clamp(draft === "" ? value : Number(draft))); setDraft(null); } }}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+      <button type="button" aria-label="+" disabled={value >= max} onClick={() => { setDraft(null); onChange(Math.min(max, value + 1)); }}><Plus size={18} /></button>
     </div>
   );
 }

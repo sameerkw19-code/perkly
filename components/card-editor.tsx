@@ -728,6 +728,12 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
               <span>{t("edMsgGift", { reward: design.texts[design.langs[0]].reward })}<small className="form-hint">{t("edMsgGiftHint")}</small></span>
             </label>
             {design.walletBirthday && (
+              <label className="check-row clear-white">
+                <input type="checkbox" checked={design.birthdayApprove} onChange={(e) => set({ birthdayApprove: e.target.checked })} />
+                <span>{t("edMsgBirthdayApprove")}<small className="form-hint">{t("edMsgBirthdayApproveHint")}</small></span>
+              </label>
+            )}
+            {design.walletBirthday && (
               <div className="stack-form" dir={isRtl(textLang) ? "rtl" : "ltr"}>
                 {noticeField({ k: "birthday", label: t("fBirthday"), notice: { kind: "birthday", name: t("edNotifySampleName"), gift: design.birthdayGift }, placeholder: noticeDefault(textLang, "birthday", design.birthdayGift) })}
               </div>

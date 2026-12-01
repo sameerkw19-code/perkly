@@ -517,7 +517,7 @@ test("station: several purchases in one action; staff can fix the count with a r
   assert.equal(tooMany.status, 409);
   assert.equal(tooMany.body.code, "too_many");
   assert.equal((await st.act(biz, "stamp", { customer: cust, count: 0, requestId: id() })).status, 400);
-  assert.equal((await st.act(biz, "stamp", { customer: cust, count: 11, requestId: id() })).status, 400);
+  assert.equal((await st.act(biz, "stamp", { customer: cust, count: 31, requestId: id() })).status, 400);
 
   // Repeating the same multi-stamp request never doubles it.
   const rid = id();

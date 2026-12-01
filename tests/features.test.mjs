@@ -10,6 +10,7 @@ import { regionFrom } from "../lib/server/region.ts";
 import { lookFields } from "../lib/wallet-look.ts";
 import { usesPizza, slicePath, slicesPath, PIZZA_MAX } from "../lib/pizza.ts";
 import * as wa from "../lib/whatsapp.ts";
+import * as oh from "../lib/open-hours.ts";
 
 // ---- Birthdays ----
 
@@ -892,4 +893,25 @@ test("whatsapp: numbers, stop and start words, retries, and the template texts",
       assert.ok(footer.length > 0 && footer.length <= 60, `${name}/${l} footer`);
     }
   }
+});
+
+test("opening hours: open or closed now, the next opening, and the default 08:00-22:00", () => {
+  // Tuesday 1.12.2026: 12:00 Israel = 10:00Z (winter, UTC+2).
+  const tue = (hm) => new Date(`2026-12-01T${hm}:00+02:00`);
+  assert.equal(oh.isOpen(oh.OPEN_DEFAULT, tue("12:00")), true);
+  assert.equal(oh.isOpen(oh.OPEN_DEFAULT, tue("07:59")), false);
+  assert.equal(oh.isOpen(oh.OPEN_DEFAULT, tue("22:00")), false);
+  assert.equal(oh.nextOpen(oh.OPEN_DEFAULT, tue("23:30")).toISOString(), new Date("2026-12-02T08:00:00+02:00").toISOString());
+  assert.equal(oh.nextOpen(oh.OPEN_DEFAULT, tue("06:00")).toISOString(), new Date("2026-12-01T08:00:00+02:00").toISOString());
+  assert.equal(oh.nextOpen(oh.OPEN_DEFAULT, tue("12:00")).toISOString(), tue("12:00").toISOString(), "open now: now");
+  // Closed Tuesday to Thursday: from Tuesday noon, next is Friday 09:00.
+  const h = [["09:00", "18:00"], ["09:00", "18:00"], null, null, null, ["09:00", "14:00"], null];
+  assert.equal(oh.isOpen(h, tue("12:00")), false);
+  assert.equal(oh.nextOpen(h, tue("12:00")).toISOString(), new Date("2026-12-04T09:00:00+02:00").toISOString());
+  // Summer time (UTC+3).
+  assert.equal(oh.isOpen(oh.OPEN_DEFAULT, new Date("2026-07-01T05:30:00Z")), true, "08:30 in July");
+  assert.equal(oh.parseOpenHours("nonsense"), oh.OPEN_DEFAULT);
+  assert.equal(oh.validOpenHours([null, null, null, null, null, null, null]), false, "at least one day open");
+  assert.equal(oh.validOpenHours(h), true);
+  assert.equal(oh.validOpenHours([["10:00", "09:00"], null, null, null, null, null, null]), false);
 });

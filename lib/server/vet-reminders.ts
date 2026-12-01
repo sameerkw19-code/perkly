@@ -7,7 +7,7 @@ import { israelTime } from "../appointment.ts";
 import { shortDate } from "../programs.ts";
 import { careReminder, careStageNow, parseSent } from "../vet.ts";
 import { liveDesign } from "./designs";
-import { pushAppleCustomersNow } from "./apple-push";
+import { notifyAppleCustomers } from "./open-hours";
 import { publicOrigin, queueWhatsApp } from "./whatsapp";
 
 const PER_RUN = 300;
@@ -66,7 +66,7 @@ export async function sendVetReminders(db: D1Database, nowIso: string): Promise<
     pushed.add(r.customer);
   }
   if (pushed.size) {
-    await pushAppleCustomersNow(db, [...pushed]);
+    await notifyAppleCustomers(db, [...pushed], new Date(nowIso));
     console.log(`vet reminders: ${pushed.size}`);
   }
   return pushed.size;
