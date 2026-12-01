@@ -17,7 +17,8 @@ import { nearPhase } from "../near-text";
 import { sendMonthlyReports } from "./monthly-report";
 import { sendApptReminders } from "./appointment-reminders";
 import type { MailEnv } from "./mailer";
-import { pushAppleBusinessNow, pushAppleCustomersNow } from "./apple-push";
+import { pushAppleBusinessNow } from "./apple-push";
+import { drainAppleLater, notifyAppleBusiness, notifyAppleCustomers, openStates } from "./open-hours";
 
 type Env = { GOOGLE_WALLET_SA_KEY?: string; GOOGLE_WALLET_ISSUER_ID?: string; GOOGLE_WALLET_CLASS_ID?: string; WALLET_BATCH?: string };
 
@@ -90,7 +91,7 @@ export async function sendSpecial(db: D1Database, s: { id: string; business: str
   // Customers with the card in a wallet (Google, Apple or both), counted once.
   const reach = await walletReach(db, s.business);
   await db.prepare("UPDATE special_days SET recipients = ? WHERE id = ?").bind(reach.total, s.id).run();
-  await pushAppleBusinessNow(db, s.business);
+  await notifyAppleBusiness(db, s.business, new Date(nowIso));
 }
 
 async function queueSpecialDays(db: D1Database, nowIso: string): Promise<void> {
@@ -141,16 +142,34 @@ export async function queueMissYou(db: D1Database, nowIso: string): Promise<numb
         ),
       ]);
     }
-    await pushAppleCustomersNow(db, quiet.map((c) => c.id));
+    await notifyAppleCustomers(db, quiet.map((c) => c.id), new Date(nowIso));
     reached += quiet.length;
   }
   return reached;
 }
 
 /**
+ * Sends one customer their birthday greeting, once a year: on the iPhone pass (shown for the day) and through the
+ * Google Wallet outbox. Both wait for the business's opening hours. Returns false when they already got it.
+ */
+export async function greetBirthday(db: D1Database, c: { id: string; business: string; google_wallet: string | null }, year: number, nowIso: string): Promise<boolean> {
+  const since = new Date(Date.parse(nowIso) - 300 * 86_400_000).toISOString();
+  const marked = await db.prepare("UPDATE customers SET bday_at = ? WHERE id = ? AND (bday_at IS NULL OR bday_at < ?)").bind(nowIso, c.id, since).run();
+  if (!marked.meta.changes) return false;
+  if (c.google_wallet) {
+    await db
+      .prepare("INSERT OR IGNORE INTO wallet_outbox(id, business, customer, kind, not_before, created) VALUES(?, ?, ?, 'birthday', ?, ?)")
+      .bind(`bday:${c.id}:${year}`, c.business, c.id, nowIso, nowIso)
+      .run();
+  }
+  await notifyAppleCustomers(db, [c.id], new Date(nowIso));
+  return true;
+}
+
+/**
  * Once a day (from BIRTHDAY_HOUR): today's birthdays in businesses that collect birthdays.
- * Adds the birthday gift where the business turned it on, and queues the greeting for
- * customers with the card in Google Wallet where the business turned greetings on.
+ * Adds the birthday gift where the business turned it on, and sends the greeting where the business turned greetings
+ * on (unless its staff send each one themselves, from today's birthdays list).
  */
 export async function queueBirthdays(db: D1Database, today: { md: string; year: number }, nowIso: string): Promise<{ gifts: number; greetings: number }> {
   const keys = birthdayKeys(today.md, today.year);
@@ -180,17 +199,11 @@ export async function queueBirthdays(db: D1Database, today: { md: string; year: 
           .bind(`bday:${c.id}:${today.year}`, c.business, c.id, nowIso, expires),
       );
     }
-    if (design.walletBirthday && c.google_wallet) {
-      statements.push(
-        db
-          .prepare("INSERT OR IGNORE INTO wallet_outbox(id, business, customer, kind, not_before, created) VALUES(?, ?, ?, 'birthday', ?, ?)")
-          .bind(`bday:${c.id}:${today.year}`, c.business, c.id, nowIso, nowIso),
-      );
+    if (statements.length) {
+      const results = await db.batch(statements);
+      gifts += results[0].meta.changes ?? 0;
     }
-    if (!statements.length) continue;
-    const results = await db.batch(statements);
-    if (design.birthdayGift) gifts += results[0].meta.changes ?? 0;
-    if (design.walletBirthday && c.google_wallet) greetings += results[results.length - 1].meta.changes ?? 0;
+    if (design.walletBirthday && !design.birthdayApprove && (await greetBirthday(db, c, today.year, nowIso))) greetings++;
   }
   return { gifts, greetings };
 }
@@ -220,8 +233,15 @@ export async function drainOutbox(db: D1Database, config: WalletConfig, nowIso: 
   const later = (id: string, ms: number) =>
     db.prepare("UPDATE wallet_outbox SET attempts = attempts + 1, not_before = ? WHERE id = ?").bind(new Date(Date.parse(nowIso) + ms).toISOString(), id).run();
   const designs = new Map<string, Design>();
+  const hours = await openStates(db, (due.results ?? []).filter((o) => o.kind !== "sync").map((o) => o.business), new Date(nowIso));
   for (const o of due.results ?? []) {
     if (o.archived || o.b_archived || o.suspended || !o.google_wallet || o.special_canceled) { await finish(o.id, "skipped"); continue; }
+    // A message (not a refresh) waits for the business to open.
+    const open = hours.get(o.business);
+    if (o.kind !== "sync" && open && !open.open) {
+      await db.prepare("UPDATE wallet_outbox SET not_before = ? WHERE id = ?").bind(open.next, o.id).run();
+      continue;
+    }
     const business = { id: o.business, name: o.b_name, reward: o.b_reward, color: o.b_color };
     let design = designs.get(o.business);
     if (!design) { design = await liveDesign(db, business); designs.set(o.business, design); }
@@ -311,6 +331,7 @@ export async function switchNearTexts(db: D1Database, hour: number, nowIso: stri
 
 export async function runScheduled(db: D1Database, env: Env, now = new Date()): Promise<void> {
   const nowIso = now.toISOString();
+  await drainAppleLater(db, nowIso).catch((e) => console.error("iPhone notifications waiting for opening failed:", e));
   const today = israelNow(now);
   if (today.hour >= BIRTHDAY_HOUR) {
     const ran = await db.prepare("SELECT last FROM job_runs WHERE name = 'birthdays'").first<{ last: string }>();

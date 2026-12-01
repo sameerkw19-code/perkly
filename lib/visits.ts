@@ -14,3 +14,6 @@ export const AWAY_DAYS = 30;
 export function isAway(lastVisit: string | null | undefined, joined: string, now = new Date()): boolean {
   return daysSince(lastVisit || joined, now) > AWAY_DAYS;
 }
+
+/** The most stamps one action adds (the staff types the number, e.g. a group order). */
+export const STAMPS_AT_ONCE = 30;

@@ -5,6 +5,7 @@
 import { env } from "cloudflare:workers";
 import { waRetryAfter, waTo, WA_TEMPLATES, type WaTemplate, waLang } from "../whatsapp.ts";
 import { sameText } from "./crypto";
+import { openStates } from "./open-hours";
 
 export type WaConfig = { token: string; phoneId: string; version: string; base: string };
 
@@ -64,7 +65,7 @@ export async function sendTemplate(cfg: WaConfig, phone: string, template: strin
   }
 }
 
-type Row = { id: string; phone: string; template: string; lang: string; params: string; tries: number };
+type Row = { id: string; business: string; phone: string; template: string; lang: string; params: string; tries: number; expires: string };
 
 /** Sends what's waiting (up to `batch`), retrying rate limits and Meta errors a few times. Returns how many went out. */
 export async function drainWhatsApp(db: D1Database, cfg: WaConfig | null, nowIso: string, batch = 40): Promise<number> {
@@ -74,11 +75,18 @@ export async function drainWhatsApp(db: D1Database, cfg: WaConfig | null, nowIso
   // A send that never finished (the run was cut off) goes back to the queue after 10 minutes.
   await db.prepare("UPDATE wa_outbox SET status = 'queued' WHERE status = 'sending' AND not_before <= ?").bind(new Date(now - 600_000).toISOString()).run();
   const { results } = await db
-    .prepare("SELECT id, phone, template, lang, params, tries FROM wa_outbox WHERE status = 'queued' AND not_before <= ? ORDER BY not_before LIMIT ?")
+    .prepare("SELECT id, business, phone, template, lang, params, tries, expires FROM wa_outbox WHERE status = 'queued' AND not_before <= ? ORDER BY not_before LIMIT ?")
     .bind(nowIso, batch)
     .all<Row>();
   let sent = 0;
+  const hours = await openStates(db, (results ?? []).map((m) => m.business), new Date(nowIso));
   for (const m of results ?? []) {
+    // Only while the business is open: otherwise it waits for the opening (or expires before it).
+    const open = hours.get(m.business);
+    if (open && !open.open) {
+      await db.prepare("UPDATE wa_outbox SET status = CASE WHEN ? >= expires THEN 'expired' ELSE status END, not_before = ? WHERE id = ?").bind(open.next, open.next, m.id).run();
+      continue;
+    }
     // Claimed first (only if still queued), so two overlapping runs never both send it.
     const claim = await db.prepare("UPDATE wa_outbox SET status = 'sending', tries = tries + 1, not_before = ? WHERE id = ? AND status = 'queued'").bind(nowIso, m.id).run();
     if (!claim.meta.changes) continue;

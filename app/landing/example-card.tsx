@@ -30,7 +30,7 @@ export function exampleDesign(k: ExampleKey, lang: Lang, name: string, rewardLin
     appleStamps: [],
     walletNotify: false,
     walletWelcome: false,
-    walletBirthday: false,
+    walletBirthday: false, birthdayApprove: false,
     birthdayGift: false, walletMissYou: false,
     progressImage: null,
     langs: [lang],

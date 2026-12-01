@@ -13,8 +13,9 @@ import { LOANS_MAX, LOAN_DAYS_MAX, addDays, cleanTitle, daysLeft, israelDate, pa
 import { ensureLoanKey, extendLoan, openLoans } from "./loans";
 import { monthAttendance } from "./simple-face";
 import { PASS_LOW, PASS_SIZE_MAX, addMonths, couponState, passUsable, passedDueStages, simpleReminder, type SimpleProgram } from "../programs.ts";
+import { STAMPS_AT_ONCE } from "../visits";
 
-export type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust: number; reward_mode: "bank" | "block"; reward_expiry_days: number; birthdays: number; social: Social; owner_designs: number; program: Program; cashback_bp: number; cashback_min: number; currency: string; avg_cap: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: string; appt_points?: number; work_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number;
+export type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust: number; reward_mode: "bank" | "block"; reward_expiry_days: number; birthdays: number; social: Social; owner_designs: number; program: Program; cashback_bp: number; cashback_min: number; currency: string; avg_cap: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: string; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number;
   pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null };
 export type Customer = { id: string; business: string; name: string; phone: string; stamps: number; target: number; scan_code: string; google_wallet?: string | null; balance: number; round_total: number; appt_at?: string | null; appt_service?: string | null; appt_min?: number | null;
   pass_left?: number; pass_until?: string | null; due_date?: string | null; due_label?: string | null; due_sent?: string | null; coupon_used?: string | null };
@@ -464,8 +465,8 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
   if (p.action === "stamp") {
     // Several purchases at once (e.g. 3 coffees) are one action and one history entry.
     const count = p.count === undefined ? 1 : p.count;
-    // Points on the appointments card: up to 1,000 per visit (set by the owner); stamps: 1-10.
-    const maxCount = addOn === "points" ? 1000 : 10;
+    // Points on the appointments card: up to 1,000 per visit (set by the owner); stamps: up to STAMPS_AT_ONCE.
+    const maxCount = addOn === "points" ? 1000 : STAMPS_AT_ONCE;
     if (!Number.isInteger(count) || (count as number) < 1 || (count as number) > maxCount) return fail("bad_request", 400, `Count must be 1-${maxCount}`);
     const n = count as number;
 

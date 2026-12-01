@@ -9,7 +9,7 @@ import { cardLang, textsFor } from "../design";
 import { addDays, israelDate } from "../library.ts";
 import { dueStageNow, parseDueSent, simpleReminder, type SimpleProgram } from "../programs.ts";
 import { liveDesign } from "./designs";
-import { pushAppleCustomersNow } from "./apple-push";
+import { notifyAppleCustomers } from "./open-hours";
 
 const PER_RUN = 300;
 
@@ -65,7 +65,7 @@ export async function sendDueReminders(db: D1Database, nowIso: string): Promise<
     pushed.push(r.id);
   }
   if (pushed.length) {
-    await pushAppleCustomersNow(db, pushed);
+    await notifyAppleCustomers(db, pushed, new Date(nowIso));
     console.log(`dated reminders: ${pushed.length}`);
   }
   return pushed.length;

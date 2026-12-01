@@ -5,7 +5,7 @@
 import { cardLang, textsFor } from "../design";
 import { dueStage, formatAppt, parseSent, reminderText } from "../appointment";
 import { liveDesign } from "./designs";
-import { pushAppleCustomersNow } from "./apple-push";
+import { notifyAppleCustomers } from "./open-hours";
 import { queueWhatsApp } from "./whatsapp";
 
 /** Customers handled per run. */
@@ -62,7 +62,7 @@ export async function sendApptReminders(db: D1Database, nowIso: string): Promise
     pushed.push(c.id);
   }
   if (pushed.length) {
-    await pushAppleCustomersNow(db, pushed);
+    await notifyAppleCustomers(db, pushed, new Date(nowIso));
     console.log(`appointment reminders: ${pushed.length}`);
   }
   return pushed.length;

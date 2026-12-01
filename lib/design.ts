@@ -177,8 +177,10 @@ export type Design = {
   walletNotify: boolean;
   /** A welcome notification right after the customer saves the card to Google Wallet. */
   walletWelcome: boolean;
-  /** A birthday greeting on the customer's birthday (Google Wallet). */
+  /** A birthday greeting on the customer's birthday (Apple and Google Wallet). */
   walletBirthday: boolean;
+  /** The greeting waits for the staff: today's birthdays are listed for them, and they send each one. Else automatic. */
+  birthdayApprove: boolean;
   /** On the customer's birthday, a reward is added to the card (valid BIRTHDAY_GIFT_DAYS days). */
   birthdayGift: boolean;
   /** "We miss you" to a customer who hasn't visited for MISS_YOU_DAYS (Apple and Google Wallet). Off unless turned on. */
@@ -274,6 +276,7 @@ export function defaultDesign(b: { name: string; reward: string; color: string }
     walletNotify: false,
     walletWelcome: false,
     walletBirthday: false,
+    birthdayApprove: false,
     birthdayGift: false,
     walletMissYou: false,
     progressImage: null,
@@ -333,6 +336,7 @@ export function sanitizeDesign(input: unknown): Design | null {
     walletNotify: d.walletNotify === true,
     walletWelcome: d.walletWelcome === true,
     walletBirthday: d.walletBirthday === true,
+    birthdayApprove: d.birthdayApprove === true,
     birthdayGift: d.birthdayGift === true,
     walletMissYou: d.walletMissYou === true,
     progressImage: asset(d.progressImage),

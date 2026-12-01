@@ -6,7 +6,7 @@
 import { cardLang, textsFor } from "../design";
 import { addDays, dueLoanStage, israelDate, loanReminder, parseLoanSent, type LoanStage } from "../library.ts";
 import { liveDesign } from "./designs";
-import { pushAppleCustomersNow } from "./apple-push";
+import { notifyAppleCustomers } from "./open-hours";
 
 /** Books handled per run. */
 const PER_RUN = 300;
@@ -76,7 +76,7 @@ export async function sendLoanReminders(db: D1Database, nowIso: string): Promise
     pushed.push(customer);
   }
   if (pushed.length) {
-    await pushAppleCustomersNow(db, pushed);
+    await notifyAppleCustomers(db, pushed, new Date(nowIso));
     console.log(`library reminders: ${pushed.length}`);
   }
   return pushed.length;
