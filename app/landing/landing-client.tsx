@@ -348,18 +348,21 @@ function LaunchOffer({ text }: { text: { tag: string; text: string; copy: string
  * the counter kit card is rendered on the server and passed in as `children` (it reacts to the
  * switch through the `data-cycle` attribute on the wrapper).
  */
-export function PricingPlans({ lang, currency = "ILS", children }: { lang: Lang; currency?: Currency; children?: React.ReactNode }) {
+export function PricingPlans({ lang, currency = "ILS", commit: commitOn = false, children }: { lang: Lang; currency?: Currency; commit?: boolean; children?: React.ReactNode }) {
   const c = copyFor(lang, currency).pricing;
   const h = hrefs(lang);
-  const [cycle, setCycle] = useState<"monthly" | "yearly">("monthly");
-  // Only the monthly plan is sold at the moment (YEARLY_SOLD); the counter kit card is for Israel.
+  const [cycle, setCycle] = useState<"monthly" | "yearly" | "commit">("monthly");
+  // The yearly plan isn't sold at the moment (YEARLY_SOLD); the counter kit card is for Israel. The one-year
+  // commitment plan ({$c} a month) is offered where it is set up (Israel).
   const withYearly = YEARLY_SOLD && kitOffered(currency);
+  const withCommit = commitOn && !withYearly;
   const yearly = withYearly && cycle === "yearly";
-  const signupYearly = h.signup + (h.signup.includes("?") ? "&" : "?") + "plan=yearly";
+  const committed = withCommit && cycle === "commit";
+  const join = (plan: string) => h.signup + (h.signup.includes("?") ? "&" : "?") + "plan=" + plan;
   return (
-    <div className="lp-plans" data-cycle={yearly ? "yearly" : "monthly"}>
-      {/* Launch offer: Israel only (the code is in shekels). */}
-      {currency === "ILS" && <LaunchOffer text={c.launch} />}
+    <div className="lp-plans" data-cycle={yearly ? "yearly" : committed ? "commit" : "monthly"}>
+      {/* Launch offer: Israel only (the code is in shekels), until the commitment plan gives the same price. */}
+      {currency === "ILS" && !withCommit && <LaunchOffer text={c.launch} />}
       {withYearly && <div className="lp-cycle">
         <div className="lp-cycle-switch" role="group" aria-label={c.cycle.label}>
           {(["monthly", "yearly"] as const).map((k) => (
@@ -369,6 +372,16 @@ export function PricingPlans({ lang, currency = "ILS", children }: { lang: Lang;
           ))}
         </div>
         <span className="lp-cycle-save"><Icon name="gift" size={16} stroke={2.2} />{c.cycle.save}</span>
+      </div>}
+      {withCommit && <div className="lp-cycle">
+        <div className="lp-cycle-switch" role="group" aria-label={c.cycle.label}>
+          {(["monthly", "commit"] as const).map((k) => (
+            <button key={k} type="button" aria-pressed={cycle === k} className={cycle === k ? "is-on" : ""} onClick={() => setCycle(k)}>
+              {k === "commit" ? c.cycle.commit : c.cycle.noCommit}
+            </button>
+          ))}
+        </div>
+        <span className="lp-cycle-save"><Icon name="gift" size={16} stroke={2.2} />{c.cycle.commitSave}</span>
       </div>}
       <div className={kitOffered(currency) ? "lp-pricing lp-pricing-3" : "lp-pricing lp-pricing-3 lp-pricing-two"}>
         <article className="lp-price-card lp-plan" aria-labelledby="plan-free">
@@ -385,18 +398,18 @@ export function PricingPlans({ lang, currency = "ILS", children }: { lang: Lang;
           </ul>
         </article>
         <article className="lp-price-card lp-plan lp-plan-main" aria-labelledby="plan-sub">
-          {withYearly && <span className="lp-plan-badge">{c.yearly.badge}</span>}
+          {(withYearly || committed) && <span className="lp-plan-badge">{c.yearly.badge}</span>}
           <div className="lp-plan-head">
             <span className="lp-plan-icon lp-plan-icon-main" aria-hidden="true"><Icon name="star" size={20} stroke={2} /></span>
             <h3 id="plan-sub" className="lp-price-name">{c.sub.name}</h3>
           </div>
           <p className="lp-plan-desc">{c.sub.desc}</p>
-          {!yearly && <p className="lp-was-line"><span className="sr-only">{c.sub.wasLabel} </span><s>{c.sub.was}</s></p>}
+          {!yearly && <p className="lp-was-line"><span className="sr-only">{c.sub.wasLabel} </span><s>{committed ? c.sub.price : c.sub.was}</s></p>}
           <p className="lp-price" aria-live="polite">
-            <strong>{yearly ? c.yearly.price : c.sub.price}</strong><span>{yearly ? c.yearly.per : c.sub.per}</span>
+            <strong>{yearly ? c.yearly.price : committed ? c.commit.price : c.sub.price}</strong><span>{yearly ? c.yearly.per : committed ? c.commit.per : c.sub.per}</span>
           </p>
-          <p className="lp-plan-sub">{yearly ? c.yearly.sub : c.sub.monthlySub}</p>
-          <a href={yearly ? signupYearly : h.signup} className="lp-btn lp-btn-primary lp-btn-wide">{c.sub.cta}</a>
+          <p className="lp-plan-sub">{yearly ? c.yearly.sub : committed ? c.commit.sub : c.sub.monthlySub}</p>
+          <a href={yearly ? join("yearly") : committed ? join("commit") : h.signup} className="lp-btn lp-btn-primary lp-btn-wide">{c.sub.cta}</a>
           <p className="lp-plan-trial">{c.sub.note}</p>
           <ul className="lp-list lp-plan-list">
             {yearly && <li className="lp-plan-gift"><Icon name="gift" size={18} stroke={2.2} />{c.yearly.gift}</li>}

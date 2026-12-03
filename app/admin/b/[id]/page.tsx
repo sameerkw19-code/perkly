@@ -170,7 +170,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
               <h2>מנוי ותשלום</h2>
               <dl className="admin-dl">
                 <dt>סטטוס ב־Polar</dt><dd>{POLAR_LABEL[b.status ?? "none"] ?? b.status}</dd>
-                <dt>מסלול</dt><dd>{b.status ? (planOf(b.plan, env) === "yearly" ? "שנתי (ערכת קופה כלולה)" : "חודשי") : "—"}</dd>
+                <dt>מסלול</dt><dd>{b.status ? ({ yearly: "שנתי (ערכת קופה כלולה)", commit: "התחייבות לשנה (99 ₪ לחודש)", monthly: "חודשי" } as const)[planOf(b.plan, env)] : "—"}</dd>
                 <dt>סוף תקופה</dt><dd>{shortDate(b.current_period_end)}</dd>
                 <dt>גישה חינם</dt><dd>{compActive ? (compForever ? "ללא הגבלת זמן" : `עד ${shortDate(b.comp_until)}`) : "לא"}</dd>
                 {(b.kit_due || b.kit_sent) && <><dt>ערכת קופה</dt><dd>{b.kit_sent ? `נשלחה ${shortDate(b.kit_sent)}` : <>מגיעה מאז {shortDate(b.kit_due)} <KitSentButton business={b.id} /></>}</dd></>}

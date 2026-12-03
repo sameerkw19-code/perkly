@@ -8,7 +8,7 @@ import { ilDay } from "../../lib/library";
 export type BillingBusiness = {
   id: string; name: string; status: string; periodEnd: string | null; compUntil?: string | null;
   /** The current subscription's plan, when there is one. */
-  plan?: "monthly" | "yearly" | null;
+  plan?: "monthly" | "yearly" | "commit" | null;
   /** Yearly plan's counter kit: owed ("due") or shipped ("sent"). */
   kit?: "due" | "sent" | null;
   /** Has a Polar subscription the owner can manage (card, invoices, cancel). */
@@ -28,7 +28,8 @@ const T = {
     intro: "בלי דמי הקמה. למנוי חדש 14 ימי ניסיון חינם, והחיוב הראשון רק אחרי 14 ימים.",
     pick: "בחירת מסלול",
     plans: {
-      monthly: { name: "חודשי", price: "{$m} לחודש", note: "מבטלים מתי שרוצים" },
+      monthly: { name: "חודשי", price: "{$m} לחודש", note: "בלי התחייבות, מבטלים מתי שרוצים" },
+      commit: { name: "התחייבות לשנה", price: "{$c} לחודש", note: "חיוב חודשי, בהתחייבות ל־12 חודשים" },
       yearly: { name: "שנתי", price: "{$y} לשנה", note: "כ־{$ym} לחודש, וערכת הקופה כלולה (2 פוסטרים וסטנד QR)" },
     },
     paidWaiting: "התשלום התקבל. מעדכנים את סטטוס המנוי...", paidDone: "התשלום התקבל. אם הסטטוס עדיין לא עודכן, רענן את העמוד או פנה לתמיכה.",
@@ -52,7 +53,8 @@ const T = {
     intro: "No setup fee. A new subscription starts with a 14-day free trial; the first charge is after 14 days.",
     pick: "Choose a plan",
     plans: {
-      monthly: { name: "Monthly", price: "{$m} a month", note: "Cancel anytime" },
+      monthly: { name: "Monthly", price: "{$m} a month", note: "No commitment, cancel anytime" },
+      commit: { name: "One-year commitment", price: "{$c} a month", note: "Charged monthly, committed for 12 months" },
       yearly: { name: "Yearly", price: "{$y} a year", note: "About {$ym} a month, with the counter kit included (2 posters and a QR stand)" },
     },
     paidWaiting: "Payment received. Updating your subscription...", paidDone: "Payment received. If the status hasn't updated yet, refresh the page or contact support.",
@@ -72,13 +74,15 @@ const T = {
   },
 };
 
-export default function BillingView({ businesses, configured, yearly = false, currency = "ILS" }: { businesses: BillingBusiness[]; configured: boolean; yearly?: boolean; currency?: Currency }) {
+export default function BillingView({ businesses, configured, yearly = false, commit = false, currency = "ILS" }: { businesses: BillingBusiness[]; configured: boolean; yearly?: boolean; commit?: boolean; currency?: Currency }) {
   const { lang } = useLang();
   const L = lang === "en" ? "en" : "he";
   const t = withPrices(T[L], currency, L);
   const PLANS = t.plans;
   const [busy, setBusy] = useState<string | null>(null);
-  const [plan, setPlan] = useState<"monthly" | "yearly">("monthly");
+  const [plan, setPlan] = useState<"monthly" | "yearly" | "commit">("monthly");
+  // The plans on offer: monthly, and the one-year commitment and the yearly plan where they are sold.
+  const offered = (["monthly", "commit", "yearly"] as const).filter((p) => p === "monthly" || (p === "commit" ? commit : yearly));
   const [error, setError] = useState("");
   const [returned, setReturned] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -125,7 +129,7 @@ export default function BillingView({ businesses, configured, yearly = false, cu
   const day = (iso: string) => ilDay(iso);
 
   async function subscribe(businessId: string) {
-    const chosen = yearly ? plan : "monthly";
+    const chosen = offered.includes(plan) ? plan : "monthly";
     setError("");
     setBusy(businessId);
     try {
@@ -154,7 +158,7 @@ export default function BillingView({ businesses, configured, yearly = false, cu
       {anyToStart && (
         <fieldset className="plan-pick" style={{ border: 0, padding: 0, margin: "0 0 16px", display: "grid", gap: 8 }}>
           <legend className="sr-only">{t.pick}</legend>
-          {(yearly ? (["monthly", "yearly"] as const) : (["monthly"] as const)).map((p) => (
+          {offered.map((p) => (
             <label key={p} className="check" style={{ alignItems: "flex-start", border: "1px solid #e5e5e5", borderRadius: 12, padding: 12, borderColor: plan === p ? "#7558E8" : "#e5e5e5" }}>
               <input type="radio" name="plan" value={p} checked={plan === p} onChange={() => setPlan(p)} />
               <span><strong>{PLANS[p].name} · {PLANS[p].price}</strong><br /><small className="muted">{PLANS[p].note}</small></span>
@@ -192,7 +196,7 @@ export default function BillingView({ businesses, configured, yearly = false, cu
               <>
                 {b.firstCharge && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.firstCharge.replace("{d}", day(b.firstCharge))}</div>}
                 <button className="btn primary" disabled={busy === b.id} onClick={() => subscribe(b.id)}>
-                  {busy === b.id ? t.opening : t.start(PLANS[yearly ? plan : "monthly"].name)}
+                  {busy === b.id ? t.opening : t.start(PLANS[offered.includes(plan) ? plan : "monthly"].name)}
                 </button>
               </>
             )}

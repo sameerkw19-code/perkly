@@ -16,7 +16,8 @@ export default async function TermsPage() {
   return (await visitorRegion()).israel ? <TermsPageHe /> : <TermsEn />;
 }
 
-// Reviewed by a lawyer on 25 October 2026. Pending review: the trial, free-start and design-extras lines in section 5.
+// Reviewed by a lawyer on 25 October 2026. Pending review: the trial, free-start and design-extras lines in section 5,
+// and the one-year commitment plan (what an early cancellation costs is still to be decided).
 function TermsPageHe() {
   return (
     <LegalPage title="תנאי שימוש" updated="9 בנובמבר 2026">
@@ -52,7 +53,8 @@ function TermsPageHe() {
 
       <h2>5. מחיר ותשלום</h2>
       <ul>
-        <li>מנוי: 199 ₪ לחודש, בלי דמי הקמה.</li>
+        <li>מנוי: 199 ₪ לחודש בלי התחייבות, בלי דמי הקמה.</li>
+        <li>מסלול התחייבות לשנה: 99 ₪ לחודש, בחיוב חודשי, בהתחייבות ל־12 חודשים מתחילת החיוב. אחרי 12 החודשים המנוי ממשיך באותו מחיר עד לביטול. המחיר המוזל ניתן בתמורה להתחייבות.</li>
         <li>ערכת קופה (2 פוסטרים וסטנד QR): 299 ₪ חד־פעמי, לבחירה, גם בלי מנוי.</li>
         <li>בלי מנוי אפשר להשתמש בשירות עבור עד 10 לקוחות, עם העיצובים, הצבעים והאייקונים המוכנים. כדי לצרף לקוחות נוספים, ולהעלות לוגו, תמונת רקע או חותמת מתמונה, נדרש מנוי.</li>
         <li>למנוי חדש יש 14 ימי ניסיון חינם. פרטי האשראי נמסרים בתחילת הניסיון, והחיוב הראשון מתבצע בתום 14 הימים. ביטול לפני תום הניסיון אינו כרוך בחיוב.</li>

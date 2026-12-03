@@ -23,6 +23,8 @@ declare namespace Cloudflare {
     POLAR_ACCESS_TOKEN?: string;
     POLAR_PRODUCT_ID?: string;
     POLAR_PRODUCT_ID_YEARLY?: string;
+    /** The one-year commitment product (99 ILS a month, charged monthly). Without it that plan isn't offered. */
+    POLAR_PRODUCT_ID_COMMIT?: string;
     POLAR_WEBHOOK_SECRET?: string;
     POLAR_SANDBOX?: string;
     /** Full Google Wallet loyalty class id, exactly as Google lists it. */

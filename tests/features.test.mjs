@@ -602,7 +602,7 @@ test("polar: dollar businesses get the dollar product and the checkout names the
   const { productsFor, yearlyConfigured } = await import("../lib/server/polar.ts");
   const env = { POLAR_ACCESS_TOKEN: "t", POLAR_WEBHOOK_SECRET: "s", POLAR_PRODUCT_ID: "ils-m", POLAR_PRODUCT_ID_YEARLY: "ils-y", POLAR_PRODUCT_ID_USD: "usd-m" };
   assert.deepEqual(productsFor(env, "USD"), { monthly: "usd-m", yearly: undefined, charge: "usd" });
-  assert.deepEqual(productsFor(env, "ILS"), { monthly: "ils-m", yearly: "ils-y", charge: "ils" });
+  assert.deepEqual(productsFor(env, "ILS"), { monthly: "ils-m", yearly: "ils-y", commit: undefined, charge: "ils" });
   // No dollar product set: back to the shekel ones, charged in shekels.
   assert.equal(productsFor({ ...env, POLAR_PRODUCT_ID_USD: undefined }, "USD").charge, "ils");
   // No yearly dollar product yet: abroad, only monthly is offered.
@@ -698,7 +698,8 @@ test("launch offer: New2026perkly, 99 ₪ for the first 20, Israel only", () => 
   const pricing = readFileSync(new URL("../lib/pricing.ts", import.meta.url), "utf8");
   assert.match(pricing, /LAUNCH = \{ code: "New2026perkly", price: 99, seats: 20 \}/);
   const plans = readFileSync(new URL("../app/landing/landing-client.tsx", import.meta.url), "utf8");
-  assert.match(plans, /currency === "ILS" && <LaunchOffer/);
+  // Shown until the one-year commitment plan (the same 99 ₪) is on offer.
+  assert.match(plans, /currency === "ILS" && !withCommit && <LaunchOffer/);
   const copy = readFileSync(new URL("../app/landing/content.ts", import.meta.url), "utf8");
   assert.equal((copy.match(/launch: \{ tag: /g) || []).length, 3, "he, ar and en");
 });
@@ -914,4 +915,19 @@ test("opening hours: open or closed now, the next opening, and the default 08:00
   assert.equal(oh.validOpenHours([null, null, null, null, null, null, null]), false, "at least one day open");
   assert.equal(oh.validOpenHours(h), true);
   assert.equal(oh.validOpenHours([["10:00", "09:00"], null, null, null, null, null, null]), false);
+});
+
+test("one-year commitment plan: 99 a month in shekels, its own Polar product, sold only where set", async () => {
+  const { productsFor, commitConfigured } = await import("../lib/server/polar.ts");
+  const env = { POLAR_ACCESS_TOKEN: "t", POLAR_PRODUCT_ID: "prod_month", POLAR_WEBHOOK_SECRET: "s", POLAR_PRODUCT_ID_COMMIT: "prod_commit", POLAR_PRODUCT_ID_USD: "prod_usd" };
+  assert.equal(planOf("prod_commit", env), "commit");
+  assert.equal(monthlyValue("commit"), 99);
+  assert.equal(PRICES.ILS.commit, 99);
+  assert.equal(PRICES.ILS.monthly, 199);
+  assert.equal(fillPrices("{$m} או {$c} לחודש", "ILS", "he"), "199 ₪ או 99 ₪ לחודש");
+  assert.equal(productsFor(env, "ILS").commit, "prod_commit");
+  assert.equal(productsFor(env, "USD").commit, undefined, "abroad: no commitment plan");
+  assert.equal(commitConfigured(env, "ILS"), true);
+  assert.equal(commitConfigured(env, "USD"), false);
+  assert.equal(commitConfigured({ ...env, POLAR_PRODUCT_ID_COMMIT: "" }, "ILS"), false, "not offered until the product is set");
 });

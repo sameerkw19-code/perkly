@@ -10,11 +10,14 @@ export const MONTHLY_PRICE_ILS = 199;
 /** Yearly plan: one payment a year, and the counter kit is included (shipped after the first payment). */
 export const YEARLY_PRICE_ILS = 999;
 
-export type Plan = "monthly" | "yearly";
+export type Plan = "monthly" | "yearly" | "commit";
+/** The one-year commitment plan's monthly price. */
+export const COMMIT_PRICE_ILS = 99;
 
 /** Which plan a stored Polar product id is (shekel or dollar yearly product). Unknown or missing ids count as monthly. */
-export function planOf(productId: string | null | undefined, env: { POLAR_PRODUCT_ID_YEARLY?: string; POLAR_PRODUCT_ID_YEARLY_USD?: string }): Plan {
+export function planOf(productId: string | null | undefined, env: { POLAR_PRODUCT_ID_YEARLY?: string; POLAR_PRODUCT_ID_YEARLY_USD?: string; POLAR_PRODUCT_ID_COMMIT?: string }): Plan {
   if (!productId) return "monthly";
+  if (env.POLAR_PRODUCT_ID_COMMIT && productId === env.POLAR_PRODUCT_ID_COMMIT) return "commit";
   return (!!env.POLAR_PRODUCT_ID_YEARLY && productId === env.POLAR_PRODUCT_ID_YEARLY) || (!!env.POLAR_PRODUCT_ID_YEARLY_USD && productId === env.POLAR_PRODUCT_ID_YEARLY_USD) ? "yearly" : "monthly";
 }
 
@@ -24,7 +27,7 @@ export const USD_TO_ILS = 3.7;
 /** What one active subscription brings in per month, in shekels, for the admin estimate. */
 export function monthlyValue(plan: Plan, currency: "ILS" | "USD" = "ILS"): number {
   if (currency === "USD") return (plan === "yearly" ? 590 / 12 : 59) * USD_TO_ILS;
-  return plan === "yearly" ? YEARLY_PRICE_ILS / 12 : MONTHLY_PRICE_ILS;
+  return plan === "yearly" ? YEARLY_PRICE_ILS / 12 : plan === "commit" ? COMMIT_PRICE_ILS : MONTHLY_PRICE_ILS;
 }
 /**
  * What one active subscription really brings in per month, in shekels: its latest paid charge (a discount code like the
