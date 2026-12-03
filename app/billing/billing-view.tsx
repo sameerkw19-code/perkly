@@ -2,15 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { useLang } from "../../lib/i18n";
-import { withPrices, type Currency } from "../../lib/pricing";
+import { kitIncluded, withPrices, type Currency } from "../../lib/pricing";
 import { ilDay } from "../../lib/library";
 
 export type BillingBusiness = {
   id: string; name: string; status: string; periodEnd: string | null; compUntil?: string | null;
   /** The current subscription's plan, when there is one. */
   plan?: "monthly" | "yearly" | "commit" | null;
-  /** Yearly plan's counter kit: owed ("due") or shipped ("sent"). */
+  /** The counter kit (yearly and commitment plans): owed ("due") or shipped ("sent"). */
   kit?: "due" | "sent" | null;
+  /** A subscription set to end (a commitment plan cancelled early): the day it ends. */
+  endsOn?: string | null;
   /** Has a Polar subscription the owner can manage (card, invoices, cancel). */
   manage?: boolean;
   /** When a subscription started now would first charge (after the trial or the free access). */
@@ -29,7 +31,7 @@ const T = {
     pick: "בחירת מסלול",
     plans: {
       monthly: { name: "חודשי", price: "{$m} לחודש", note: "בלי התחייבות, מבטלים מתי שרוצים" },
-      commit: { name: "התחייבות לשנה", price: "{$c} לחודש", note: "חיוב חודשי, בהתחייבות ל־12 חודשים" },
+      commit: { name: "התחייבות לשנה", price: "{$c} לחודש", note: "חיוב חודשי, בהתחייבות ל־12 חודשים, וערכת הקופה כלולה (2 פוסטרים וסטנד QR). בביטול מוקדם: עוד חודשיים, או עד סוף השנה אם נשאר פחות" },
       yearly: { name: "שנתי", price: "{$y} לשנה", note: "כ־{$ym} לחודש, וערכת הקופה כלולה (2 פוסטרים וסטנד QR)" },
     },
     paidWaiting: "התשלום התקבל. מעדכנים את סטטוס המנוי...", paidDone: "התשלום התקבל. אם הסטטוס עדיין לא עודכן, רענן את העמוד או פנה לתמיכה.",
@@ -38,7 +40,7 @@ const T = {
     statusLabel: "סטטוס", planLabel: "מסלול",
     kitAfter: "ערכת הקופה תישלח אחרי החיוב הראשון.", kitIncluded: "ערכת הקופה כלולה במנוי.", kitAddress: "שלחו לנו כתובת למשלוח בוואטסאפ",
     kitText: (name: string) => `היי, זו כתובת המשלוח לערכת הקופה של ${name}:`, kitSent: "ערכת הקופה נשלחה.",
-    next: "החיוב הבא", comp: "גישה ללא מנוי", forever: "ללא הגבלת זמן", until: "עד",
+    endsOn: "המנוי יסתיים ב־{d}. עד אז הכרטיסים ממשיכים לעבוד כרגיל.", next: "החיוב הבא", comp: "גישה ללא מנוי", forever: "ללא הגבלת זמן", until: "עד",
     opening: "פותח דף תשלום...", start: (plan: string) => `הפעלת מנוי ${plan}`, failed: "לא הצלחנו לפתוח את דף התשלום. נסה שוב.", testSite: "זה אתר הבדיקה. תשלום אמיתי עושים רק ב־perkly.shop.",
     manage: "ניהול המנוי: כרטיס אשראי, חשבוניות וביטול", managing: "פותח את דף המנוי...", manageFailed: "לא הצלחנו לפתוח את דף המנוי. נסה שוב, או כתוב לנו ב־support@perkly.shop.",
     pastDue: "החיוב האחרון נכשל. עדכנו את כרטיס האשראי כדי שהכרטיסים ימשיכו לעבוד.",
@@ -54,7 +56,7 @@ const T = {
     pick: "Choose a plan",
     plans: {
       monthly: { name: "Monthly", price: "{$m} a month", note: "No commitment, cancel anytime" },
-      commit: { name: "One-year commitment", price: "{$c} a month", note: "Charged monthly, committed for 12 months" },
+      commit: { name: "One-year commitment", price: "{$c} a month", note: "Charged monthly, committed for 12 months, with the counter kit included (2 posters and a QR stand). Early cancellation: two more months, or to the end of the year if less is left" },
       yearly: { name: "Yearly", price: "{$y} a year", note: "About {$ym} a month, with the counter kit included (2 posters and a QR stand)" },
     },
     paidWaiting: "Payment received. Updating your subscription...", paidDone: "Payment received. If the status hasn't updated yet, refresh the page or contact support.",
@@ -63,7 +65,7 @@ const T = {
     statusLabel: "Status", planLabel: "plan",
     kitAfter: "The counter kit ships after the first charge.", kitIncluded: "The counter kit is included.", kitAddress: "Send us a shipping address on WhatsApp",
     kitText: (name: string) => `Hi, here is the shipping address for the ${name} counter kit:`, kitSent: "The counter kit has shipped.",
-    next: "Next charge", comp: "Access without a subscription", forever: "no end date", until: "until",
+    endsOn: "The subscription ends on {d}. Until then the cards keep working as usual.", next: "Next charge", comp: "Access without a subscription", forever: "no end date", until: "until",
     opening: "Opening the payment page...", start: (plan: string) => `Start the ${plan.toLowerCase()} plan`, failed: "We couldn't open the payment page. Please try again.", testSite: "This is the test site. Real payments are taken only on perkly.shop.",
     manage: "Manage subscription: card, invoices and cancel", managing: "Opening your subscription page...", manageFailed: "We couldn't open your subscription page. Try again, or write to support@perkly.shop.",
     pastDue: "The last charge failed. Update your card so the loyalty cards keep working.",
@@ -177,7 +179,7 @@ export default function BillingView({ businesses, configured, yearly = false, co
           <section key={b.id} style={{ borderTop: "1px solid #e5e5e5", padding: "16px 0" }}>
             <strong>{b.name}</strong>
             <div style={{ margin: "6px 0" }}>{t.statusLabel}: {t.status[b.status] ?? b.status}{b.plan && ["active", "trialing", "past_due"].includes(b.status) ? (L === "en" ? ` · ${PLANS[b.plan].name} ${t.planLabel}` : ` · ${t.planLabel} ${PLANS[b.plan].name}`) : ""}</div>
-            {b.plan === "yearly" && b.status === "trialing" && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.kitAfter}</div>}
+            {kitIncluded(b.plan) && b.status === "trialing" && !b.kit && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.kitAfter}</div>}
             {b.kit === "due" && (
               <div style={{ fontSize: 14, marginBottom: 6 }}>
                 {t.kitIncluded}{" "}
@@ -185,6 +187,7 @@ export default function BillingView({ businesses, configured, yearly = false, co
               </div>
             )}
             {b.kit === "sent" && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.kitSent}</div>}
+            {b.endsOn && <div role="status" style={{ fontSize: 14, marginBottom: 6, fontWeight: 600 }}>{t.endsOn.replace("{d}", day(b.endsOn))}</div>}
             {b.periodEnd && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.next}: {day(b.periodEnd)}</div>}
             {b.compUntil && (
               <div style={{ fontSize: 14, marginBottom: 6 }}>

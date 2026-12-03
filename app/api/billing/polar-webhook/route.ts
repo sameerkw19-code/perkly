@@ -4,6 +4,8 @@ import { mailReady, sendMail, simpleMail } from "../../../../lib/server/mailer";
 import { getD1 } from "../../../../db";
 import { subscriptionRow, verifyWebhook } from "../../../../lib/server/polar";
 import { planOf } from "../../../../lib/server/billing";
+import { kitIncluded } from "../../../../lib/pricing";
+import { applyCommitment } from "../../../../lib/server/commitment";
 import { WHATSAPP_INTL } from "../../../landing/content";
 
 export const dynamic = "force-dynamic";
@@ -48,15 +50,21 @@ export async function POST(request: Request) {
       // again) takes over only when it is live, or when the stored one is no longer live; so a late
       // "canceled" for an old subscription never ends a new paid one.
       await storeSubscription(getD1(), row, changedAt).run();
+      // The one-year commitment plan: an early cancellation is held (it keeps charging two more months), then ends.
+      if (planOf(row.plan, env) === "commit") {
+        const done = await applyCommitment(getD1(), env, event.data, new URL(request.url).origin).catch((e) => `error ${String(e)}`);
+        if (done !== "none") console.log(`commitment ${row.business}: ${done}`);
+      }
       const bad = ["past_due", "unpaid", "canceled", "revoked"];
       if (before && bad.includes(row.status) && before.status !== row.status) {
         const now = await getD1().prepare("SELECT status FROM subscriptions WHERE business = ?").bind(row.business).first<{ status: string }>();
         // Only when this event actually changed the stored status (an old or out-of-order event does not).
         if (now?.status === row.status) waitUntil(tellAboutPayment(row.business, before.name, row.status, new URL(request.url).origin));
       }
-      // Yearly plan: the counter kit is owed once the first yearly payment went through (active, not trialing).
-      // Set once per business, so renewals and repeated events never owe a second kit.
-      if (before && row.status === "active" && planOf(row.plan, env) === "yearly") {
+      // Yearly and one-year commitment plans: the counter kit is owed once the first payment went through (active, not
+      // trialing). Set once per business, so renewals and repeated events never owe a second kit.
+      const kitPlan = planOf(row.plan, env);
+      if (before && row.status === "active" && kitIncluded(kitPlan)) {
         const owed = await getD1()
           .prepare(
             `UPDATE businesses SET kit_due = ? WHERE id = ? AND kit_due IS NULL
@@ -64,7 +72,7 @@ export async function POST(request: Request) {
           )
           .bind(new Date().toISOString(), row.business, row.business, row.externalSubscription)
           .run();
-        if (owed.meta.changes === 1) waitUntil(tellAboutKit(row.business, before.name, new URL(request.url).origin));
+        if (owed.meta.changes === 1) waitUntil(tellAboutKit(row.business, before.name, kitPlan, new URL(request.url).origin));
       }
     } catch (error) {
       // An unknown business (or a subscription already tied to another one) can never succeed,
@@ -79,8 +87,10 @@ export async function POST(request: Request) {
   return new Response("", { status: 202 });
 }
 
-/** A yearly subscriber is owed a counter kit: the owners are asked for a delivery address, the admins are told to ship it. */
-async function tellAboutKit(business: string, name: string, origin: string) {
+/** A subscriber on a plan with the counter kit is owed one: the owners are asked for a delivery address, the admins are told to ship it. */
+async function tellAboutKit(business: string, name: string, plan: string, origin: string) {
+  const he = plan === "commit" ? "מסלול ההתחייבות לשנה" : "המנוי השנתי";
+  const en = plan === "commit" ? "one-year commitment plan" : "yearly plan";
   if (!mailReady(env)) return;
   const db = getD1();
   const owners = await db
@@ -93,13 +103,13 @@ async function tellAboutKit(business: string, name: string, origin: string) {
     simpleMail(
       o.email,
       `ערכת הקופה של ${name} בדרך`,
-      [`תודה שבחרתם במנוי השנתי של Perkly.`, `ערכת הקופה (2 פוסטרים וסטנד QR) כלולה במנוי. שלחו לנו בוואטסאפ כתובת למשלוח, ונשלח אותה.`],
-      [`Thanks for choosing the yearly Perkly plan. The counter kit (2 posters and a QR stand) is included. Send us a delivery address on WhatsApp and we'll ship it.`],
+      [`תודה שבחרתם ב${he} של Perkly.`, `ערכת הקופה (2 פוסטרים וסטנד QR) כלולה במנוי. שלחו לנו בוואטסאפ כתובת למשלוח, ונשלח אותה.`],
+      [`Thanks for choosing the Perkly ${en}. The counter kit (2 posters and a QR stand) is included. Send us a delivery address on WhatsApp and we'll ship it.`],
       { text: "שליחת כתובת בוואטסאפ", href: wa },
     ),
   );
   const adminMails = admins.map((email) =>
-    simpleMail(email, `ערכת קופה למשלוח: ${name}`, [`${name} שילם על מנוי שנתי, ומגיעה לו ערכת קופה.`, `הבעלים התבקש לשלוח כתובת בוואטסאפ. אחרי המשלוח מסמנים "נשלחה" בדף העסק.`], [`${name} paid for a yearly plan and is owed a counter kit.`], { text: "לדף העסק", href: `${origin}/admin/b/${business}` }),
+    simpleMail(email, `ערכת קופה למשלוח: ${name}`, [`${name} שילם על ${he}, ומגיעה לו ערכת קופה.`, `הבעלים התבקש לשלוח כתובת בוואטסאפ. אחרי המשלוח מסמנים "נשלחה" בדף העסק.`], [`${name} paid for the ${en} and is owed a counter kit.`], { text: "לדף העסק", href: `${origin}/admin/b/${business}` }),
   );
   await Promise.all([...ownerMails, ...adminMails].map((m) => sendMail(env, m)));
 }

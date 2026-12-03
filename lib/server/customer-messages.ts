@@ -9,6 +9,7 @@ import { sendLoanReminders } from "./loan-reminders";
 import { sendDueReminders } from "./due-reminders";
 import { sendVetReminders } from "./vet-reminders";
 import { drainWhatsApp, waConfig } from "./whatsapp";
+import { enforceCommitments } from "./commitment";
 import { walletConfig, updateLoyaltyObject, type WalletConfig } from "./google-wallet";
 import { liveDesign, passLook } from "./designs";
 import { BIRTHDAY_GIFT_DAYS, MISS_YOU_DAYS, noticeOn, type Design, type StampNotice } from "../design";
@@ -332,6 +333,8 @@ export async function switchNearTexts(db: D1Database, hour: number, nowIso: stri
 export async function runScheduled(db: D1Database, env: Env, now = new Date()): Promise<void> {
   const nowIso = now.toISOString();
   await drainAppleLater(db, nowIso).catch((e) => console.error("iPhone notifications waiting for opening failed:", e));
+  // One-year commitment plans held after an early cancellation: set to end once the notice months are covered.
+  await enforceCommitments(db, env as unknown as Parameters<typeof enforceCommitments>[1]).catch((e) => console.error("commitment check failed:", e));
   const today = israelNow(now);
   if (today.hour >= BIRTHDAY_HOUR) {
     const ran = await db.prepare("SELECT last FROM job_runs WHERE name = 'birthdays'").first<{ last: string }>();
