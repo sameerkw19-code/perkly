@@ -446,6 +446,59 @@ export function PaymentLink({ name, shekels, commit = false, firstCharge, defaul
 }
 
 /**
+ * A Tranzila subscription from the admin page: charge the saved card now (any amount, with a note for the invoice),
+ * and cancel or take back a cancellation. Every charge asks once more in the page before it goes.
+ */
+export function TzAdmin({ business, name, live, ending, hasCard }: { business: string; name: string; live: boolean; ending: boolean; hasCard: boolean }) {
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const value = Number(amount);
+  const valid = value >= 1 && value <= 5000 && note.trim() !== "";
+  async function charge() {
+    setBusy(true); setMsg(null);
+    const r = await post<{ txn: string }>("/api/admin", { action: "tz_charge", business, amount: value, note: note.trim() });
+    setBusy(false); setConfirm(false);
+    if (r.ok) { setMsg({ ok: true, text: `החיוב עבר (${value} ₪). מספר עסקה ${r.data?.txn ?? ""}.` }); setAmount(""); setNote(""); setTimeout(() => window.location.reload(), 1500); }
+    else setMsg({ ok: false, text: `החיוב לא עבר${r.data?.error ? `: ${r.data.error}` : ""}.` });
+  }
+  async function cancel(undo: boolean) {
+    setBusy(true); setMsg(null);
+    const r = await post<{ endsAt: string | null }>("/api/admin", { action: "tz_cancel", business, undo });
+    setBusy(false);
+    if (r.ok) window.location.reload(); else setMsg({ ok: false, text: "לא הצלחנו לעדכן את המנוי." });
+  }
+  return (
+    <div className="admin-action payment-link">
+      <h3>טרנזילה: חיוב ידני וביטול</h3>
+      {hasCard ? (
+        <>
+          <p className="muted">חיוב חד־פעמי של הכרטיס השמור של {name}, מעבר לחיוב החודשי. ההערה מופיעה בעסקה ובחשבונית.</p>
+          <div className="admin-row">
+            <input type="number" inputMode="decimal" min={1} max={5000} step="0.01" dir="ltr" placeholder="סכום ₪" value={amount} onChange={(e) => { setAmount(e.target.value); setConfirm(false); }} aria-label="סכום בשקלים" style={{ maxWidth: 120 }} />
+            <input type="text" placeholder="על מה (למשל: ערכת קופה נוספת)" value={note} maxLength={120} onChange={(e) => { setNote(e.target.value); setConfirm(false); }} aria-label="הערה לחיוב" />
+            {!confirm
+              ? <button type="button" className="btn primary small" disabled={!valid || busy} onClick={() => setConfirm(true)}>חיוב</button>
+              : <button type="button" className="btn primary small" disabled={busy} onClick={charge}>{busy ? "מחייב..." : `לאשר חיוב של ${value} ₪`}</button>}
+            {confirm && <button type="button" className="btn soft small" onClick={() => setConfirm(false)}>ביטול</button>}
+          </div>
+        </>
+      ) : <p className="muted">אין כרטיס שמור.</p>}
+      {live && (
+        <div className="admin-row" style={{ marginTop: 8 }}>
+          {ending
+            ? <button type="button" className="btn soft small" disabled={busy} onClick={() => cancel(true)}>ביטול הביטול: המנוי ממשיך</button>
+            : <button type="button" className="btn soft small" disabled={busy} onClick={() => cancel(false)}>ביטול המנוי (בסוף התקופה)</button>}
+        </div>
+      )}
+      {msg && <p className={msg.ok ? "form-hint" : "form-error"} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
+    </div>
+  );
+}
+
+/**
  * Starting payment for a business Perkly built and has not handed over yet, in one step: a personal, single-use link
  * (14 days). The owner opens it, creates an account, the business becomes theirs, and they go straight on to the
  * payment page. Makes the same kind of link as the handover, so it replaces an earlier unused one.

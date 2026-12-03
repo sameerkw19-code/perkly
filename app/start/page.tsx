@@ -4,7 +4,7 @@ import { getD1 } from "../../db";
 import { getMemberships } from "../../lib/server/auth";
 import { businessAccess, isEntitled } from "../../lib/server/billing";
 import { currentUser } from "../../lib/server/page-session";
-import { polarConfigured, yearlyConfigured, commitConfigured } from "../../lib/server/polar";
+import { billingConfigured, yearlyConfigured, commitConfigured } from "../../lib/server/polar";
 import StartFlow, { type StartBusiness } from "./start-flow";
 import SiteAnalytics from "../../components/site-analytics";
 import { asCurrency, type Currency } from "../../lib/pricing";
@@ -78,7 +78,7 @@ export default async function StartPage({
         needsCode={!!env.SIGNUP_CODE}
         business={business}
         isStaffOnly={isStaffOnly}
-        billingOn={polarConfigured(env)}
+        billingOn={billingConfigured(env)}
         yearlyOn={yearlyConfigured(env, currency)}
         commitOn={commitConfigured(env, currency)}
         currency={currency}

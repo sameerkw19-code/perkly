@@ -1,5 +1,6 @@
 // The .ts extension lets the Node test runner load this file directly.
 import { commitOffered, YEARLY_SOLD, type Currency } from "../pricing.ts";
+import { tranzilaFor, tranzilaConfigured, type TranzilaEnv } from "./tranzila.ts";
 // Polar (merchant of record): creates checkout sessions and verifies webhooks (Standard Webhooks).
 // The access token and webhook secret are never sent to the browser.
 
@@ -36,9 +37,17 @@ export function productsFor(env: PolarEnv, currency: Currency): { monthly?: stri
   return { monthly: env.POLAR_PRODUCT_ID, yearly: env.POLAR_PRODUCT_ID_YEARLY, commit: commitOffered(currency) ? env.POLAR_PRODUCT_ID_COMMIT : undefined, charge: "ils" };
 }
 
-/** Whether the one-year commitment plan can be sold: billing works, the business pays in shekels and the product is set. */
-export function commitConfigured(env: PolarEnv, currency: Currency = "ILS"): boolean {
-  return polarConfigured(env) && !!productsFor(env, currency).commit;
+/** Whether subscriptions can be taken at all: through Polar, or through Tranzila (shekels). */
+export function billingConfigured(env: PolarEnv & TranzilaEnv): boolean {
+  return polarConfigured(env) || tranzilaConfigured(env);
+}
+
+/**
+ * Whether the one-year commitment plan can be sold: the business pays in shekels, and either Tranzila takes shekel
+ * subscriptions or the Polar product is set.
+ */
+export function commitConfigured(env: PolarEnv & TranzilaEnv, currency: Currency = "ILS"): boolean {
+  return commitOffered(currency) && (tranzilaFor(env, currency) || (polarConfigured(env) && !!productsFor(env, currency).commit));
 }
 
 /** Whether the yearly plan can be sold: billing works and a yearly product is set for that currency. */

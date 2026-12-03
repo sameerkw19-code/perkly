@@ -975,3 +975,51 @@ test("the counter kit comes with the yearly and the one-year commitment plans on
   const hook = readFileSync(new URL("../app/api/billing/polar-webhook/route.ts", import.meta.url), "utf8");
   assert.match(hook, /kitIncluded\(kitPlan\)/);
 });
+
+test("tranzila: request signing follows the docs (HMAC-SHA256 hex of the app key, keyed with secret + time + nonce)", async () => {
+  const { authHeaders } = await import("../lib/tranzila.ts");
+  const { createHmac } = await import("node:crypto");
+  const h = await authHeaders("pubkey", "secretkey", 1_700_000_000_123, "abc");
+  assert.equal(h["X-tranzila-api-request-time"], "1700000000");
+  assert.equal(h["X-tranzila-api-nonce"], "abc");
+  assert.equal(h["X-tranzila-api-app-key"], "pubkey");
+  assert.equal(h["X-tranzila-api-access-token"], createHmac("sha256", "secretkey1700000000abc").update("pubkey").digest("hex"));
+  const fresh = await authHeaders("pubkey", "secretkey");
+  assert.equal(fresh["X-tranzila-api-nonce"].length, 80);
+});
+
+test("tranzila: the signed state can't be forged, changed or reused late", async () => {
+  const { signState, readState } = await import("../lib/tranzila.ts");
+  const now = Date.now();
+  const s = { b: "biz1", p: "commit", m: "new", u: "u1", f: "billing", t: now };
+  const v = await signState("sec", s);
+  assert.deepEqual(await readState("sec", v, now), s);
+  assert.equal(await readState("other", v, now), null);
+  const [body, mac] = v.split(".");
+  const forged = Buffer.from(JSON.stringify({ ...s, b: "biz2" })).toString("base64url");
+  assert.equal(await readState("sec", `${forged}.${mac}`, now), null);
+  assert.equal(await readState("sec", `${body}.${"0".repeat(32)}`, now), null);
+  assert.equal(await readState("sec", v, now + 4 * 3600_000), null);
+  assert.equal(await readState("sec", "", now), null);
+});
+
+test("tranzila: amounts, expiry, retries", async () => {
+  const { chargeAmount, cardExpiry, cardExpired, nextTry, RETRY_DAYS, iframeParams } = await import("../lib/tranzila.ts");
+  assert.equal(chargeAmount("monthly"), 199);
+  assert.equal(chargeAmount("commit"), 99);
+  assert.deepEqual(cardExpiry({ expmonth: "7", expyear: "28" }), { month: 7, year: 2028 });
+  assert.deepEqual(cardExpiry({ expdate: "1129" }), { month: 11, year: 2029 });
+  assert.equal(cardExpiry({ expmonth: "13", expyear: "28" }), null);
+  assert.equal(cardExpired(11, 2026, new Date("2026-12-03")), true);
+  assert.equal(cardExpired(12, 2026, new Date("2026-12-03")), false);
+  const now = new Date("2026-12-03T10:00:00Z");
+  assert.equal(nextTry(1, now), "2026-12-04T10:00:00.000Z");
+  assert.equal(nextTry(3, now), "2026-12-10T10:00:00.000Z");
+  assert.equal(nextTry(RETRY_DAYS.length + 1, now), null);
+  const q = iframeParams({ plan: "commit", state: "st.x", origin: "https://perkly.shop", company: "קפה", contact: "דנה", email: "d@x.com" });
+  assert.equal(q.tranmode, "N");
+  assert.equal(q.sum, "99");
+  assert.equal(q.hidesum, "1");
+  assert.equal(q.notify_url_address, "https://perkly.shop/api/billing/tranzila/notify");
+  assert.equal(q.pk, "st.x");
+});

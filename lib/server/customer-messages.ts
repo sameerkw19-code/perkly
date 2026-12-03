@@ -4,6 +4,7 @@
 // Everything goes through the wallet_outbox table, a few messages per run, so one run stays
 // well inside the Worker's limits and a failed message is simply tried again later.
 
+import { runTranzila } from "./tranzila-run";
 import { passProgram } from "./balance-pass";
 import { sendLoanReminders } from "./loan-reminders";
 import { sendDueReminders } from "./due-reminders";
@@ -335,6 +336,8 @@ export async function runScheduled(db: D1Database, env: Env, now = new Date()): 
   await drainAppleLater(db, nowIso).catch((e) => console.error("iPhone notifications waiting for opening failed:", e));
   // One-year commitment plans held after an early cancellation: set to end once the notice months are covered.
   await enforceCommitments(db, env as unknown as Parameters<typeof enforceCommitments>[1]).catch((e) => console.error("commitment check failed:", e));
+  // Shekel subscriptions on Tranzila: Perkly charges each period itself.
+  await runTranzila(db, env as unknown as Parameters<typeof runTranzila>[1], now).catch((e) => console.error("tranzila charges failed:", e));
   const today = israelNow(now);
   if (today.hour >= BIRTHDAY_HOUR) {
     const ran = await db.prepare("SELECT last FROM job_runs WHERE name = 'birthdays'").first<{ last: string }>();

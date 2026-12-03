@@ -17,6 +17,8 @@ export const COMMIT_PRICE_ILS = 99;
 /** Which plan a stored Polar product id is (shekel or dollar yearly product). Unknown or missing ids count as monthly. */
 export function planOf(productId: string | null | undefined, env: { POLAR_PRODUCT_ID_YEARLY?: string; POLAR_PRODUCT_ID_YEARLY_USD?: string; POLAR_PRODUCT_ID_COMMIT?: string }): Plan {
   if (!productId) return "monthly";
+  // Tranzila subscriptions store the plan's own name.
+  if (productId === "monthly" || productId === "yearly" || productId === "commit") return productId;
   if (env.POLAR_PRODUCT_ID_COMMIT && productId === env.POLAR_PRODUCT_ID_COMMIT) return "commit";
   return (!!env.POLAR_PRODUCT_ID_YEARLY && productId === env.POLAR_PRODUCT_ID_YEARLY) || (!!env.POLAR_PRODUCT_ID_YEARLY_USD && productId === env.POLAR_PRODUCT_ID_YEARLY_USD) ? "yearly" : "monthly";
 }

@@ -17,6 +17,8 @@ export type BillingBusiness = {
   manage?: boolean;
   /** When a subscription started now would first charge (after the trial or the free access). */
   firstCharge?: string | null;
+  /** A Tranzila subscription: the saved card (last 4 digits, expiry) and whether it is set to end. */
+  tz?: { last4: string | null; exp: string; ending: boolean } | null;
 };
 
 const FOREVER_YEAR = "9999";
@@ -47,6 +49,11 @@ const T = {
     firstCharge: "אם תפעילו עכשיו, החיוב הראשון יהיה ב־{d}.",
     allSet: "המנוי פעיל. אין צורך לעשות כלום: החיוב מתחדש לבד.",
     invoices: "החשבוניות (PDF) נמצאות ב\"ניהול המנוי\". לפני ההורדה אפשר להוסיף שם חברה, כתובת ומספר עוסק או ח.פ.: אחרי שהחשבונית נוצרת הפרטים לא משתנים. החשבונית מונפקת על ידי Polar, חברה זרה שגובה את התשלום, בלי מע״מ ישראלי. כדאי לבדוק עם רואה החשבון איך לרשום אותה.",
+    card: "כרטיס", updateCard: "החלפת כרטיס אשראי", cancel: "ביטול המנוי", cancelAsk: "לבטל את המנוי?", cancelYes: "כן, לבטל", keep: "לא, להשאיר",
+    cancelCommit: "במסלול ההתחייבות לשנה, ביטול לפני תום השנה ממשיך את החיוב עוד חודשיים (או עד סוף השנה, אם נשאר פחות).",
+    canceling: "מבטל...", undo: "ביטול הביטול: להמשיך את המנוי", cancelFailed: "לא הצלחנו לעדכן את המנוי. נסה שוב.",
+    cardOk: "הכרטיס נשמר. המנוי מופעל.", cardFailed: "הכרטיס לא נשמר. בדקו את הפרטים ונסו שוב, או נסו כרטיס אחר.", cardTaken: "לעסק הזה כבר יש מנוי פעיל.",
+    tzInvoices: "חשבונית נשלחת במייל אחרי כל חיוב.", unpaid: "החיובים נכשלו והמנוי נעצר. עדכנו כרטיס אשראי כדי לחדש אותו.",
     locale: "he-IL",
   },
   en: {
@@ -72,6 +79,11 @@ const T = {
     firstCharge: "If you start now, the first charge is on {d}.",
     allSet: "Your subscription is active. Nothing to do: it renews on its own.",
     invoices: "Invoices (PDF) are under \"Manage subscription\". Before downloading you can add a company name, address and tax ID; once an invoice is created its details can't change. Invoices are issued by Polar, the company that takes the payment.",
+    card: "Card", updateCard: "Replace the credit card", cancel: "Cancel subscription", cancelAsk: "Cancel the subscription?", cancelYes: "Yes, cancel", keep: "No, keep it",
+    cancelCommit: "On the one-year commitment, cancelling before the year ends keeps charging for two more months (or until the year ends, if less is left).",
+    canceling: "Cancelling...", undo: "Undo: keep the subscription", cancelFailed: "We couldn't update the subscription. Please try again.",
+    cardOk: "Card saved. Your subscription is on.", cardFailed: "The card wasn't saved. Check the details and try again, or use another card.", cardTaken: "This business already has an active subscription.",
+    tzInvoices: "An invoice is emailed after every charge.", unpaid: "The charges failed and the subscription stopped. Update your card to restart it.",
     locale: "en-US",
   },
 };
@@ -88,6 +100,28 @@ export default function BillingView({ businesses, configured, yearly = false, co
   const [error, setError] = useState("");
   const [returned, setReturned] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  // Back from the card step (Tranzila): ?card=ok|failed|taken.
+  const [cardNote, setCardNote] = useState<"ok" | "failed" | "taken" | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  useEffect(() => {
+    const c = new URLSearchParams(window.location.search).get("card");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the browser after hydration
+    if (c === "ok" || c === "failed" || c === "taken") setCardNote(c);
+  }, []);
+
+  async function cancelTz(businessId: string, undo: boolean) {
+    setError("");
+    setBusy("c" + businessId);
+    try {
+      const response = await fetch("/api/billing/tranzila/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ business: businessId, undo }) });
+      if (response.ok) { window.location.reload(); return; }
+      setError(t.cancelFailed);
+    } catch {
+      setError(t.cancelFailed);
+    }
+    setBusy(null);
+    setAsking(null);
+  }
 
   // Returning from Polar with ?ok=1: the webhook may land a few seconds later, so retry the page a few times.
   useEffect(() => {
@@ -169,10 +203,14 @@ export default function BillingView({ businesses, configured, yearly = false, co
         </fieldset>
       )}
       {returned && <p role="status" style={{ marginBottom: 16 }}>{waiting ? t.paidWaiting : t.paidDone}</p>}
+      {cardNote && <p role={cardNote === "ok" ? "status" : "alert"} style={{ marginBottom: 16, fontWeight: 600, color: cardNote === "ok" ? undefined : "#b00020" }}>{cardNote === "ok" ? t.cardOk : cardNote === "taken" ? t.cardTaken : t.cardFailed}</p>}
       {!configured && <p style={{ marginBottom: 16 }}>{t.off}</p>}
       {businesses.length === 0 && <p>{t.none}</p>}
       {businesses.map((b) => {
-        const canSubscribe = configured && !["active", "trialing"].includes(b.status);
+        // A Tranzila subscription whose charges failed gets a new card, not a new subscription.
+        const tzStuck = !!b.tz && ["past_due", "unpaid"].includes(b.status);
+        const canSubscribe = configured && !["active", "trialing"].includes(b.status) && !tzStuck;
+        const tzLive = !!b.tz && ["active", "trialing", "past_due"].includes(b.status);
         // Free access without an end date (given by an admin): nothing to pay.
         const forever = !!b.compUntil?.startsWith(FOREVER_YEAR);
         return (
@@ -188,13 +226,35 @@ export default function BillingView({ businesses, configured, yearly = false, co
             )}
             {b.kit === "sent" && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.kitSent}</div>}
             {b.endsOn && <div role="status" style={{ fontSize: 14, marginBottom: 6, fontWeight: 600 }}>{t.endsOn.replace("{d}", day(b.endsOn))}</div>}
-            {b.periodEnd && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.next}: {day(b.periodEnd)}</div>}
+            {b.periodEnd && !b.tz?.ending && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.next}: {day(b.periodEnd)}</div>}
             {b.compUntil && (
               <div style={{ fontSize: 14, marginBottom: 6 }}>
                 {t.comp}: {b.compUntil.startsWith(FOREVER_YEAR) ? t.forever : `${t.until} ${day(b.compUntil)}`}
               </div>
             )}
             {b.status === "past_due" && <p role="alert" style={{ fontSize: 14, margin: "6px 0", color: "#b00020", fontWeight: 600 }}>{t.pastDue}</p>}
+            {b.tz && b.status === "unpaid" && <p role="alert" style={{ fontSize: 14, margin: "6px 0", color: "#b00020", fontWeight: 600 }}>{t.unpaid}</p>}
+            {b.tz && (tzLive || tzStuck) && (
+              <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
+                <div style={{ fontSize: 14 }}>{t.card}: <bdi dir="ltr">•••• {b.tz.last4 ?? "----"}</bdi> <small className="muted">({b.tz.exp})</small></div>
+                <p className="muted" style={{ fontSize: 13, margin: 0 }}>{t.tzInvoices}</p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  <a className={"btn " + (tzStuck ? "primary" : "soft")} href={`/billing/card?b=${encodeURIComponent(b.id)}&mode=update`}>{t.updateCard}</a>
+                  {tzLive && !b.tz.ending && asking !== b.id && <button className="btn soft" onClick={() => setAsking(b.id)}>{t.cancel}</button>}
+                  {tzLive && b.tz.ending && <button className="btn soft" disabled={busy === "c" + b.id} onClick={() => cancelTz(b.id, true)}>{busy === "c" + b.id ? t.canceling : t.undo}</button>}
+                </div>
+                {asking === b.id && (
+                  <div role="alertdialog" aria-label={t.cancelAsk} style={{ border: "1px solid #e5e5e5", borderRadius: 12, padding: 12 }}>
+                    <strong>{t.cancelAsk}</strong>
+                    {b.plan === "commit" && <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>{t.cancelCommit}</p>}
+                    <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                      <button className="btn primary" disabled={busy === "c" + b.id} onClick={() => cancelTz(b.id, false)}>{busy === "c" + b.id ? t.canceling : t.cancelYes}</button>
+                      <button className="btn soft" onClick={() => setAsking(null)}>{t.keep}</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             {canSubscribe && !forever && (
               <>
                 {b.firstCharge && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.firstCharge.replace("{d}", day(b.firstCharge))}</div>}
