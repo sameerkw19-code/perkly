@@ -29,7 +29,7 @@ const T = {
     pick: "בחירת מסלול",
     plans: {
       monthly: { name: "חודשי", price: "{$m} לחודש", note: "בלי התחייבות, מבטלים מתי שרוצים" },
-      commit: { name: "התחייבות לשנה", price: "{$c} לחודש", note: "חיוב חודשי, בהתחייבות ל־12 חודשים" },
+      commit: { name: "התחייבות לשנה", price: "{$c} לחודש", note: "חיוב חודשי, בהתחייבות ל־12 חודשים. בביטול מוקדם: עוד חודשיים, או עד סוף השנה אם נשאר פחות" },
       yearly: { name: "שנתי", price: "{$y} לשנה", note: "כ־{$ym} לחודש, וערכת הקופה כלולה (2 פוסטרים וסטנד QR)" },
     },
     paidWaiting: "התשלום התקבל. מעדכנים את סטטוס המנוי...", paidDone: "התשלום התקבל. אם הסטטוס עדיין לא עודכן, רענן את העמוד או פנה לתמיכה.",
@@ -54,7 +54,7 @@ const T = {
     pick: "Choose a plan",
     plans: {
       monthly: { name: "Monthly", price: "{$m} a month", note: "No commitment, cancel anytime" },
-      commit: { name: "One-year commitment", price: "{$c} a month", note: "Charged monthly, committed for 12 months" },
+      commit: { name: "One-year commitment", price: "{$c} a month", note: "Charged monthly, committed for 12 months. Early cancellation: two more months, or to the end of the year if less is left" },
       yearly: { name: "Yearly", price: "{$y} a year", note: "About {$ym} a month, with the counter kit included (2 posters and a QR stand)" },
     },
     paidWaiting: "Payment received. Updating your subscription...", paidDone: "Payment received. If the status hasn't updated yet, refresh the page or contact support.",
