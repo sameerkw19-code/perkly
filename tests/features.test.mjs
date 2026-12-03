@@ -965,3 +965,13 @@ test("commitment plan: an early cancellation keeps charging two more months, the
 test("the commitment product is set for production", () => {
   assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"POLAR_PRODUCT_ID_COMMIT": "ca2cd651-b4a6-4c77-b2ec-224da7606083"/);
 });
+
+test("the counter kit comes with the yearly and the one-year commitment plans only", async () => {
+  const { kitIncluded } = await import("../lib/pricing.ts");
+  assert.equal(kitIncluded("yearly"), true);
+  assert.equal(kitIncluded("commit"), true);
+  assert.equal(kitIncluded("monthly"), false);
+  assert.equal(kitIncluded(null), false);
+  const hook = readFileSync(new URL("../app/api/billing/polar-webhook/route.ts", import.meta.url), "utf8");
+  assert.match(hook, /kitIncluded\(kitPlan\)/);
+});

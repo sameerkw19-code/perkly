@@ -16,6 +16,11 @@ export const PRICES: Record<Currency, { monthly: number; was: number; commit: nu
 
 /** The one-year commitment plan: {$c} a month, charged monthly, committed for this many months (Israel, shekels). */
 export const COMMIT_MONTHS = 12;
+
+/** Plans that include the counter kit (2 posters and a QR stand), shipped after the first payment: yearly and the one-year commitment. */
+export function kitIncluded(plan: string | null | undefined): boolean {
+  return plan === "yearly" || plan === "commit";
+}
 export function commitOffered(currency: Currency): boolean {
   return currency === "ILS";
 }

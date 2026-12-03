@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useLang } from "../../lib/i18n";
-import { withPrices, type Currency } from "../../lib/pricing";
+import { kitIncluded, withPrices, type Currency } from "../../lib/pricing";
 import { ilDay } from "../../lib/library";
 
 export type BillingBusiness = {
   id: string; name: string; status: string; periodEnd: string | null; compUntil?: string | null;
   /** The current subscription's plan, when there is one. */
   plan?: "monthly" | "yearly" | "commit" | null;
-  /** Yearly plan's counter kit: owed ("due") or shipped ("sent"). */
+  /** The counter kit (yearly and commitment plans): owed ("due") or shipped ("sent"). */
   kit?: "due" | "sent" | null;
   /** A subscription set to end (a commitment plan cancelled early): the day it ends. */
   endsOn?: string | null;
@@ -31,7 +31,7 @@ const T = {
     pick: "בחירת מסלול",
     plans: {
       monthly: { name: "חודשי", price: "{$m} לחודש", note: "בלי התחייבות, מבטלים מתי שרוצים" },
-      commit: { name: "התחייבות לשנה", price: "{$c} לחודש", note: "חיוב חודשי, בהתחייבות ל־12 חודשים. בביטול מוקדם: עוד חודשיים, או עד סוף השנה אם נשאר פחות" },
+      commit: { name: "התחייבות לשנה", price: "{$c} לחודש", note: "חיוב חודשי, בהתחייבות ל־12 חודשים, וערכת הקופה כלולה (2 פוסטרים וסטנד QR). בביטול מוקדם: עוד חודשיים, או עד סוף השנה אם נשאר פחות" },
       yearly: { name: "שנתי", price: "{$y} לשנה", note: "כ־{$ym} לחודש, וערכת הקופה כלולה (2 פוסטרים וסטנד QR)" },
     },
     paidWaiting: "התשלום התקבל. מעדכנים את סטטוס המנוי...", paidDone: "התשלום התקבל. אם הסטטוס עדיין לא עודכן, רענן את העמוד או פנה לתמיכה.",
@@ -56,7 +56,7 @@ const T = {
     pick: "Choose a plan",
     plans: {
       monthly: { name: "Monthly", price: "{$m} a month", note: "No commitment, cancel anytime" },
-      commit: { name: "One-year commitment", price: "{$c} a month", note: "Charged monthly, committed for 12 months. Early cancellation: two more months, or to the end of the year if less is left" },
+      commit: { name: "One-year commitment", price: "{$c} a month", note: "Charged monthly, committed for 12 months, with the counter kit included (2 posters and a QR stand). Early cancellation: two more months, or to the end of the year if less is left" },
       yearly: { name: "Yearly", price: "{$y} a year", note: "About {$ym} a month, with the counter kit included (2 posters and a QR stand)" },
     },
     paidWaiting: "Payment received. Updating your subscription...", paidDone: "Payment received. If the status hasn't updated yet, refresh the page or contact support.",
@@ -179,7 +179,7 @@ export default function BillingView({ businesses, configured, yearly = false, co
           <section key={b.id} style={{ borderTop: "1px solid #e5e5e5", padding: "16px 0" }}>
             <strong>{b.name}</strong>
             <div style={{ margin: "6px 0" }}>{t.statusLabel}: {t.status[b.status] ?? b.status}{b.plan && ["active", "trialing", "past_due"].includes(b.status) ? (L === "en" ? ` · ${PLANS[b.plan].name} ${t.planLabel}` : ` · ${t.planLabel} ${PLANS[b.plan].name}`) : ""}</div>
-            {b.plan === "yearly" && b.status === "trialing" && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.kitAfter}</div>}
+            {kitIncluded(b.plan) && b.status === "trialing" && !b.kit && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.kitAfter}</div>}
             {b.kit === "due" && (
               <div style={{ fontSize: 14, marginBottom: 6 }}>
                 {t.kitIncluded}{" "}
