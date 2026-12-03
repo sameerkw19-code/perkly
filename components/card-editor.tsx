@@ -147,6 +147,8 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
   });
   const [iconStyle, setIconStyle] = useState<"flat" | "d3">(() => (is3d(editor.draft.stamp.icon) ? "d3" : "flat"));
   const group = ICON_GROUPS.find((g) => g.id === iconGroup);
+  // A group with no 3D pictures (laser) shows its regular icons only.
+  const shownStyle = group && group.d3.length === 0 ? "flat" : iconStyle;
   // Logos and stamp images often come on a white background; on by default.
   const [clearWhite, setClearWhite] = useState(true);
   const dirty = JSON.stringify(design) !== saved;
@@ -422,14 +424,14 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
               <button key={id} type="button" aria-pressed={iconGroup === id} onClick={() => setIconGroup(id)}>{t("ig_" + id)}</button>
             ))}
           </div>
-          {group && (
+          {group && group.d3.length > 0 && (
             <div className="seg icon-styles" role="group">
               <button type="button" aria-pressed={iconStyle === "flat"} onClick={() => setIconStyle("flat")}>{t("is_flat")}</button>
               <button type="button" aria-pressed={iconStyle === "d3"} onClick={() => setIconStyle("d3")}>{t("is_3d")}{!paid && <PaidTag t={t} />}</button>
             </div>
           )}
           <div className="icon-grid">
-            {group && iconStyle === "flat" && group.flat.map((k) => {
+            {group && shownStyle === "flat" && group.flat.map((k) => {
               const Icon = ICONS[k];
               return (
                 <button key={k} type="button" className="icon-choice" aria-pressed={design.stamp.icon === k && design.look.progress !== "pizza"} title={t("ic_" + k)} onClick={() => pickIcon(k)}>
@@ -437,7 +439,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
                 </button>
               );
             })}
-            {group && iconStyle === "d3" && group.d3.map((k) => (
+            {group && shownStyle === "d3" && group.d3.map((k) => (
               <button key={k} type="button" className="icon-choice three-d" aria-pressed={design.stamp.icon === k && design.look.progress !== "pizza"} disabled={!paid} title={t("i3_" + k.slice(3))} onClick={() => pickIcon(k)}>
                 <img src={stamp3dUrl(k)} alt="" /><span>{t("i3_" + k.slice(3))}</span>
               </button>
@@ -467,7 +469,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
             )}
           </div>
           {iconGroup === "special" && <p className="form-hint">{target > PIZZA_MAX ? t("pizzaTooMany", { n: PIZZA_MAX }) : t("pizzaHint")}</p>}
-          {iconGroup !== "special" && iconStyle === "d3" && <p className="form-hint">{t("is_3dHint")}</p>}
+          {iconGroup !== "special" && shownStyle === "d3" && <p className="form-hint">{t("is_3dHint")}</p>}
           <p className="form-hint">{paid ? t("productHint") : t("paidStampHint")}</p>
           {paid && design.stamp.icon === "image" && design.stamp.image && (
             <div className="upload empty-stamp">
