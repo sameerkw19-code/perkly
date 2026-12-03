@@ -3,7 +3,7 @@ import { getD1 } from "../../db";
 import { currentUser } from "../../lib/server/page-session";
 import { getMemberships } from "../../lib/server/auth";
 import { env } from "cloudflare:workers";
-import { commitConfigured, polarConfigured, trialDaysFor, yearlyConfigured } from "../../lib/server/polar";
+import { billingConfigured, commitConfigured, trialDaysFor, yearlyConfigured } from "../../lib/server/polar";
 import { planOf, TRIAL_DAYS } from "../../lib/server/billing";
 import BillingView, { type BillingBusiness } from "./billing-view";
 import { asCurrency } from "../../lib/pricing";
@@ -27,12 +27,12 @@ export default async function BillingPage() {
   const subs = await db
     .prepare(
       `SELECT b.id, b.name, b.currency, s.status, s.plan, s.current_period_end AS periodEnd, s.external_subscription AS sub, b.comp_until AS compUntil, b.kit_due AS kitDue, b.kit_sent AS kitSent,
-         s.commit_hold AS commitHold, s.commit_ending AS commitEnding
-       FROM businesses b LEFT JOIN subscriptions s ON s.business = b.id
+         s.commit_hold AS commitHold, s.commit_ending AS commitEnding, s.provider, s.ends_at AS endsAt, c.last4, c.exp_month AS expMonth, c.exp_year AS expYear
+       FROM businesses b LEFT JOIN subscriptions s ON s.business = b.id LEFT JOIN tz_cards c ON c.business = b.id
        WHERE b.id IN (${memberships.map(() => "?").join(",") || "''"})`,
     )
     .bind(...memberships.map((m) => m.business))
-    .all<{ id: string; name: string; currency: string; status: string | null; plan: string | null; periodEnd: string | null; sub: string | null; compUntil: string | null; kitDue: string | null; kitSent: string | null; commitHold: string | null; commitEnding: number | null }>();
+    .all<{ id: string; name: string; currency: string; status: string | null; plan: string | null; periodEnd: string | null; sub: string | null; compUntil: string | null; kitDue: string | null; kitSent: string | null; commitHold: string | null; commitEnding: number | null; provider: string | null; endsAt: string | null; last4: string | null; expMonth: number | null; expYear: number | null }>();
   const businesses: BillingBusiness[] = subs.results.map((b) => ({
     id: b.id,
     name: b.name,
@@ -41,13 +41,14 @@ export default async function BillingPage() {
     compUntil: b.compUntil && b.compUntil > new Date().toISOString() ? b.compUntil : null,
     plan: b.status ? planOf(b.plan, env) : null,
     // A commitment plan cancelled early: it ends by itself on this day (or at this period's end, once set to end).
-    endsOn: b.commitEnding && b.periodEnd ? b.periodEnd : b.commitHold && b.periodEnd ? endsOn(b.periodEnd, b.commitHold) : null,
+    endsOn: b.provider === "tranzila" ? b.endsAt : b.commitEnding && b.periodEnd ? b.periodEnd : b.commitHold && b.periodEnd ? endsOn(b.periodEnd, b.commitHold) : null,
+    tz: b.provider === "tranzila" && b.expMonth ? { last4: b.last4, exp: `${String(b.expMonth).padStart(2, "0")}/${String(b.expYear).slice(-2)}`, ending: !!b.endsAt } : null,
     kit: b.kitSent ? "sent" : b.kitDue ? "due" : null,
-    manage: !!b.sub,
+    manage: !!b.sub && b.provider !== "tranzila",
     // The same rule as the checkout: the trial runs through the free access.
     firstCharge: firstChargeOf(!b.sub, b.compUntil),
   }));
   // Prices in the owner's currency (the first business; an owner's businesses share a market).
   const currency = asCurrency(subs.results[0]?.currency);
-  return <BillingView businesses={businesses} configured={polarConfigured(env)} yearly={yearlyConfigured(env, currency)} commit={commitConfigured(env, currency)} currency={currency} />;
+  return <BillingView businesses={businesses} configured={billingConfigured(env)} yearly={yearlyConfigured(env, currency)} commit={commitConfigured(env, currency)} currency={currency} />;
 }

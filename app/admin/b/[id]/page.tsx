@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getD1 } from "../../../../db";
 import { liveDesign } from "../../../../lib/server/designs";
 import { STATUS_LABEL, adminStatus, requireAdminPage, shortDate, shortDateTime } from "../../../../lib/server/admin";
-import { AdminActions, ExportBusiness, PolarSync, PaymentLink, StartPayment, PosKeys, AdminCardPreview, ApplePushTest, GoogleSyncTest, KitSentButton, OwnerDesignSwitch, BookingSwitch, VetSwitch, WhatsAppSwitch } from "./admin-actions";
+import { AdminActions, ExportBusiness, PolarSync, PaymentLink, StartPayment, TzAdmin, PosKeys, AdminCardPreview, ApplePushTest, GoogleSyncTest, KitSentButton, OwnerDesignSwitch, BookingSwitch, VetSwitch, WhatsAppSwitch } from "./admin-actions";
 import { waConfig } from "../../../../lib/server/whatsapp";
 import { pctLabel } from "../../../../lib/cashback";
 
@@ -51,7 +51,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
   const b = await db
     .prepare(
       `SELECT b.id, b.owner, b.name, b.reward, b.target, b.color, b.created, b.reward_mode, b.suspended, b.suspend_reason, b.comp_until, b.archived, b.kit_due, b.kit_sent, b.owner_designs, b.currency, b.pos_only, b.booking_on, b.booking_key, b.vet_on, b.wa_on, b.program, b.near_text, b.cashback_bp, b.cashback_min,
-         s.status, s.plan, s.current_period_end, s.external_subscription, s.updated AS sub_updated, u.email AS owner_email, u.phone AS owner_phone
+         s.status, s.plan, s.current_period_end, s.external_subscription, s.updated AS sub_updated, s.provider, s.ends_at, s.fails, s.next_try, u.email AS owner_email, u.phone AS owner_phone
        FROM businesses b LEFT JOIN subscriptions s ON s.business = b.id LEFT JOIN users u ON u.id = b.owner WHERE b.id = ?`,
     )
     .bind(id)
@@ -59,10 +59,19 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
       id: string; name: string; reward: string; target: number; color: string; created: string; reward_mode: string;
       owner: string; suspended: string | null; suspend_reason: string | null; comp_until: string | null; archived: string | null; owner_email: string | null; owner_phone: string | null;
       status: string | null; current_period_end: string | null; external_subscription: string | null; sub_updated: string | null;
+      provider: string | null; ends_at: string | null; fails: number | null; next_try: string | null;
       plan: string | null; kit_due: string | null; kit_sent: string | null; owner_designs: number; currency: string; pos_only: number; booking_on: number; booking_key: string | null; vet_on: number; wa_on: number | null; program: string; near_text: string | null; cashback_bp: number; cashback_min: number;
     }>();
   if (!b) notFound();
 
+  // Tranzila: the saved card (last 4 digits and expiry only) and the latest charges.
+  const tz = b.provider === "tranzila"
+    ? {
+        card: await db.prepare("SELECT last4, exp_month, exp_year, updated FROM tz_cards WHERE business = ?").bind(id).first<{ last4: string | null; exp_month: number; exp_year: number; updated: string }>(),
+        charges: ((await db.prepare("SELECT kind, amount, status, txn_id, error, note, by_user, created FROM tz_charges WHERE business = ? ORDER BY created DESC LIMIT 12").bind(id)
+          .all<{ kind: string; amount: number; status: string; txn_id: string | null; error: string | null; note: string | null; by_user: string | null; created: string }>()).results ?? []),
+      }
+    : null;
   const waReady = !!waConfig(env);
   const WA_STATUS: Record<string, string> = { queued: "ממתינה", sending: "נשלחת", sent: "נשלחה", delivered: "נמסרה", read: "נקראה", failed: "נכשלה", expired: "פג תוקף", cancelled: "בוטלה" };
   const waSent = (await db
@@ -175,9 +184,12 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
             <section className="panel">
               <h2>מנוי ותשלום</h2>
               <dl className="admin-dl">
-                <dt>סטטוס ב־Polar</dt><dd>{POLAR_LABEL[b.status ?? "none"] ?? b.status}</dd>
+                <dt>{tz ? "סטטוס (טרנזילה)" : "סטטוס ב־Polar"}</dt><dd>{POLAR_LABEL[b.status ?? "none"] ?? b.status}{tz && b.fails ? ` · ${b.fails} חיובים נכשלו` : ""}</dd>
+                {tz && <><dt>כרטיס</dt><dd>{tz.card ? <bdi dir="ltr">•••• {tz.card.last4 ?? "----"} ({String(tz.card.exp_month).padStart(2, "0")}/{String(tz.card.exp_year).slice(-2)})</bdi> : "—"}</dd></>}
+                {tz && b.ends_at && <><dt>מסתיים</dt><dd>{shortDate(b.ends_at)} (בוטל)</dd></>}
+                {tz && b.next_try && <><dt>ניסיון חיוב חוזר</dt><dd>{shortDateTime(b.next_try)}</dd></>}
                 <dt>מסלול</dt><dd>{b.status ? ({ yearly: "שנתי (ערכת קופה כלולה)", commit: "התחייבות לשנה (99 ₪ לחודש)", monthly: "חודשי" } as const)[planOf(b.plan, env)] : "—"}</dd>
-                <dt>סוף תקופה</dt><dd>{shortDate(b.current_period_end)}</dd>
+                <dt>{tz ? "החיוב הבא" : "סוף תקופה"}</dt><dd>{shortDate(b.current_period_end)}</dd>
                 <dt>גישה חינם</dt><dd>{compActive ? (compForever ? "ללא הגבלת זמן" : `עד ${shortDate(b.comp_until)}`) : "לא"}</dd>
                 {(b.kit_due || b.kit_sent) && <><dt>ערכת קופה</dt><dd>{b.kit_sent ? `נשלחה ${shortDate(b.kit_sent)}` : <>מגיעה מאז {shortDate(b.kit_due)} <KitSentButton business={b.id} /></>}</dd></>}
               </dl>
@@ -185,14 +197,36 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
                 ? <StartPayment business={b.id} name={b.name} shekels={b.currency !== "USD"} commit={commitOn} firstCharge={firstCharge} />
                 : !live && <PaymentLink name={b.name} shekels={b.currency !== "USD"} commit={commitOn} firstCharge={firstCharge} defaultPhone={b.owner_phone ? formatPhone(b.owner_phone) : ""} />)}
               {!b.archived && <AdminActions business={b.id} suspended={!!b.suspended} compUntil={b.comp_until} biz={biz} parts={["comp"]} />}
-              <details className="admin-more">
+              {tz && !b.archived && <TzAdmin business={b.id} name={b.name} live={["active", "trialing", "past_due"].includes(b.status ?? "")} ending={!!b.ends_at} hasCard={!!tz.card} />}
+              {tz && tz.charges.length > 0 && (
+                <details className="admin-more" open>
+                  <summary>חיובים בטרנזילה ({tz.charges.length} אחרונים)</summary>
+                  <div className="table-wrap">
+                    <table>
+                      <thead><tr><th>מתי</th><th>סוג</th><th>סכום</th><th>תוצאה</th><th>הערה</th></tr></thead>
+                      <tbody>
+                        {tz.charges.map((c, i) => (
+                          <tr key={i}>
+                            <td>{shortDateTime(c.created)}</td>
+                            <td>{c.kind === "manual" ? `ידני (${c.by_user ?? ""})` : "חודשי"}</td>
+                            <td>{c.amount} ₪</td>
+                            <td>{c.status === "paid" ? `שולם${c.txn_id ? ` · ${c.txn_id}` : ""}` : c.status === "pending" ? "לא הסתיים: לבדוק בטרנזילה" : `נכשל: ${c.error ?? ""}`}</td>
+                            <td>{c.note ?? ""}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              )}
+              {!tz && <details className="admin-more">
                 <summary>Polar: מזהה מנוי, סנכרון וחיבור מנוי קיים</summary>
                 <dl className="admin-dl">
                   <dt>מזהה מנוי</dt><dd dir="ltr"><code>{b.external_subscription ?? "—"}</code></dd>
                   <dt>עדכון אחרון</dt><dd>{shortDateTime(b.sub_updated)}</dd>
                 </dl>
                 <PolarSync business={b.id} />
-              </details>
+              </details>}
             </section>
 
             <section className="panel">

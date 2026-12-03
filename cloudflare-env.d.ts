@@ -27,6 +27,15 @@ declare namespace Cloudflare {
     POLAR_PRODUCT_ID_COMMIT?: string;
     POLAR_WEBHOOK_SECRET?: string;
     POLAR_SANDBOX?: string;
+    /** Tranzila (Israeli card processing) for shekel subscriptions. Secrets, set with `wrangler secret put`. */
+    TRANZILA_APP_KEY?: string;
+    TRANZILA_SECRET?: string;
+    /** The terminals: charges, and the token terminal the card page runs on. Not secret (wrangler.jsonc vars). */
+    TRANZILA_TERMINAL?: string;
+    TRANZILA_TOKEN_TERMINAL?: string;
+    /** Local tests only: stand-ins for Tranzila's API and card page. */
+    TRANZILA_API_BASE?: string;
+    TRANZILA_IFRAME_BASE?: string;
     /** Full Google Wallet loyalty class id, exactly as Google lists it. */
     GOOGLE_WALLET_CLASS_ID?: string;
     /** Email sending (lib/server/mailer.ts): Cloudflare Email Service binding, or a Resend key. */

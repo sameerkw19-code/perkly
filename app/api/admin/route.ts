@@ -9,6 +9,7 @@ import { randomToken, sha256, verifyPassword } from "../../../lib/server/crypto"
 import { allow } from "../../../lib/server/rate-limit";
 import { cancelAtPeriodEnd, findSubscription, getSubscription, polarConfigured } from "../../../lib/server/polar";
 import { storeSubscription } from "../../../lib/server/subscription-store";
+import { cancelSubscription, manualCharge, tranzilaConfigured } from "../../../lib/server/tranzila";
 import { applePushReady, pushAppleBusinessNow, pushTokens } from "../../../lib/server/apple-push";
 import { ensureBookingSetup } from "../../../lib/server/booking";
 import { sendTemplate, waConfig } from "../../../lib/server/whatsapp";
@@ -148,6 +149,24 @@ export async function POST(request: Request) {
         log("polar_unlink", `${sub.external_subscription ?? "—"} ${sub.status}`),
       ]);
       return json({ ok: true, removed: true });
+    }
+    case "tz_charge": {
+      // A manual charge of the saved Tranzila card: any amount (up to 5,000 ₪), with a note for the invoice.
+      if (!tranzilaConfigured(env)) return fail("billing_off", 503, "Tranzila is not set up");
+      const amount = Math.round(Number(body.amount) * 100) / 100;
+      const note = str(body.note, 120) ?? "";
+      if (!(amount >= 1 && amount <= 5000) || !note) return fail("bad_details", 400, "Amount 1-5000 and a note are required");
+      if (!(await allow(db, `tz-charge:${businessId}`, 5, 3600))) return fail("rate_limited", 429, "Too many charges, try again later");
+      const r = await manualCharge(db, env, businessId, amount, note, user.email, nowIso);
+      await log("tz_charge", `${amount} ₪ · ${note} · ${r.ok ? "paid" : "failed"}`).run();
+      return r.ok ? json({ ok: true, txn: r.txnId }) : fail("charge_failed", 402, r.error);
+    }
+    case "tz_cancel": {
+      // Ends a Tranzila subscription like the owner's cancel (or takes it back), from the admin page.
+      const r = await cancelSubscription(db, businessId, now, body.undo === true);
+      if (!r) return fail("not_found", 404, "No Tranzila subscription");
+      await log("tz_cancel", body.undo === true ? "undo" : `ends ${r.endsAt?.slice(0, 10)}`).run();
+      return json({ ok: true, endsAt: r.endsAt });
     }
     case "owner_link": {
       // A business Perkly built for a client: a personal, single-use link (14 days) that opens an account for the

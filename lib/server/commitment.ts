@@ -57,7 +57,7 @@ export async function applyCommitment(db: D1Database, env: Env, data: Record<str
 /** On each scheduled run: held subscriptions whose current period now covers the notice months are set to end. */
 export async function enforceCommitments(db: D1Database, env: Env): Promise<number> {
   const rows = (await db
-    .prepare("SELECT external_subscription FROM subscriptions WHERE commit_hold IS NOT NULL AND commit_ending IS NULL AND status = 'active' AND current_period_end >= commit_hold LIMIT 50")
+    .prepare("SELECT external_subscription FROM subscriptions WHERE provider IS NULL AND commit_hold IS NOT NULL AND commit_ending IS NULL AND status = 'active' AND current_period_end >= commit_hold LIMIT 50")
     .all<{ external_subscription: string }>()).results ?? [];
   let n = 0;
   for (const r of rows) {
