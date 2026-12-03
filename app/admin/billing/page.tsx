@@ -136,7 +136,7 @@ export default async function AdminBillingPage() {
                       <td><a href={`/admin/b/${r.business}`}><strong>{r.name}</strong></a>{r.archived && <span className="admin-chip small st-canceled"> סגור</span>}</td>
                       <td dir="ltr" className="admin-email">{r.owner_email ?? "—"}</td>
                       <td>{r.status ? POLAR_STATUS[r.status] ?? r.status : "ללא מנוי"}</td>
-                      <td>{r.status ? (planOf(r.plan, env) === "yearly" ? "שנתי" : "חודשי") : "—"}</td>
+                      <td>{r.status ? ({ yearly: "שנתי", commit: "התחייבות לשנה", monthly: "חודשי" } as const)[planOf(r.plan, env)] : "—"}</td>
                       <td><span className={"admin-chip small st-" + st}>{STATUS_LABEL[st]}</span></td>
                       <td>{shortDate(r.current_period_end)}</td>
                       <td>{shortDateTime(r.updated)}</td>

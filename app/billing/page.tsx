@@ -3,7 +3,7 @@ import { getD1 } from "../../db";
 import { currentUser } from "../../lib/server/page-session";
 import { getMemberships } from "../../lib/server/auth";
 import { env } from "cloudflare:workers";
-import { polarConfigured, trialDaysFor, yearlyConfigured } from "../../lib/server/polar";
+import { commitConfigured, polarConfigured, trialDaysFor, yearlyConfigured } from "../../lib/server/polar";
 import { planOf, TRIAL_DAYS } from "../../lib/server/billing";
 import BillingView, { type BillingBusiness } from "./billing-view";
 import { asCurrency } from "../../lib/pricing";
@@ -45,5 +45,5 @@ export default async function BillingPage() {
   }));
   // Prices in the owner's currency (the first business; an owner's businesses share a market).
   const currency = asCurrency(subs.results[0]?.currency);
-  return <BillingView businesses={businesses} configured={polarConfigured(env)} yearly={yearlyConfigured(env, currency)} currency={currency} />;
+  return <BillingView businesses={businesses} configured={polarConfigured(env)} yearly={yearlyConfigured(env, currency)} commit={commitConfigured(env, currency)} currency={currency} />;
 }

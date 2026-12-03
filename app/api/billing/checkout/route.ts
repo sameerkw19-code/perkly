@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { getD1 } from "../../../../db";
 import { getMembership, getUser } from "../../../../lib/server/auth";
 import { fail, json, readJson, sameOrigin, str } from "../../../../lib/server/http";
-import { createCheckoutUrl, liveCheckoutAllowed, polarConfigured, trialDaysFor, yearlyConfigured } from "../../../../lib/server/polar";
+import { commitConfigured, createCheckoutUrl, liveCheckoutAllowed, polarConfigured, trialDaysFor, yearlyConfigured } from "../../../../lib/server/polar";
 import { TRIAL_DAYS } from "../../../../lib/server/billing";
 import { asCurrency } from "../../../../lib/pricing";
 
@@ -24,10 +24,11 @@ export async function POST(request: Request) {
   if (!polarConfigured(env)) return fail("billing_off", 503, "Billing is not set up yet");
   // A test site (staging) with real Polar keys would take real payments for businesses perkly.shop never sees.
   if (!liveCheckoutAllowed(env, new URL(request.url).host)) return fail("billing_test_site", 409, "Payments are taken only on perkly.shop");
-  const plan = body.plan === "yearly" ? "yearly" : "monthly";
+  const plan = body.plan === "yearly" ? "yearly" : body.plan === "commit" ? "commit" : "monthly";
   const row = await db.prepare("SELECT currency, comp_until FROM businesses WHERE id = ?").bind(business).first<{ currency: string; comp_until: string | null }>();
   const currency = asCurrency(row?.currency);
   if (plan === "yearly" && !yearlyConfigured(env, currency)) return fail("plan_unavailable", 400, "The yearly plan is not available yet");
+  if (plan === "commit" && !commitConfigured(env, currency)) return fail("plan_unavailable", 400, "The commitment plan is not available");
   try {
     // The standard trial only for a business that never had a subscription (not one that lapsed or was canceled);
     // a business with free access is first charged when that ends.

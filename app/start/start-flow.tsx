@@ -39,7 +39,7 @@ const T = {
     payTitle: "14 ימים חינם", launchHint: "מבצע השקה ל־20 העסקים הראשונים: {$launch} לחודש, לתמיד. מקלידים בדף התשלום את הקוד", payIntro: "הכרטיס מוכן. מוסיפים אמצעי תשלום ומקבלים מיד את ה־QR לקופה.",
     today: "היום", todayAmount: "{$0}", chargeOn: "החל מ־{d}", cancelNote: "מבטלים לפני כן בלחיצה, ולא משלמים כלום.",
     plan: "מנוי Perkly", price: "{$m}", per: "לחודש", noSetup: "14 ימי ניסיון חינם. החיוב הראשון רק אחרי 14 ימים, ואם מבטלים לפני כן לא משלמים כלום. בלי דמי הקמה.",
-    planPick: "בחירת מסלול", planMonthly: "חודשי", planYearly: "שנתי", yearlyPrice: "{$y}", yearlyPer: "לשנה",
+    planPick: "בחירת מסלול", planMonthly: "חודשי, בלי התחייבות", planCommit: "התחייבות לשנה", commitPrice: "{$c}", commitNote: "{$c} לחודש, בחיוב חודשי, בהתחייבות ל־12 חודשים. אחרי השנה המנוי ממשיך באותו מחיר, ואפשר לבטל.", thenCommit: ["Then {$c}/month", "אחר כך {$c} לחודש"] as [string, string], planYearly: "שנתי", yearlyPrice: "{$y}", yearlyPer: "לשנה",
     yearlyNote: "כ־{$ym} לחודש, וערכת הקופה כלולה: 2 פוסטרים וסטנד QR, שנשלחים אחרי החיוב הראשון.", thenYearly: ["Then {$y}/year", "אחר כך {$y} לשנה"] as [string, string],
     features: ["לקוחות ללא הגבלה", "לוגו, תמונות וחותמת משלכם", "כרטיס ב־Apple Wallet וב־Google Wallet", "עמדת עובד והזמנת עובדים"],
     englishNote: { title: "דף התשלום באנגלית. מה כתוב שם?", rows: [["14 days free", "14 ימים חינם"], ["Due today {$0}", "היום משלמים {$0}"], ["Then {$m}/month", "אחר כך {$m} לחודש"], ["Start trial", "התחלת הניסיון (הכפתור בסוף)"]] },
@@ -68,7 +68,7 @@ const T = {
     payTitle: "14 يوماً مجاناً", launchHint: "عرض الإطلاق لأول 20 مشروعاً: {$launch} شهرياً للأبد. اكتبوا في صفحة الدفع الرمز", payIntro: "البطاقة جاهزة. أضيفوا وسيلة دفع واحصلوا فوراً على رمز QR للصندوق.",
     today: "اليوم", todayAmount: "{$0}", chargeOn: "ابتداءً من {d}", cancelNote: "ألغوا قبل ذلك بنقرة ولن تدفعوا شيئاً.",
     plan: "اشتراك Perkly", price: "{$m}", per: "شهرياً", noSetup: "تجربة مجانية لمدة 14 يوماً. أول دفعة بعد 14 يوماً فقط، وإن ألغيتم قبل ذلك لا تدفعون شيئاً. بدون رسوم تأسيس.",
-    planPick: "اختيار الخطة", planMonthly: "شهري", planYearly: "سنوي", yearlyPrice: "{$y}", yearlyPer: "سنوياً",
+    planPick: "اختيار الخطة", planMonthly: "شهري، بدون التزام", planCommit: "التزام لسنة", commitPrice: "{$c}", commitNote: "{$c} شهرياً، بدفع شهري، مع التزام لمدة 12 شهراً. بعد السنة يستمر الاشتراك بنفس السعر ويمكن الإلغاء.", thenCommit: ["Then {$c}/month", "بعد ذلك {$c} شهرياً"] as [string, string], planYearly: "سنوي", yearlyPrice: "{$y}", yearlyPer: "سنوياً",
     yearlyNote: "حوالي {$ym} شهرياً، وطقم الصندوق مشمول: ملصقان وحامل QR، يُرسلان بعد أول دفعة.", thenYearly: ["Then {$y}/year", "بعدها {$y} سنوياً"] as [string, string],
     features: ["زبائن بلا حدود", "الشعار والصور والختم الخاص بكم", "بطاقة في Apple Wallet وGoogle Wallet", "محطة موظف ودعوة موظفين"],
     englishNote: { title: "صفحة الدفع بالإنجليزية. ماذا يعني المكتوب؟", rows: [["14 days free", "14 يوماً مجاناً"], ["Due today {$0}", "تدفعون اليوم {$0}"], ["Then {$m}/month", "بعدها {$m} شهرياً"], ["Start trial", "بدء التجربة (الزر في الأسفل)"]] },
@@ -97,7 +97,7 @@ const T = {
     payTitle: "14 days free", launchHint: "Launch offer for the first 20 businesses: {$launch} a month, for good. On the payment page, type the code", payIntro: "Your card is ready. Add a payment method and get your QR code for the counter right away.",
     today: "Today", todayAmount: "{$0}", chargeOn: "From {d}", cancelNote: "Cancel before then in one click and pay nothing.",
     plan: "Perkly subscription", price: "{$m}", per: "a month", noSetup: "14-day free trial. You're first charged after 14 days, and if you cancel before then you pay nothing. No setup fee.",
-    planPick: "Choose a plan", planMonthly: "Monthly", planYearly: "Yearly", yearlyPrice: "{$y}", yearlyPer: "a year",
+    planPick: "Choose a plan", planMonthly: "Monthly, no commitment", planCommit: "One-year commitment", commitPrice: "{$c}", commitNote: "{$c} a month, charged monthly, committed for 12 months. After the year it continues at the same price, and you can cancel.", thenCommit: ["Then {$c}/month", "Then {$c} a month"] as [string, string], planYearly: "Yearly", yearlyPrice: "{$y}", yearlyPer: "a year",
     yearlyNote: "About {$ym} a month, with the counter kit included: 2 posters and a QR stand, shipped after the first payment.", thenYearly: ["Then {$y}/year", "Then {$y} a year"] as [string, string],
     features: ["Unlimited customers", "Your own logo, images and stamp", "Cards in Apple Wallet and Google Wallet", "Staff station and team invites"],
     englishNote: null,
@@ -137,18 +137,23 @@ function dateInDays(days: number, locale: string): string {
   return new Date(Date.now() + days * 86_400_000).toLocaleDateString(locale, { day: "numeric", month: "long" });
 }
 
-export default function StartFlow({ signedIn, userName, needsCode, business: initialBusiness, isStaffOnly, billingOn, yearlyOn = false, paidReturn, currency = "ILS" }: {
-  signedIn: boolean; userName: string; needsCode: boolean; business: StartBusiness | null; isStaffOnly: boolean; billingOn: boolean; yearlyOn?: boolean; paidReturn: boolean;
+export default function StartFlow({ signedIn, userName, needsCode, business: initialBusiness, isStaffOnly, billingOn, yearlyOn = false, commitOn = false, paidReturn, currency = "ILS" }: {
+  signedIn: boolean; userName: string; needsCode: boolean; business: StartBusiness | null; isStaffOnly: boolean; billingOn: boolean; yearlyOn?: boolean;
+  /** The one-year commitment plan ({$c} a month) can be sold. */
+  commitOn?: boolean; paidReturn: boolean;
   /** The business's currency, or the visitor's market before there is a business. */
   currency?: Currency;
 }) {
   const region = useRegion();
-  const [plan, setPlan] = useState<"monthly" | "yearly">("monthly");
-  // Coming from the yearly side of the pricing switch on the home page: start on the yearly plan.
+  const [plan, setPlan] = useState<"monthly" | "yearly" | "commit">("monthly");
+  // The plans on offer: monthly, and the one-year commitment and the yearly plan where they are sold.
+  const offered = (["monthly", "commit", "yearly"] as const).filter((p) => p === "monthly" || (p === "commit" ? commitOn : yearlyOn));
+  // Coming from a plan on the home page's pricing (?plan=commit or yearly): start on that plan.
   useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("plan");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the browser after hydration (the server can't see it)
-    if (yearlyOn && new URLSearchParams(window.location.search).get("plan") === "yearly") setPlan("yearly");
-  }, [yearlyOn]);
+    if ((q === "yearly" && yearlyOn) || (q === "commit" && commitOn)) setPlan(q);
+  }, [yearlyOn, commitOn]);
   // Abroad: English only. In Israel: Hebrew, or English when picked.
   const picked = useSyncExternalStore(noSubscribe, region.intl ? () => "en" as Lang : readLang, () => region.lang as Lang);
   const lang: Lang = region.intl ? "en" : picked;
@@ -267,7 +272,7 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
     if (!business || busy) return;
     setBusy(true);
     setError("");
-    const r = await post<{ url: string }>("/api/billing/checkout", { business: business.id, from: "start", plan: yearlyOn ? plan : "monthly" });
+    const r = await post<{ url: string }>("/api/billing/checkout", { business: business.id, from: "start", plan: offered.includes(plan) ? plan : "monthly" });
     if (r.ok && r.data.url) { window.location.assign(r.data.url); return; }
     setBusy(false);
     setError(r.ok ? t.payFail : r.code === "billing_off" ? t.billingOff : t.payFail);
@@ -380,29 +385,31 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
               ) : (
                 <>
                   <p className="lp-body">{t.payIntro}</p>
-                  {currency === "ILS" && <p className="su-kit st-launch">{t.launchHint} <strong dir="ltr">{LAUNCH.code}</strong></p>}
-                  {yearlyOn && (
+                  {/* The launch code, until the one-year commitment plan (the same price) is on offer. */}
+                  {currency === "ILS" && !commitOn && <p className="su-kit st-launch">{t.launchHint} <strong dir="ltr">{LAUNCH.code}</strong></p>}
+                  {offered.length > 1 && (
                     <div className="st-plan-pick" role="group" aria-label={t.planPick}>
-                      {(["monthly", "yearly"] as const).map((p) => (
+                      {offered.map((p) => (
                         <button key={p} type="button" aria-pressed={plan === p} className={plan === p ? "is-on" : ""} onClick={() => setPlan(p)}>
-                          <strong>{p === "yearly" ? t.planYearly : t.planMonthly}</strong>
-                          <span className="lp-num">{p === "yearly" ? t.yearlyPrice : t.price}</span>
+                          <strong>{p === "yearly" ? t.planYearly : p === "commit" ? t.planCommit : t.planMonthly}</strong>
+                          <span className="lp-num">{p === "yearly" ? t.yearlyPrice : p === "commit" ? t.commitPrice : t.price}</span>
                         </button>
                       ))}
                     </div>
                   )}
                   <div className="st-timeline">
                     <div className="st-tl-row is-now"><span>{t.today}</span><b className="lp-num">{t.todayAmount}</b></div>
-                    <div className="st-tl-row"><span>{t.chargeOn.replace("{d}", chargeDate)}</span><b><span className="lp-num">{plan === "yearly" ? t.yearlyPrice : t.price}</span> <small>{plan === "yearly" ? t.yearlyPer : t.per}</small></b></div>
+                    <div className="st-tl-row"><span>{t.chargeOn.replace("{d}", chargeDate)}</span><b><span className="lp-num">{plan === "yearly" ? t.yearlyPrice : plan === "commit" ? t.commitPrice : t.price}</span> <small>{plan === "yearly" ? t.yearlyPer : t.per}</small></b></div>
                     <p className="su-opt">{t.cancelNote}</p>
                   </div>
                   {plan === "yearly" && <p className="su-opt st-yearly-note">{t.yearlyNote}</p>}
+                  {plan === "commit" && <p className="su-opt st-yearly-note">{t.commitNote}</p>}
                   <ul className="st-feats">{t.features.map((f) => <li key={f}><Icon name="check" size={17} stroke={2.6} />{f}</li>)}</ul>
                   {t.englishNote && (
                     <details className="st-glossary">
                       <summary>{t.englishNote.title}</summary>
                       <dl>
-                        {t.englishNote.rows.map(([en, local]) => (plan === "yearly" && en.startsWith("Then ") ? t.thenYearly : [en, local])).map(([en, local]) => (
+                        {t.englishNote.rows.map(([en, local]) => (en.startsWith("Then ") && plan !== "monthly" ? (plan === "yearly" ? t.thenYearly : t.thenCommit) : [en, local])).map(([en, local]) => (
                           <div key={en}><dt dir="ltr">{en}</dt><dd>{local}</dd></div>
                         ))}
                       </dl>

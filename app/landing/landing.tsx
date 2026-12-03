@@ -1,3 +1,5 @@
+import { env } from "cloudflare:workers";
+import { commitConfigured } from "../../lib/server/polar";
 // Public marketing page (Hebrew at "/", Arabic at "/ar"). Copy lives in content.ts.
 import "./landing.css";
 import { ProductsCarousel } from "./products-carousel";
@@ -288,7 +290,7 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
           <div className="lp-wrap">
             <span className="lp-eyebrow">{c.pricing.eyebrow}</span>
             <h2 id="pricing-title" className="lp-h2">{c.pricing.title}</h2>
-            <PricingPlans lang={lang} currency={currency}>
+            <PricingPlans lang={lang} currency={currency} commit={commitConfigured(env, currency)}>
               <article className="lp-price-card lp-price-kit" aria-labelledby="plan-kit">
                 <KitScene lang={lang} />
                 <div className="lp-kit-body">

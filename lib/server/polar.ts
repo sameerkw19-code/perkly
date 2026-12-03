@@ -1,5 +1,5 @@
 // The .ts extension lets the Node test runner load this file directly.
-import { YEARLY_SOLD, type Currency } from "../pricing.ts";
+import { commitOffered, YEARLY_SOLD, type Currency } from "../pricing.ts";
 // Polar (merchant of record): creates checkout sessions and verifies webhooks (Standard Webhooks).
 // The access token and webhook secret are never sent to the browser.
 
@@ -11,6 +11,8 @@ export type PolarEnv = {
   POLAR_PRODUCT_ID?: string;
   /** Optional: the yearly product (999 ILS a year, counter kit included). Without it only the monthly plan is offered. */
   POLAR_PRODUCT_ID_YEARLY?: string;
+  /** Optional: the one-year commitment product (99 ILS a month, charged monthly). Without it that plan isn't offered. */
+  POLAR_PRODUCT_ID_COMMIT?: string;
   /** Dollar products for businesses abroad. Without them, those businesses get the shekel products. */
   POLAR_PRODUCT_ID_USD?: string;
   POLAR_PRODUCT_ID_YEARLY_USD?: string;
@@ -27,9 +29,14 @@ export function polarConfigured(env: PolarEnv): boolean {
  * The checkout must name the currency: a product priced in several currencies otherwise gets one guessed from the
  * location of the server that creates the checkout, not from the customer.
  */
-export function productsFor(env: PolarEnv, currency: Currency): { monthly?: string; yearly?: string; charge: "usd" | "ils" } {
+export function productsFor(env: PolarEnv, currency: Currency): { monthly?: string; yearly?: string; commit?: string; charge: "usd" | "ils" } {
   if (currency === "USD" && env.POLAR_PRODUCT_ID_USD) return { monthly: env.POLAR_PRODUCT_ID_USD, yearly: env.POLAR_PRODUCT_ID_YEARLY_USD, charge: "usd" };
-  return { monthly: env.POLAR_PRODUCT_ID, yearly: env.POLAR_PRODUCT_ID_YEARLY, charge: "ils" };
+  return { monthly: env.POLAR_PRODUCT_ID, yearly: env.POLAR_PRODUCT_ID_YEARLY, commit: commitOffered(currency) ? env.POLAR_PRODUCT_ID_COMMIT : undefined, charge: "ils" };
+}
+
+/** Whether the one-year commitment plan can be sold: billing works, the business pays in shekels and the product is set. */
+export function commitConfigured(env: PolarEnv, currency: Currency = "ILS"): boolean {
+  return polarConfigured(env) && !!productsFor(env, currency).commit;
 }
 
 /** Whether the yearly plan can be sold: billing works and a yearly product is set for that currency. */
@@ -46,7 +53,7 @@ function apiBase(env: PolarEnv): string {
  * Creates a hosted Polar checkout for one business. Returns the URL to redirect the owner to.
  * `from: "start"` returns the owner to the guided setup (/start) instead of the billing page.
  */
-export async function createCheckoutUrl(env: PolarEnv, businessId: string, origin: string, customerEmail: string, from: "billing" | "start" = "billing", trialDays = 0, plan: "monthly" | "yearly" = "monthly", currency: Currency = "ILS"): Promise<string> {
+export async function createCheckoutUrl(env: PolarEnv, businessId: string, origin: string, customerEmail: string, from: "billing" | "start" = "billing", trialDays = 0, plan: "monthly" | "yearly" | "commit" = "monthly", currency: Currency = "ILS"): Promise<string> {
   const products = productsFor(env, currency);
   const b = encodeURIComponent(businessId);
   const success = from === "start" ? `${origin}/start?paid=1&b=${b}` : `${origin}/billing?ok=1`;
@@ -59,7 +66,7 @@ export async function createCheckoutUrl(env: PolarEnv, businessId: string, origi
       Accept: "application/json",
     },
     body: JSON.stringify({
-      products: [plan === "yearly" && products.yearly ? products.yearly : products.monthly],
+      products: [plan === "yearly" && products.yearly ? products.yearly : plan === "commit" && products.commit ? products.commit : products.monthly],
       // Only the dollar product has two prices; the shekel checkout stays exactly as it was.
       ...(products.charge === "usd" ? { currency: "usd" } : {}),
       // Free trial: the card is collected now and first charged when the trial ends.

@@ -1,16 +1,24 @@
 // Prices by market: Israel pays in shekels, everyone else in dollars (the visitor's country decides
 // for new visitors, lib/server/region.ts; a business keeps the currency it signed up with).
 // Texts write prices as placeholders and get them filled for the visitor:
-//   {$m} monthly · {$was} monthly before the discount · {$launch} with the launch code · {$k} counter kit · {$0} zero
+//   {$m} monthly · {$c} a month with the one-year commitment · {$was} monthly before the discount ·
+//   {$launch} with the launch code · {$k} counter kit · {$0} zero
 //   (yearly: {$y} · {$ym} · {$save} — the yearly plan is not sold at the moment)
 
 export type Currency = "ILS" | "USD";
 
 // "was": the price shown struck through next to the monthly price.
-export const PRICES: Record<Currency, { monthly: number; was: number; yearly: number; yearlyMonthly: number; kit: number }> = {
-  ILS: { monthly: 199, was: 300, yearly: 1990, yearlyMonthly: 166, kit: 299 },
-  USD: { monthly: 59, was: 89, yearly: 590, yearlyMonthly: 49, kit: 29 },
+// "commit": the one-year commitment plan's monthly price (Israel only; charged every month for 12 months).
+export const PRICES: Record<Currency, { monthly: number; was: number; commit: number; yearly: number; yearlyMonthly: number; kit: number }> = {
+  ILS: { monthly: 199, was: 300, commit: 99, yearly: 1990, yearlyMonthly: 166, kit: 299 },
+  USD: { monthly: 59, was: 89, commit: 59, yearly: 590, yearlyMonthly: 49, kit: 29 },
 };
+
+/** The one-year commitment plan: {$c} a month, charged monthly, committed for this many months (Israel, shekels). */
+export const COMMIT_MONTHS = 12;
+export function commitOffered(currency: Currency): boolean {
+  return currency === "ILS";
+}
 
 /**
  * Launch offer (Israel, shekels): the first 20 businesses pay 99 ₪ a month for good with this code.
@@ -38,10 +46,10 @@ export function fillPrices(text: string, currency: Currency, lang: string): stri
   if (!text.includes("{$")) return text;
   const p = PRICES[currency];
   // bal, avg and gift: sample amounts on the landing page's card faces (a balance, an average purchase), not prices.
-  const values: Record<string, number> = { m: p.monthly, was: p.was, launch: LAUNCH.price, y: p.yearly, ym: p.yearlyMonthly, k: p.kit, "0": 0, bal: 24, avg: 38, gift: 150 };
+  const values: Record<string, number> = { m: p.monthly, c: p.commit, was: p.was, launch: LAUNCH.price, y: p.yearly, ym: p.yearlyMonthly, k: p.kit, "0": 0, bal: 24, avg: 38, gift: 150 };
   return text
     .replace(/\{\$save\}/g, String(yearlySaving(currency)))
-    .replace(/\{\$(launch|was|ym|m|y|k|0|bal|avg|gift)\}/g, (_, key: string) => money(values[key], currency, lang));
+    .replace(/\{\$(launch|was|ym|m|c|y|k|0|bal|avg|gift)\}/g, (_, key: string) => money(values[key], currency, lang));
 }
 
 /** The same object with every price placeholder filled (strings inside objects, arrays and functions' results stay as they are). */

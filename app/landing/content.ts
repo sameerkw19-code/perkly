@@ -189,7 +189,8 @@ const he = {
       cta: "התחילו עכשיו",
     },
     launch: { tag: "מבצע השקה", text: "20 העסקים הראשונים משלמים {$launch} לחודש, לתמיד. מקלידים את הקוד בדף התשלום:", copy: "העתקת הקוד", copied: "הקוד הועתק" },
-    cycle: { label: "תקופת חיוב", monthly: "חודשי", yearly: "שנתי", save: "חוסכים {$save}% וערכת קופה במתנה" },
+    cycle: { label: "תקופת חיוב", monthly: "חודשי", yearly: "שנתי", save: "חוסכים {$save}% וערכת קופה במתנה", commit: "התחייבות לשנה", noCommit: "בלי התחייבות", commitSave: "חצי מחיר בהתחייבות לשנה" },
+    commit: { price: "{$c}", per: "לחודש", sub: "בחיוב חודשי, בהתחייבות ל־12 חודשים" },
     free: { name: "חינם", desc: "להתחלה קטנה", price: "{$0}", sub: "בלי כרטיס אשראי", features: ["עד 10 לקוחות", "עיצובים, צבעים ואייקונים מוכנים", "QR להצטרפות וחותמות בקופה"], cta: "מתחילים בחינם" },
     yearly: { badge: "מומלץ", price: "{$ym}", per: "לחודש", sub: "{$y} בחיוב שנתי", gift: "ערכת קופה במתנה: 2 פוסטרים וסטנד QR" },
     kit: {
@@ -417,7 +418,8 @@ const ar: Copy = {
       cta: "ابدأوا الآن",
     },
     launch: { tag: "عرض الإطلاق", text: "أول 20 مشروعاً يدفعون {$launch} شهرياً، للأبد. اكتبوا الرمز في صفحة الدفع:", copy: "نسخ الرمز", copied: "تم نسخ الرمز" },
-    cycle: { label: "فترة الدفع", monthly: "شهري", yearly: "سنوي", save: "وفّروا {$save}% وطقم الصندوق هدية" },
+    cycle: { label: "فترة الدفع", monthly: "شهري", yearly: "سنوي", save: "وفّروا {$save}% وطقم الصندوق هدية", commit: "التزام لسنة", noCommit: "بدون التزام", commitSave: "نصف السعر مع التزام لسنة" },
+    commit: { price: "{$c}", per: "شهرياً", sub: "بدفع شهري، مع التزام لمدة 12 شهراً" },
     free: { name: "مجاني", desc: "لبداية صغيرة", price: "{$0}", sub: "بدون بطاقة ائتمان", features: ["حتى 10 زبائن", "تصاميم وألوان وأيقونات جاهزة", "رمز QR للانضمام وأختام عند الصندوق"], cta: "ابدؤوا مجاناً" },
     yearly: { badge: "موصى به", price: "{$ym}", per: "شهرياً", sub: "{$y} بدفعة سنوية", gift: "طقم الصندوق هدية: ملصقان وحامل QR" },
     kit: {
@@ -643,7 +645,8 @@ const en: Copy = {
       cta: "Get started",
     },
     launch: { tag: "Launch offer", text: "The first 20 businesses pay {$launch} a month, for good. Type the code on the payment page:", copy: "Copy code", copied: "Code copied" },
-    cycle: { label: "Billing period", monthly: "Monthly", yearly: "Yearly", save: "Save {$save}% plus a free counter kit" },
+    cycle: { label: "Billing period", monthly: "Monthly", yearly: "Yearly", save: "Save {$save}% plus a free counter kit", commit: "One-year commitment", noCommit: "No commitment", commitSave: "Half price with a one-year commitment" },
+    commit: { price: "{$c}", per: "a month", sub: "Charged monthly, committed for 12 months" },
     free: { name: "Free", desc: "For a small start", price: "{$0}", sub: "No credit card", features: ["Up to 10 customers", "Ready designs, colors and icons", "QR sign-up and stamps at the counter"], cta: "Start for free" },
     yearly: { badge: "Recommended", price: "{$ym}", per: "a month", sub: "{$y} billed yearly", gift: "Free counter kit: 2 posters and a QR stand" },
     kit: {
