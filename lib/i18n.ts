@@ -551,7 +551,7 @@ Object.assign(words, {
   ic_icecream: ["גלידה", "بوظة", "Ice cream"], ic_mojito: ["מוחיטו", "موهيتو", "Mojito"], ic_beer: ["בירה", "بيرة", "Beer"],
   ic_shot: ["צ׳ייסר", "شوت", "Shot"], ic_cocktail: ["קוקטייל", "كوكتيل", "Cocktail"], ic_sandwich: ["כריך", "ساندويش", "Sandwich"],
   ic_croissant: ["מאפה", "معجنات", "Pastry"], ic_cake: ["עוגה", "كعكة", "Cake"], ic_utensils: ["ארוחה", "وجبة", "Meal"],
-  ic_scissors: ["תספורת", "قصة شعر", "Haircut"], ic_bag: ["קנייה", "شراء", "Purchase"], ic_sparkle: ["טיפוח", "عناية", "Beauty"],
+  ic_scissors: ["תספורת", "قصة شعر", "Haircut"], ic_chair: ["כיסא ספר", "كرسي حلاقة", "Barber chair"], ic_bag: ["קנייה", "شراء", "Purchase"], ic_sparkle: ["טיפוח", "عناية", "Beauty"],
   ic_heart: ["לב", "قلب", "Heart"], ic_star: ["כוכב", "نجمة", "Star"],
   ic_logo: ["הלוגו שלך", "شعارك", "Your logo"],
   ic_image: ["תמונת מוצר", "صورة منتج", "Product image"],
