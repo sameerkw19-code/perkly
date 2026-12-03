@@ -961,3 +961,7 @@ test("commitment plan: an early cancellation keeps charging two more months, the
   assert.equal(cm.commitAction(sub(true, "2026-04-15T10:00:00.000Z", "past_due"), st(), "2026-03-20T09:00:00.000Z").action, "none");
   assert.equal(cm.commitStart("2026-01-01T10:00:00.000Z", "2026-01-15T10:00:00.000Z"), "2026-01-15T10:00:00.000Z");
 });
+
+test("the commitment product is set for production", () => {
+  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"POLAR_PRODUCT_ID_COMMIT": "ca2cd651-b4a6-4c77-b2ec-224da7606083"/);
+});
