@@ -29,7 +29,7 @@ const STAMP_EMOJI: Record<string, string> = {
   coffee: "☕", bean: "☕", coffeebean: "☕", tea: "🍵", beer: "🍺", cocktail: "🍸", mojito: "🍹", tropical: "🍹", shot: "🥃",
   bubbletea: "🧋", cup: "🥤", wine: "🍷", pizza: "🍕", burger: "🍔", sandwich: "🥪", taco: "🌮", fries: "🍟", sushi: "🍣",
   hotdog: "🌭", plate: "🍽️", utensils: "🍽️", falafel: "🧆", croissant: "🥐", cake: "🍰", shortcake: "🍰", donut: "🍩",
-  icecream: "🍦", cookie: "🍪", cupcake: "🧁", bagel: "🥯", scissors: "✂️", barber: "💈", nails: "💅", lipstick: "💄",
+  icecream: "🍦", cookie: "🍪", cupcake: "🧁", bagel: "🥯", scissors: "✂️", chair: "💈", laser: "✨", leg: "✨", zap: "⚡", feather: "✨", barber: "💈", nails: "💅", lipstick: "💄",
   sparkle: "✨", sparkles: "✨", bouquet: "💐", bag: "🛍️", bags: "🛍️", gift: "🎁", star: "⭐", glowstar: "🌟",
   heart: "❤️", crown: "👑", gem: "💎", paws: "🐾",
 };

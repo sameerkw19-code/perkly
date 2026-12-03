@@ -371,6 +371,17 @@ fieldset.birthday{border:0;padding:0;margin:0 0 14px}fieldset.birthday legend{fo
 .pcard.stamp-bright .pcard-stamp.gift{border:2px dashed #f5c542;color:#f5c542}
 .pcard.stamp-bright .pcard-stamp.gift.is-filled{border-style:solid;background:#f5c542;color:#111;box-shadow:0 0 0 4px #f5c54240}
 /* The business's own empty-stamp picture is shown as it is, not faded. */
+/* The same in the wallet previews' stamp grid. */
+.stamp-grid.icon-only .stamp:not(.gift){border:0 !important;background:none !important;box-shadow:none !important}
+.stamp-grid.icon-only .stamp.filled:not(.gift){color:var(--c-st)}
+.stamp-grid.icon-only .stamp.empty{color:var(--c-fg)}
+.stamp-grid.icon-only .stamp:not(.gift) svg{width:82%;height:82%}
+/* Icon-only stamp style (subscription): no circles; a collected stamp in the stamps color, an empty one in the text color. */
+.pcard.stamp-icon .pcard-stamp.mark{background:none !important;border:none !important;box-shadow:none !important}
+.pcard.stamp-icon .pcard-stamp.mark.is-filled{color:var(--c-st)}
+.pcard.stamp-icon .pcard-stamp.mark.is-empty{color:var(--c-fg)}
+.pcard.stamp-icon .pcard-stamp.mark svg{width:82%;height:82%}
+.pcard.stamp-icon .pcard-stamp.photo{background:none !important;border:none !important;box-shadow:none !important}
 .pcard-stamp.own-empty .stamp-img,.pcard.stamp-bright .pcard-stamp.own-empty .stamp-img{filter:none;opacity:1}
 .stamp-banner-preview{margin:12px 0 0}
 .empty-stamp{margin-top:12px}

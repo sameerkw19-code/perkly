@@ -32,7 +32,8 @@ export const CARD_LOCALE: Record<Lang, string> = {
 
 export const STAMP_ICONS = [
   "coffee", "bean", "pizza", "burger", "hotdog", "icecream", "mojito", "beer", "shot", "cocktail", "sandwich",
-  "croissant", "cake", "utensils", "scissors", "bag", "sparkle", "heart", "star",
+  "croissant", "cake", "utensils", "scissors", "chair", "bag", "sparkle", "heart", "star",
+  "laser", "leg", "zap", "feather",
 ] as const;
 export type PresetIcon = (typeof STAMP_ICONS)[number];
 /**
@@ -59,11 +60,12 @@ export function stamp3dUrl(icon: Stamp3D, empty = false): string {
 }
 
 /** The icon table in the editor: categories, each with flat icons and 3D pictures. */
-export const ICON_GROUPS: { id: "drinks" | "food" | "sweets" | "beauty" | "general"; flat: PresetIcon[]; d3: Stamp3D[] }[] = [
+export const ICON_GROUPS: { id: "drinks" | "food" | "sweets" | "beauty" | "laser" | "general"; flat: PresetIcon[]; d3: Stamp3D[] }[] = [
   { id: "drinks", flat: ["coffee", "bean", "mojito", "beer", "shot", "cocktail"], d3: ["3d-coffee", "3d-coffeebean", "3d-tea", "3d-beer", "3d-cocktail", "3d-tropical", "3d-bubbletea", "3d-cup", "3d-wine"] },
   { id: "food", flat: ["pizza", "burger", "hotdog", "sandwich", "utensils"], d3: ["3d-pizza", "3d-burger", "3d-sandwich", "3d-taco", "3d-fries", "3d-sushi", "3d-hotdog", "3d-plate", "3d-falafel"] },
   { id: "sweets", flat: ["croissant", "cake", "icecream"], d3: ["3d-croissant", "3d-cake", "3d-shortcake", "3d-donut", "3d-icecream", "3d-cookie", "3d-cupcake", "3d-bagel"] },
-  { id: "beauty", flat: ["scissors", "sparkle"], d3: ["3d-scissors", "3d-nails", "3d-lipstick", "3d-barber", "3d-sparkles", "3d-bouquet"] },
+  { id: "beauty", flat: ["scissors", "chair", "sparkle"], d3: ["3d-scissors", "3d-nails", "3d-lipstick", "3d-barber", "3d-sparkles", "3d-bouquet"] },
+  { id: "laser", flat: ["laser", "leg", "zap", "feather"], d3: [] },
   { id: "general", flat: ["bag", "heart", "star"], d3: ["3d-bags", "3d-gift", "3d-star", "3d-heart", "3d-glowstar", "3d-crown", "3d-gem", "3d-paws"] },
 ];
 export type Layout = "gradient" | "solid" | "photo";
@@ -104,8 +106,12 @@ export type CardLook = {
   font: FontId;
   text: Size;
   stamps: Size;
-  /** "classic": the usual look. "bright": filled stamps bright, empty ones dark (a subscription feature). */
-  stampStyle: "classic" | "bright";
+  /**
+   * "classic": the usual look. "bright": filled stamps bright, empty ones dark. "icon": no circles, only the icon,
+   * collected in the stamps color and empty in the text color (e.g. black and white on a red card). The last two are
+   * subscription features.
+   */
+  stampStyle: "classic" | "bright" | "icon";
   /** How progress is shown: a row of stamps, or a pizza that gains a slice per stamp (subscription, up to 12 stamps). */
   progress: "stamps" | "pizza";
   /** Logo height on the web card, 60–200 (% of the normal size). */
@@ -365,7 +371,7 @@ function sanitizeLook(input: unknown, bg: string): CardLook {
     font: typeof l.font === "string" && Object.prototype.hasOwnProperty.call(FONTS, l.font) ? (l.font as FontId) : base.font,
     text: size(l.text, base.text),
     stamps: size(l.stamps, base.stamps),
-    stampStyle: l.stampStyle === "bright" ? "bright" : "classic",
+    stampStyle: l.stampStyle === "bright" || l.stampStyle === "icon" ? l.stampStyle : "classic",
     progress: l.progress === "pizza" ? "pizza" : "stamps",
     logoSize: Number.isFinite(logoSize) ? Math.max(60, Math.min(200, Math.round(logoSize / 10) * 10)) : base.logoSize,
     logoFrame: (LOGO_FRAMES as readonly string[]).includes(l.logoFrame) ? l.logoFrame : base.logoFrame,
