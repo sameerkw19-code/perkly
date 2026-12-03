@@ -1,20 +1,22 @@
 import {
-  Bean, Beer, Cake, Coffee, Croissant, CupSoda, Gift, GlassWater, Hamburger, Heart, IceCreamCone, Martini,
-  Pizza, Sandwich, Scissors, ShoppingBag, Sparkles, Star, Utensils,
+  Bean, Beer, Cake, Coffee, Croissant, CupSoda, Feather, Gift, GlassWater, Hamburger, Heart, IceCreamCone, Martini,
+  Pizza, Sandwich, Scissors, ShoppingBag, Sparkles, Star, Utensils, Zap,
   type LucideIcon,
 } from "lucide-react";
 import { assetUrl, cardFont, cardLang, fontHref, is3d, onColor, stamp3dUrl, textsFor, type Design, type PresetIcon } from "../lib/design";
 import { translate } from "../lib/i18n";
 import { HotDog } from "./hotdog-icon";
 import { BarberChair } from "./barber-chair-icon";
+import { LaserPen, SmoothLeg } from "./laser-icons";
 import { usesPizza } from "../lib/pizza";
 import { PizzaProgress } from "./pizza-progress";
 import { isRtl, type Lang } from "../lib/i18n-types";
 
-export const ICONS: Record<PresetIcon, LucideIcon | typeof HotDog | typeof BarberChair> = {
+export const ICONS: Record<PresetIcon, LucideIcon | typeof HotDog | typeof BarberChair | typeof LaserPen> = {
   coffee: Coffee, bean: Bean, pizza: Pizza, hotdog: HotDog, burger: Hamburger, icecream: IceCreamCone, mojito: CupSoda, beer: Beer,
   shot: GlassWater, cocktail: Martini, sandwich: Sandwich, croissant: Croissant, cake: Cake, utensils: Utensils,
   scissors: Scissors, chair: BarberChair, bag: ShoppingBag, sparkle: Sparkles, heart: Heart, star: Star,
+  laser: LaserPen, leg: SmoothLeg, zap: Zap, feather: Feather,
 };
 
 /** Numbers like "3/9" must keep left-to-right order inside Hebrew/Arabic text. */
