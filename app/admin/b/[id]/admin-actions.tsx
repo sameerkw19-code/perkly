@@ -3,7 +3,7 @@ import { useState, useSyncExternalStore } from "react";
 import { ilDay } from "../../../../lib/library";
 import { post } from "../../../../lib/api";
 import { normalizePhone } from "../../../../lib/phone";
-import { LAUNCH } from "../../../../lib/pricing";
+import { LAUNCH, PRICES } from "../../../../lib/pricing";
 import { LoyaltyCard } from "../../../../components/loyalty-card";
 import { formatMoney, pctLabel } from "../../../../lib/cashback";
 import { isSimple, sampleFace } from "../../../../lib/programs";
@@ -375,28 +375,40 @@ export function AdminCardPreview({ design, target, program, cashback }: { design
 }
 
 /**
- * When the card is ready: sends the owner a link to their payment page (sign-in, then the subscription step).
- * Opens WhatsApp with a ready message, to the number typed here or to a chat the admin picks.
+ * The message that asks the owner to start paying: the link, the plans on offer, and when the first charge comes
+ * (after the free trial, or after the free access an admin gave, whichever is later).
  */
-export function PaymentLink({ business, name, shekels, defaultPhone = "" }: { business: string; name: string; shekels: boolean; defaultPhone?: string }) {
+function payMessage({ name, link, shekels, commit, firstCharge, withCode, handover }: {
+  name: string; link: string; shekels: boolean; commit: boolean; firstCharge: string; withCode: boolean; handover: boolean;
+}): string {
+  if (!shekels) {
+    return [
+      `Hi! Your ${name} card on Perkly is ready 🎉`,
+      handover ? "Open your account and start your subscription here:" : "To keep going without a break, start your subscription here:",
+      link,
+      `The first charge is only on ${ilDay(firstCharge)}, and you can cancel before then.`,
+    ].join("\n");
+  }
+  const P = PRICES.ILS;
+  return [
+    `שלום! הכרטיס של ${name} ב־Perkly מוכן 🎉`,
+    handover ? "בקישור הזה פותחים את החשבון שלכם ומפעילים את המנוי:" : "כדי להמשיך בלי הפסקה, מפעילים את המנוי כאן:",
+    link,
+    ...(commit ? [`אפשר לבחור: ${P.monthly} ₪ לחודש בלי התחייבות, או ${P.commit} ₪ לחודש בהתחייבות לשנה (כולל ערכת קופה).`] : []),
+    ...(withCode ? [`בדף התשלום מקלידים את קוד ההשקה ${LAUNCH.code} ומשלמים ${LAUNCH.price} ₪ לחודש.`] : []),
+    `החיוב הראשון רק ב־${ilDay(firstCharge)}, ואפשר לבטל לפני כן.`,
+    ...(handover ? ["הקישור אישי, לשימוש אחד בלבד, ותקף 14 יום."] : []),
+  ].join("\n");
+}
+
+/** Sending a ready message by WhatsApp (to the number typed, or to a chat the admin picks) or copying it. */
+function SendMessage({ message, rtl, defaultPhone = "" }: { message: string; rtl: boolean; defaultPhone?: string }) {
   const [phone, setPhone] = useState(defaultPhone);
-  const [withCode, setWithCode] = useState(shekels);
   const [copied, setCopied] = useState(false);
-  const link = `https://perkly.shop/login?next=/start?b=${business}`;
-  const message = shekels
-    ? [
-        `שלום! הכרטיס של ${name} ב־Perkly מוכן 🎉`,
-        "כדי להמשיך בלי הפסקה, מפעילים את המנוי כאן (14 ימים ראשונים חינם, אפשר לבטל בכל רגע):",
-        link,
-        ...(withCode ? [`בדף התשלום מקלידים את קוד ההשקה ${LAUNCH.code} ומשלמים ${LAUNCH.price} ₪ לחודש.`] : []),
-      ].join("\n")
-    : [`Hi! Your ${name} card on Perkly is ready 🎉`, "To keep going without a break, start your subscription here (the first 14 days are free, cancel any time):", link].join("\n");
   const intl = normalizePhone(phone)?.slice(1) ?? "";
   const bad = phone.trim() !== "" && !intl;
   return (
-    <div className="admin-action payment-link">
-      <h3>שליחת קישור תשלום</h3>
-      <p className="muted">כשהעיצוב מוכן: הודעה לבעל העסק עם קישור לדף התשלום. בלי מספר, וואטסאפ ייתן לבחור למי לשלוח.</p>
+    <>
       <div className="admin-row">
         <input type="tel" dir="ltr" placeholder="טלפון (לא חובה)" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="טלפון של בעל העסק" aria-invalid={bad} />
         <a className={`btn primary small${bad ? " is-disabled" : ""}`} aria-disabled={bad} target="_blank" rel="noopener noreferrer"
@@ -406,10 +418,61 @@ export function PaymentLink({ business, name, shekels, defaultPhone = "" }: { bu
         }}>{copied ? "הועתק ✓" : "העתקת ההודעה"}</button>
       </div>
       {bad && <small className="form-error" role="alert">מספר הטלפון לא תקין.</small>}
+      <details><summary className="muted">תצוגת ההודעה</summary><pre className="payment-preview" dir={rtl ? "rtl" : "ltr"}>{message}</pre></details>
+    </>
+  );
+}
+
+/**
+ * When the card is ready: sends the owner a link to their payment page (sign-in, then the subscription step).
+ * Opens WhatsApp with a ready message, to the number typed here or to a chat the admin picks.
+ */
+export function PaymentLink({ name, shekels, commit = false, firstCharge, defaultPhone = "" }: { name: string; shekels: boolean; commit?: boolean; firstCharge: string; defaultPhone?: string }) {
+  // The launch code gives the commitment plan's price without the commitment, so it is off by default once that plan is sold.
+  const [withCode, setWithCode] = useState(shekels && !commit);
+  // The subscription page: plans and checkout, also while the business has free access (the start flow skips payment then).
+  const link = "https://perkly.shop/login?next=/billing";
+  const message = payMessage({ name, link, shekels, commit, firstCharge, withCode: shekels && withCode, handover: false });
+  return (
+    <div className="admin-action payment-link">
+      <h3>שליחת קישור תשלום</h3>
+      <p className="muted">כשהעיצוב מוכן: הודעה לבעל העסק עם קישור לדף התשלום. בלי מספר, וואטסאפ ייתן לבחור למי לשלוח.</p>
+      <SendMessage message={message} rtl={shekels} defaultPhone={defaultPhone} />
       {shekels && (
-        <label className="admin-check"><input type="checkbox" checked={withCode} onChange={(e) => setWithCode(e.target.checked)} /> לצרף את קוד ההשקה ({LAUNCH.code}, {LAUNCH.price} ₪)</label>
+        <label className="admin-check"><input type="checkbox" checked={withCode} onChange={(e) => setWithCode(e.target.checked)} /> לצרף את קוד ההשקה ({LAUNCH.code}, {LAUNCH.price} ₪ לחודש בלי התחייבות)</label>
       )}
-      <details><summary className="muted">תצוגת ההודעה</summary><pre className="payment-preview" dir={shekels ? "rtl" : "ltr"}>{message}</pre></details>
+    </div>
+  );
+}
+
+/**
+ * Starting payment for a business Perkly built and has not handed over yet, in one step: a personal, single-use link
+ * (14 days). The owner opens it, creates an account, the business becomes theirs, and they go straight on to the
+ * payment page. Makes the same kind of link as the handover, so it replaces an earlier unused one.
+ */
+export function StartPayment({ business, name, shekels, commit = false, firstCharge }: { business: string; name: string; shekels: boolean; commit?: boolean; firstCharge: string }) {
+  const [link, setLink] = useState<{ url: string; expires: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const message = link ? payMessage({ name, link: link.url, shekels, commit, firstCharge, withCode: false, handover: true }) : "";
+  return (
+    <div className="admin-action payment-link">
+      <h3>התחלת תשלום</h3>
+      <p className="muted">קישור אחד לבעל העסק: פותח חשבון, העסק עובר אליו (עם העיצוב וההגדרות), וממשיך ישר לדף התשלום. אם כבר נשלח קישור מסירה שלא נפתח, הוא יבוטל.</p>
+      {!link ? (
+        <button type="button" className="btn primary small" disabled={busy} onClick={async () => {
+          setBusy(true); setError("");
+          const r = await post<{ url: string; expires: string }>("/api/admin", { action: "owner_link", business });
+          setBusy(false);
+          if (r.ok && r.data?.url) setLink({ url: `${r.data.url}?pay=1`, expires: r.data.expires }); else setError("לא הצלחנו ליצור קישור. נסו שוב.");
+        }}>{busy ? "יוצר..." : "יצירת קישור לתשלום"}</button>
+      ) : (
+        <>
+          <SendMessage message={message} rtl={shekels} />
+          <small className="form-hint">תקף עד {ilDay(link.expires)}. קישור חדש מבטל את הקודם.</small>
+        </>
+      )}
+      {error && <p className="form-error" role="alert">{error}</p>}
     </div>
   );
 }

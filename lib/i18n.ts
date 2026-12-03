@@ -472,6 +472,7 @@ const words: Record<string, Entry> = {
   ownerInviteTitle: ["החשבון של {b} מוכן", "حساب {b} جاهز", "The {b} account is ready"],
   ownerInviteIntro: ["Perkly הכינה לכם את כרטיס המועדון. פותחים חשבון, ומקבלים את לוח הבקרה של העסק: לקוחות, דוחות ועמדת עובד.", "Perkly جهّزت لكم بطاقة الولاء. افتحوا حساباً واحصلوا على لوحة تحكم المحل: الزبائن والتقارير ومحطة الموظف.", "Perkly has prepared your loyalty card. Open your account and get the business dashboard: customers, reports and the staff station."],
   ownerInviteAccept: ["פתיחת החשבון", "فتح الحساب", "Open my account"],
+  ownerInvitePayNext: ["אחרי פתיחת החשבון בוחרים מסלול ומפעילים את המנוי. החיוב הראשון רק אחרי תקופת החינם.", "بعد فتح الحساب تختارون الخطة وتفعّلون الاشتراك. الدفعة الأولى فقط بعد الفترة المجانية.", "After opening your account you choose a plan and start the subscription. The first charge comes only after the free period."],
   joinTitle: ["כרטיס הנאמנות של {b}", "بطاقة الولاء من {b}", "{b} loyalty card"],
   joinHaveCard: ["כבר הצטרפת לכרטיס הזה מהטלפון הזה.", "انضممت لهذه البطاقة من هذا الهاتف من قبل.", "You already joined this card from this phone."],
   joinOpenCard: ["לכרטיס שלי", "إلى بطاقتي", "Open my card"],

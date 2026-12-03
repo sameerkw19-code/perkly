@@ -6,8 +6,10 @@ import InviteForm from "./invite-form";
 export const dynamic = "force-dynamic";
 export const metadata = { referrer: "no-referrer", robots: { index: false } };
 
-export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
+export default async function InvitePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { token } = await params;
+  // "?pay=1" (the admin's "start payment" link): the new owner goes straight on to the payment page.
+  const thenPay = (await searchParams).pay === "1";
   const db = getD1();
   const invite =
     token.length <= 100
@@ -20,5 +22,5 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
           .first<{ business: string; email: string | null; role: string }>()
       : null;
   const user = await currentUser();
-  return <InviteForm token={token} business={invite?.business ?? null} inviteEmail={invite?.email ?? null} owner={invite?.role === "owner"} signedInEmail={user?.email ?? null} />;
+  return <InviteForm token={token} business={invite?.business ?? null} inviteEmail={invite?.email ?? null} owner={invite?.role === "owner"} thenPay={thenPay && invite?.role === "owner"} signedInEmail={user?.email ?? null} />;
 }
