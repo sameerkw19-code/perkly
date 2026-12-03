@@ -7,7 +7,7 @@ import { LangSwitch } from "../../../components/lang-switch";
 import { InstallApp, rememberWorkerPhone } from "../../../components/install-app";
 import { Brand } from "../../../components/brand";
 
-export default function InviteForm({ token, business, inviteEmail, owner = false, signedInEmail }: { token: string; business: string | null; inviteEmail: string | null; owner?: boolean; signedInEmail: string | null }) {
+export default function InviteForm({ token, business, inviteEmail, owner = false, thenPay = false, signedInEmail }: { token: string; business: string | null; inviteEmail: string | null; owner?: boolean; thenPay?: boolean; signedInEmail: string | null }) {
   const { lang, setLang, t, dir } = useLang();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -36,7 +36,9 @@ export default function InviteForm({ token, business, inviteEmail, owner = false
         setBusy(false);
         return;
       }
-      window.location.href = "/?business=" + encodeURIComponent(result.data.business);
+      // An owner sent to start paying goes on to the subscription page (plans and checkout, also during free access);
+      // everyone else to the dashboard.
+      window.location.href = thenPay ? "/billing" : "/?business=" + encodeURIComponent(result.data.business);
       return;
     }
     setError(errorText(lang, result.code));
@@ -77,6 +79,7 @@ export default function InviteForm({ token, business, inviteEmail, owner = false
             ) : (
               <>
                 <p className="muted">{t(owner ? "ownerInviteIntro" : "inviteIntro")}</p>
+                {thenPay && <p className="muted">{t("ownerInvitePayNext")}</p>}
                 <label>{t("yourName")}<input name="name" required maxLength={80} autoComplete="name" /></label>
                 {!owner && (
                   <>

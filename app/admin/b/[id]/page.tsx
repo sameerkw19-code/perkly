@@ -3,13 +3,15 @@ import { notFound } from "next/navigation";
 import { getD1 } from "../../../../db";
 import { liveDesign } from "../../../../lib/server/designs";
 import { STATUS_LABEL, adminStatus, requireAdminPage, shortDate, shortDateTime } from "../../../../lib/server/admin";
-import { AdminActions, ExportBusiness, PolarSync, PaymentLink, PosKeys, AdminCardPreview, ApplePushTest, GoogleSyncTest, KitSentButton, OwnerDesignSwitch, BookingSwitch, VetSwitch, WhatsAppSwitch } from "./admin-actions";
+import { AdminActions, ExportBusiness, PolarSync, PaymentLink, StartPayment, PosKeys, AdminCardPreview, ApplePushTest, GoogleSyncTest, KitSentButton, OwnerDesignSwitch, BookingSwitch, VetSwitch, WhatsAppSwitch } from "./admin-actions";
 import { waConfig } from "../../../../lib/server/whatsapp";
 import { pctLabel } from "../../../../lib/cashback";
 
 const SIMPLE_NAMES: Record<string, string> = { pass: "כרטיסייה מראש", gift: "כרטיס מתנה", club: "חבר מועדון", service: "טיפול תקופתי", coupon: "שובר חד־פעמי", attendance: "נוכחות בחוגים" };
 import { env } from "cloudflare:workers";
-import { planOf } from "../../../../lib/server/billing";
+import { planOf, TRIAL_DAYS } from "../../../../lib/server/billing";
+import { commitConfigured, trialDaysFor } from "../../../../lib/server/polar";
+import { asCurrency } from "../../../../lib/pricing";
 import { isPlatformAdmin } from "../../../../lib/server/auth";
 import { formatPhone, maskPhone } from "../../../../lib/phone";
 import { mailReady } from "../../../../lib/server/mailer";
@@ -109,6 +111,10 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
   const c = counts!;
 
   const live = b.status === "active" || b.status === "trialing";
+  // For the payment messages: the plans on offer, and when a subscription started now would first charge (the same rule
+  // as the checkout: the trial for a first subscription, or through the free access, whichever is later).
+  const commitOn = commitConfigured(env, asCurrency(b.currency));
+  const firstCharge = new Date(now.getTime() + trialDaysFor(!b.external_subscription, b.comp_until, TRIAL_DAYS, now.getTime()) * 86_400_000).toISOString();
   const biz = { id: b.id, name: b.name, reward: b.reward, target: b.target, program: b.program, archived: b.archived, ownerEmail: b.owner_email, paying: live };
   const compForever = !!b.comp_until?.startsWith("9999");
   const compActive = !!b.comp_until && b.comp_until > nowIso;
@@ -176,8 +182,8 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
                 {(b.kit_due || b.kit_sent) && <><dt>ערכת קופה</dt><dd>{b.kit_sent ? `נשלחה ${shortDate(b.kit_sent)}` : <>מגיעה מאז {shortDate(b.kit_due)} <KitSentButton business={b.id} /></>}</dd></>}
               </dl>
               {!b.archived && (withPerkly
-                ? <p className="form-hint">קישור התשלום יופיע כאן אחרי המסירה לבעל העסק (שלב 5).</p>
-                : !live && <PaymentLink business={b.id} name={b.name} shekels={b.currency !== "USD"} defaultPhone={b.owner_phone ? formatPhone(b.owner_phone) : ""} />)}
+                ? <StartPayment business={b.id} name={b.name} shekels={b.currency !== "USD"} commit={commitOn} firstCharge={firstCharge} />
+                : !live && <PaymentLink name={b.name} shekels={b.currency !== "USD"} commit={commitOn} firstCharge={firstCharge} defaultPhone={b.owner_phone ? formatPhone(b.owner_phone) : ""} />)}
               {!b.archived && <AdminActions business={b.id} suspended={!!b.suspended} compUntil={b.comp_until} biz={biz} parts={["comp"]} />}
               <details className="admin-more">
                 <summary>Polar: מזהה מנוי, סנכרון וחיבור מנוי קיים</summary>
