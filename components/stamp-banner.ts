@@ -70,7 +70,8 @@ export async function loadBannerPictures(design: Design): Promise<BannerPictures
   const [filled, empty, iconOnStamp, iconOnCard, giftOnCard, giftOnFill, pizza, background] = await Promise.all([
     own ? loadImage(own) : Promise.resolve(null),
     own && ownEmpty ? loadImage(ownEmpty) : Promise.resolve(null),
-    preset ? iconPicture(preset, onColor(design.colors.stamp)) : Promise.resolve(null),
+    // Icon only: the collected icon itself in the stamps color (no circle under it).
+    preset ? iconPicture(preset, design.look.stampStyle === "icon" ? design.colors.stamp : onColor(design.colors.stamp)) : Promise.resolve(null),
     preset ? iconPicture(preset, design.colors.fg) : Promise.resolve(null),
     iconPicture(Gift, giftColor),
     iconPicture(Gift, onColor(giftColor)),
@@ -110,6 +111,12 @@ function drawStamp(ctx: CanvasRenderingContext2D, d: Design, p: BannerPictures, 
     ctx.globalAlpha = bright ? 0.18 : 0.28;
     drawContain(ctx, p.filled, x, y, size, p.round);
     ctx.restore();
+    return;
+  }
+  // Icon only: no circle; collected in the stamps color, empty in the text color.
+  if (d.look.stampStyle === "icon") {
+    const icon = filled ? p.iconOnStamp : p.iconOnCard;
+    if (icon) ctx.drawImage(icon, x + size * 0.09, y + size * 0.09, size * 0.82, size * 0.82);
     return;
   }
   ctx.save();

@@ -106,8 +106,12 @@ export type CardLook = {
   font: FontId;
   text: Size;
   stamps: Size;
-  /** "classic": the usual look. "bright": filled stamps bright, empty ones dark (a subscription feature). */
-  stampStyle: "classic" | "bright";
+  /**
+   * "classic": the usual look. "bright": filled stamps bright, empty ones dark. "icon": no circles, only the icon,
+   * collected in the stamps color and empty in the text color (e.g. black and white on a red card). The last two are
+   * subscription features.
+   */
+  stampStyle: "classic" | "bright" | "icon";
   /** How progress is shown: a row of stamps, or a pizza that gains a slice per stamp (subscription, up to 12 stamps). */
   progress: "stamps" | "pizza";
   /** Logo height on the web card, 60–200 (% of the normal size). */
@@ -367,7 +371,7 @@ function sanitizeLook(input: unknown, bg: string): CardLook {
     font: typeof l.font === "string" && Object.prototype.hasOwnProperty.call(FONTS, l.font) ? (l.font as FontId) : base.font,
     text: size(l.text, base.text),
     stamps: size(l.stamps, base.stamps),
-    stampStyle: l.stampStyle === "bright" ? "bright" : "classic",
+    stampStyle: l.stampStyle === "bright" || l.stampStyle === "icon" ? l.stampStyle : "classic",
     progress: l.progress === "pizza" ? "pizza" : "stamps",
     logoSize: Number.isFinite(logoSize) ? Math.max(60, Math.min(200, Math.round(logoSize / 10) * 10)) : base.logoSize,
     logoFrame: (LOGO_FRAMES as readonly string[]).includes(l.logoFrame) ? l.logoFrame : base.logoFrame,

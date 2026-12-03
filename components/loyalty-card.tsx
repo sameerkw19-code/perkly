@@ -50,7 +50,7 @@ export function StampGrid({ design, stamps, target, giftLabel, ready }: { design
   const productImage = design.stamp.icon === "image" || is3d(design.stamp.icon);
   if (usesPizza(design, target)) return <div className="stamp-grid pizza"><PizzaProgress design={design} stamps={stamps} target={target} /></div>;
   return (
-    <div className={"stamp-grid" + (productImage ? " product" : "")} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+    <div className={"stamp-grid" + (productImage ? " product" : "") + (design.look.stampStyle === "icon" ? " icon-only" : "")} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
       {Array.from({ length: target }, (_, i) => (
         <span key={i} className={"stamp" + (i < stamps ? " filled" : " empty")} aria-hidden="true">
           <StampMark design={design} />

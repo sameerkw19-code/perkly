@@ -588,8 +588,11 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
             <button type="button" aria-pressed={design.look.stampStyle === "bright"} disabled={!paid} onClick={() => setLook({ stampStyle: "bright" })}>
               {t("stampStyle_bright")}{!paid && <PaidTag t={t} />}
             </button>
+            <button type="button" aria-pressed={design.look.stampStyle === "icon"} disabled={!paid} onClick={() => setLook({ stampStyle: "icon" })}>
+              {t("stampStyle_icon")}{!paid && <PaidTag t={t} />}
+            </button>
           </div>
-          <p className="form-hint">{t("stampStyleHint")}</p>
+          <p className="form-hint">{t(design.look.stampStyle === "icon" ? "stampStyleIconHint" : "stampStyleHint")}</p>
           {paid && design.look.progress === "pizza" && (
             <div className="upload empty-stamp">
               <span className="thumb">{design.progressImage ? <img src={`/api/asset/${design.progressImage}`} alt="" /> : <ImagePlus size={22} />}</span>

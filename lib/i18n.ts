@@ -357,6 +357,8 @@ const words: Record<string, Entry> = {
   edStampStyle: ["סגנון חותמות", "نمط الأختام", "Stamp style"],
   stampStyle_classic: ["רגיל", "عادي", "Classic"],
   stampStyle_bright: ["מלאה בהירה, ריקה כהה", "ممتلئة فاتحة، فارغة داكنة", "Bright filled, dark empty"],
+  stampStyle_icon: ["אייקון בלבד", "أيقونة فقط", "Icon only"],
+  stampStyleIconHint: ["בלי עיגולים: חותמת שנאספה בצבע החותמות, וחותמת ריקה בצבע הטקסט. למשל חותמות שחורות וטקסט לבן על כרטיס אדום. זמין במנוי.", "بدون دوائر: الختم المجمّع بلون الأختام، والفارغ بلون النص. مثلاً أختام سوداء ونص أبيض على بطاقة حمراء. متاح بالاشتراك.", "No circles: a collected stamp in the stamps color, an empty one in the text color. For example black stamps and white text on a red card. Subscription feature."],
   stampStyleHint: ["החותמות המלאות בהירות והריקות כהות. זמין במנוי.", "الأختام الممتلئة فاتحة والفارغة داكنة. متاح بالاشتراك.", "Filled stamps are bright and empty ones dark. Subscription feature."],
   paidImagesNote: ["לוגו ותמונת רקע מעוצבת (שמופיעה גם כבאנר ב־Google Wallet) זמינים במנוי.", "الشعار وصورة الخلفية المصممة (تظهر أيضاً كبانر في Google Wallet) متاحة بالاشتراك.", "Your logo and a designed background image (also shown as the Google Wallet banner) come with a subscription."],
   paidStampHint: ["חותמת מתמונה משלכם (למשל הכוס שלכם) זמינה במנוי.", "ختم من صورتكم الخاصة (مثل كوبكم) متاح بالاشتراك.", "A stamp from your own image (like your cup) comes with a subscription."],
