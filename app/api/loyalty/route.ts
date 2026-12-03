@@ -159,7 +159,9 @@ export async function GET(request: Request) {
   const design = await liveDesign(db, business!);
   // Birthday greetings: none, automatic, or sent by the staff from today's list.
   const greet = !business!.birthdays || !design.walletBirthday ? "off" : design.birthdayApprove ? "approve" : "auto";
-  const base = { me, memberships, role, manage: admin, ownsBusiness: membership !== managed, business, branches, myBranch: membership.branch, design, access, setup, birthdays, greet, system, googleWallet: walletConfig(env) !== null };
+  // A greeting sent by hand from a customer's row, any day (once a year): whenever greetings are on in the design.
+  const greetAny = design.walletBirthday;
+  const base = { me, memberships, role, manage: admin, ownsBusiness: membership !== managed, business, branches, myBranch: membership.branch, design, access, setup, birthdays, greet, greetAny, system, googleWallet: walletConfig(env) !== null };
 
   if (role === "staff") {
     const mine = await db
@@ -877,14 +879,20 @@ export async function POST(request: Request) {
       return json({ ok: true, services: clean });
     }
     case "birthday_greet": {
-      // The staff sends a customer their birthday greeting (on their birthday, once a year).
+      // The staff sends a customer their birthday greeting: from today's list on their birthday, or by hand from the
+      // customer's row on any day (`any`). Once a year either way.
+      const manual = p.any === true;
       const design = await liveDesign(db, business);
-      if (!business.birthdays || !design.walletBirthday) return fail("greet_off", 400, "Birthday greetings are off");
+      if (!design.walletBirthday || (!manual && !business.birthdays)) return fail("greet_off", 400, "Birthday greetings are off");
       const c = await db.prepare("SELECT id, business, birthday, google_wallet FROM customers WHERE id = ? AND business = ? AND archived IS NULL")
         .bind(p.customer ?? "", business.id).first<{ id: string; business: string; birthday: string | null; google_wallet: string | null }>();
       if (!c) return fail("not_found", 404, "Customer not found");
       const today = israelNow();
-      if (!c.birthday || !birthdayKeys(today.md, today.year).includes(c.birthday)) return fail("not_birthday", 400, "Not their birthday today");
+      if (!manual && (!c.birthday || !birthdayKeys(today.md, today.year).includes(c.birthday))) return fail("not_birthday", 400, "Not their birthday today");
+      // The greeting arrives on the card in the wallet: without one it would reach no one, so it isn't used up.
+      if (manual && !c.google_wallet && !(await db.prepare("SELECT 1 FROM apple_registrations WHERE serial = ?").bind(c.id).first())) {
+        return json({ ok: true, sent: false, noWallet: true });
+      }
       const sent = await greetBirthday(db, c, today.year, new Date().toISOString());
       return json({ ok: true, sent, already: !sent });
     }

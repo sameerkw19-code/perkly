@@ -56,6 +56,8 @@ type Data = {
   birthdays?: { id: string; name: string; date: string; inDays: number; greeted?: boolean }[];
   /** Birthday greetings: none, automatic, or sent by the staff from today's list. */
   greet?: "off" | "auto" | "approve";
+  /** A greeting can be sent by hand from a customer row, any day (greetings are on in the design). */
+  greetAny?: boolean;
   googleWallet?: boolean;
   system?: { maintenance: boolean; maintenanceMessage: string; announcement: string; signupsOpen?: boolean };
   memberships: { business: string; role: Role; businessName: string; branch: string | null }[];
@@ -107,7 +109,8 @@ type Modal =
   | { type: "link"; url: string; title: string; note?: string; book?: CardState }
   | { type: "correct"; customer: CustomerRow | CardState }
   | { type: "remove"; customer: CustomerRow | CardState }
-  | { type: "phone"; customer: CustomerRow | CardState };
+  | { type: "phone"; customer: CustomerRow | CardState }
+  | { type: "greet"; customer: CustomerRow };
 
 export default function Dashboard() {
   const { lang, setLang, t, dir } = useLang();
@@ -551,6 +554,7 @@ export default function Dashboard() {
                                 if (r) setModal({ type: "link", url: r.cardUrl, title: c.name });
                               }}><Link2 size={16} /></button>
                               <button className="icon-btn" title={t("correct")} aria-label={t("correct")} onClick={() => setModal({ type: "correct", customer: c })}><Activity size={16} /></button>
+                              {data.greetAny && <button className="icon-btn" title={t("bdaySend")} aria-label={`${t("bdaySend")}: ${c.name}`} onClick={() => setModal({ type: "greet", customer: c })}><Cake size={16} /></button>}
                               <button className="icon-btn" title={t("editPhone")} aria-label={`${t("editPhone")}: ${c.name}`} onClick={() => setModal({ type: "phone", customer: c })}><Phone size={16} /></button>
                               <button className="icon-btn danger-icon" title={t("archiveCustomer")} aria-label={`${t("archiveCustomer")}: ${c.name}`} onClick={() => setModal({ type: "remove", customer: c })}><Trash2 size={16} /></button>
                             </div>
@@ -802,6 +806,24 @@ export default function Dashboard() {
                   <button type="button" className="btn soft" onClick={() => setModal(null)}>{t("cancel")}</button>
                 </div>
               </form>
+            )}
+
+            {modal.type === "greet" && (
+              <div>
+                <span className="modal-icon"><Cake /></span>
+                <h2>{t("bdayManualTitle")}</h2>
+                <p><strong>{modal.customer.name}</strong>{modal.customer.birthday ? <> · <Num>{formatBirthday(modal.customer.birthday)}</Num></> : null}</p>
+                <p className="form-hint">{t("bdayManualHint")}</p>
+                <div className="form-actions">
+                  <button className="btn primary" disabled={busy} onClick={async () => {
+                    const r = await call({ action: "birthday_greet", customer: modal.customer.id, any: true });
+                    if (!r) return;
+                    notify(r.noWallet ? t("bdayNoWallet", { name: modal.customer.name }) : r.already ? t("bdayAlready") : t("bdaySentTo", { name: modal.customer.name }));
+                    load(); setModal(null);
+                  }}><Cake size={15} />{busy ? t("sending") : t("bdaySend")}</button>
+                  <button type="button" className="btn soft" onClick={() => setModal(null)}>{t("cancel")}</button>
+                </div>
+              </div>
             )}
 
             {modal.type === "remove" && (
