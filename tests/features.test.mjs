@@ -11,6 +11,7 @@ import { lookFields } from "../lib/wallet-look.ts";
 import { usesPizza, slicePath, slicesPath, PIZZA_MAX } from "../lib/pizza.ts";
 import * as wa from "../lib/whatsapp.ts";
 import * as oh from "../lib/open-hours.ts";
+import * as cm from "../lib/commitment.ts";
 
 // ---- Birthdays ----
 
@@ -930,4 +931,33 @@ test("one-year commitment plan: 99 a month in shekels, its own Polar product, so
   assert.equal(commitConfigured(env, "ILS"), true);
   assert.equal(commitConfigured(env, "USD"), false);
   assert.equal(commitConfigured({ ...env, POLAR_PRODUCT_ID_COMMIT: "" }, "ILS"), false, "not offered until the product is set");
+});
+
+test("commitment plan: an early cancellation keeps charging two more months, then ends by itself", () => {
+  const start = "2026-01-15T10:00:00.000Z"; // first charge (after the trial)
+  const st = (hold = null, ending = false) => ({ start, hold, ending });
+  const sub = (cancel, periodEnd, status = "active") => ({ status, cancelAtPeriodEnd: cancel, periodEnd });
+  // Cancelled on 20.3, period ends 15.4: held until 20.5 (two months).
+  let r = cm.commitAction(sub(true, "2026-04-15T10:00:00.000Z"), st(), "2026-03-20T09:00:00.000Z");
+  assert.deepEqual(r, { action: "uncancel", hold: "2026-05-20T09:00:00.000Z" });
+  assert.equal(cm.endsOn("2026-04-15T10:00:00.000Z", r.hold), "2026-06-15T10:00:00.000Z", "two more charges (15.4 and 15.5), ends 15.6");
+  // Our own uncancel comes back from Polar: still held, nothing to do.
+  assert.equal(cm.commitAction(sub(false, "2026-04-15T10:00:00.000Z"), st(r.hold), "2026-03-20T09:01:00.000Z").action, "none");
+  // Cancelling again keeps the first date.
+  assert.deepEqual(cm.commitAction(sub(true, "2026-04-15T10:00:00.000Z"), st(r.hold), "2026-04-01T00:00:00.000Z"), { action: "uncancel", hold: r.hold });
+  // Renewed on 15.4 (to 15.5): not yet. Renewed on 15.5 (to 15.6): covers 20.5, set to end.
+  assert.equal(cm.commitAction(sub(false, "2026-05-15T10:00:00.000Z"), st(r.hold), "2026-04-15T10:01:00.000Z").action, "none");
+  assert.equal(cm.commitAction(sub(false, "2026-06-15T10:00:00.000Z"), st(r.hold), "2026-05-15T10:01:00.000Z").action, "cancel");
+  // Near the end of the year: only to the end of the 12 months (15.1.2027).
+  r = cm.commitAction(sub(true, "2026-12-15T10:00:00.000Z"), st(), "2026-12-01T00:00:00.000Z");
+  assert.deepEqual(r, { action: "uncancel", hold: "2027-01-15T10:00:00.000Z" });
+  assert.equal(cm.commitAction(sub(true, "2027-01-15T10:00:00.000Z"), st(), "2026-12-20T00:00:00.000Z").action, "allow", "the period already reaches the end of the year");
+  // In the free trial, or after the 12 months: cancelling is free.
+  assert.equal(cm.commitAction(sub(true, "2026-01-15T10:00:00.000Z"), st(), "2026-01-05T00:00:00.000Z").action, "allow");
+  assert.equal(cm.commitAction(sub(true, "2027-02-15T10:00:00.000Z"), st(), "2027-01-20T00:00:00.000Z").action, "allow");
+  // Already set to end and the owner takes it back: it simply goes on.
+  assert.deepEqual(cm.commitAction(sub(false, "2026-06-15T10:00:00.000Z"), st("2026-05-20T09:00:00.000Z", true), "2026-05-20T00:00:00.000Z"), { action: "release", hold: null });
+  // Not active (past due, canceled): nothing.
+  assert.equal(cm.commitAction(sub(true, "2026-04-15T10:00:00.000Z", "past_due"), st(), "2026-03-20T09:00:00.000Z").action, "none");
+  assert.equal(cm.commitStart("2026-01-01T10:00:00.000Z", "2026-01-15T10:00:00.000Z"), "2026-01-15T10:00:00.000Z");
 });

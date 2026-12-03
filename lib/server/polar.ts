@@ -13,6 +13,8 @@ export type PolarEnv = {
   POLAR_PRODUCT_ID_YEARLY?: string;
   /** Optional: the one-year commitment product (99 ILS a month, charged monthly). Without it that plan isn't offered. */
   POLAR_PRODUCT_ID_COMMIT?: string;
+  /** Local tests only: a stand-in for Polar's API. */
+  POLAR_API_BASE?: string;
   /** Dollar products for businesses abroad. Without them, those businesses get the shekel products. */
   POLAR_PRODUCT_ID_USD?: string;
   POLAR_PRODUCT_ID_YEARLY_USD?: string;
@@ -46,6 +48,8 @@ export function yearlyConfigured(env: PolarEnv, currency: Currency = "ILS"): boo
 }
 
 function apiBase(env: PolarEnv): string {
+  // POLAR_API_BASE: only for local tests (a stand-in for Polar).
+  if (env.POLAR_API_BASE) return env.POLAR_API_BASE;
   return env.POLAR_SANDBOX === "1" ? "https://sandbox-api.polar.sh/v1" : "https://api.polar.sh/v1";
 }
 
@@ -223,13 +227,18 @@ export async function listOrders(env: PolarEnv, pages = 3): Promise<PolarOrder[]
  * Needs the subscriptions:write scope on POLAR_ACCESS_TOKEN. Returns false when Polar refuses.
  */
 export async function cancelAtPeriodEnd(env: PolarEnv, subscriptionId: string): Promise<boolean> {
+  return setCancelAtPeriodEnd(env, subscriptionId, true);
+}
+
+/** Sets a subscription to end at its period's end (true), or takes that back so it renews (false). */
+export async function setCancelAtPeriodEnd(env: PolarEnv, subscriptionId: string, cancel: boolean): Promise<boolean> {
   if (!env.POLAR_ACCESS_TOKEN) return false;
   const r = await fetch(`${apiBase(env)}/subscriptions/${encodeURIComponent(subscriptionId)}`, {
     method: "PATCH",
     headers: { Authorization: `Bearer ${env.POLAR_ACCESS_TOKEN}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ cancel_at_period_end: true }),
+    body: JSON.stringify({ cancel_at_period_end: cancel }),
   }).catch(() => null);
-  if (!r?.ok) console.warn(`polar cancel failed: HTTP ${r?.status ?? "network"}`);
+  if (!r?.ok) console.warn(`polar ${cancel ? "cancel" : "uncancel"} failed: HTTP ${r?.status ?? "network"}`);
   return !!r?.ok;
 }
 

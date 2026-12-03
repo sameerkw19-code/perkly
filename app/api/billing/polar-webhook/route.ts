@@ -4,6 +4,7 @@ import { mailReady, sendMail, simpleMail } from "../../../../lib/server/mailer";
 import { getD1 } from "../../../../db";
 import { subscriptionRow, verifyWebhook } from "../../../../lib/server/polar";
 import { planOf } from "../../../../lib/server/billing";
+import { applyCommitment } from "../../../../lib/server/commitment";
 import { WHATSAPP_INTL } from "../../../landing/content";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +49,11 @@ export async function POST(request: Request) {
       // again) takes over only when it is live, or when the stored one is no longer live; so a late
       // "canceled" for an old subscription never ends a new paid one.
       await storeSubscription(getD1(), row, changedAt).run();
+      // The one-year commitment plan: an early cancellation is held (it keeps charging two more months), then ends.
+      if (planOf(row.plan, env) === "commit") {
+        const done = await applyCommitment(getD1(), env, event.data, new URL(request.url).origin).catch((e) => `error ${String(e)}`);
+        if (done !== "none") console.log(`commitment ${row.business}: ${done}`);
+      }
       const bad = ["past_due", "unpaid", "canceled", "revoked"];
       if (before && bad.includes(row.status) && before.status !== row.status) {
         const now = await getD1().prepare("SELECT status FROM subscriptions WHERE business = ?").bind(row.business).first<{ status: string }>();

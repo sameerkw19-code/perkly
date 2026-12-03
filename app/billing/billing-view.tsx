@@ -11,6 +11,8 @@ export type BillingBusiness = {
   plan?: "monthly" | "yearly" | "commit" | null;
   /** Yearly plan's counter kit: owed ("due") or shipped ("sent"). */
   kit?: "due" | "sent" | null;
+  /** A subscription set to end (a commitment plan cancelled early): the day it ends. */
+  endsOn?: string | null;
   /** Has a Polar subscription the owner can manage (card, invoices, cancel). */
   manage?: boolean;
   /** When a subscription started now would first charge (after the trial or the free access). */
@@ -38,7 +40,7 @@ const T = {
     statusLabel: "סטטוס", planLabel: "מסלול",
     kitAfter: "ערכת הקופה תישלח אחרי החיוב הראשון.", kitIncluded: "ערכת הקופה כלולה במנוי.", kitAddress: "שלחו לנו כתובת למשלוח בוואטסאפ",
     kitText: (name: string) => `היי, זו כתובת המשלוח לערכת הקופה של ${name}:`, kitSent: "ערכת הקופה נשלחה.",
-    next: "החיוב הבא", comp: "גישה ללא מנוי", forever: "ללא הגבלת זמן", until: "עד",
+    endsOn: "המנוי יסתיים ב־{d}. עד אז הכרטיסים ממשיכים לעבוד כרגיל.", next: "החיוב הבא", comp: "גישה ללא מנוי", forever: "ללא הגבלת זמן", until: "עד",
     opening: "פותח דף תשלום...", start: (plan: string) => `הפעלת מנוי ${plan}`, failed: "לא הצלחנו לפתוח את דף התשלום. נסה שוב.", testSite: "זה אתר הבדיקה. תשלום אמיתי עושים רק ב־perkly.shop.",
     manage: "ניהול המנוי: כרטיס אשראי, חשבוניות וביטול", managing: "פותח את דף המנוי...", manageFailed: "לא הצלחנו לפתוח את דף המנוי. נסה שוב, או כתוב לנו ב־support@perkly.shop.",
     pastDue: "החיוב האחרון נכשל. עדכנו את כרטיס האשראי כדי שהכרטיסים ימשיכו לעבוד.",
@@ -63,7 +65,7 @@ const T = {
     statusLabel: "Status", planLabel: "plan",
     kitAfter: "The counter kit ships after the first charge.", kitIncluded: "The counter kit is included.", kitAddress: "Send us a shipping address on WhatsApp",
     kitText: (name: string) => `Hi, here is the shipping address for the ${name} counter kit:`, kitSent: "The counter kit has shipped.",
-    next: "Next charge", comp: "Access without a subscription", forever: "no end date", until: "until",
+    endsOn: "The subscription ends on {d}. Until then the cards keep working as usual.", next: "Next charge", comp: "Access without a subscription", forever: "no end date", until: "until",
     opening: "Opening the payment page...", start: (plan: string) => `Start the ${plan.toLowerCase()} plan`, failed: "We couldn't open the payment page. Please try again.", testSite: "This is the test site. Real payments are taken only on perkly.shop.",
     manage: "Manage subscription: card, invoices and cancel", managing: "Opening your subscription page...", manageFailed: "We couldn't open your subscription page. Try again, or write to support@perkly.shop.",
     pastDue: "The last charge failed. Update your card so the loyalty cards keep working.",
@@ -185,6 +187,7 @@ export default function BillingView({ businesses, configured, yearly = false, co
               </div>
             )}
             {b.kit === "sent" && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.kitSent}</div>}
+            {b.endsOn && <div role="status" style={{ fontSize: 14, marginBottom: 6, fontWeight: 600 }}>{t.endsOn.replace("{d}", day(b.endsOn))}</div>}
             {b.periodEnd && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.next}: {day(b.periodEnd)}</div>}
             {b.compUntil && (
               <div style={{ fontSize: 14, marginBottom: 6 }}>
