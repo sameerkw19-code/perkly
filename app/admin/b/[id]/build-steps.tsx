@@ -1,4 +1,5 @@
 "use client";
+import { shownEmail } from "../../../../lib/workers";
 import { useState } from "react";
 import { post } from "../../../../lib/api";
 import { normalizePhone } from "../../../../lib/phone";
@@ -21,7 +22,7 @@ export type BuildData = {
   ownerEmail: string | null;
   ownerInvite: { email: string | null; expires: string } | null;
   staff: { user: string; name: string; email: string; branch: string | null }[];
-  staffInvites: { id: string; name: string | null; email: string | null; expires: string }[];
+  staffInvites: { id: string; name: string | null; email: string | null; expires: string; maxUses?: number; uses?: number }[];
   mail: boolean;
 };
 
@@ -175,13 +176,13 @@ export function BuildSteps({ data }: { data: BuildData }) {
             <ul className="build-people">
               {staff.map((m) => (
                 <li key={m.user}>
-                  <span><b>{m.name}</b> · <bdi dir="ltr">{m.email}</bdi>{m.branch ? ` · ${m.branch}` : ""}</span>
+                  <span><b>{m.name}</b> · <bdi dir="ltr">{shownEmail(m.email) || "בלי אימייל"}</bdi>{m.branch ? ` · ${m.branch}` : ""}</span>
                   <button type="button" className="btn soft small" disabled={busy === "x" + m.user} onClick={() => removeWorker(m.user)} aria-label={`הסרת ${m.name} מהצוות`}>הסרה</button>
                 </li>
               ))}
               {invites.map((i) => (
                 <li key={i.id} className="is-pending">
-                  <span><b>{i.name || "עובד"}</b> · <bdi dir="ltr">{i.email ?? "קישור פתוח"}</bdi> · ממתין עד {day(i.expires)}</span>
+                  <span><b>{i.name || ((i.maxUses ?? 1) > 1 ? "קישור לצוות" : "עובד")}</b> · <bdi dir="ltr">{i.email ?? "קישור פתוח"}</bdi>{(i.maxUses ?? 1) > 1 ? ` · הצטרפו ${i.uses ?? 0} מתוך ${i.maxUses}` : ""} · ממתין עד {day(i.expires)}</span>
                   {!i.id.startsWith("new-") && (
                     <button type="button" className="btn soft small" disabled={busy === "x" + i.id} onClick={() => cancelInvite(i.id)} aria-label={`ביטול ההזמנה של ${i.name || i.email}`}>ביטול</button>
                   )}

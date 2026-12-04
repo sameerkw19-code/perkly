@@ -1,3 +1,4 @@
+import { shownEmail } from "../../../../lib/workers";
 import { AdminHeader } from "../../admin-header";
 import { notFound } from "next/navigation";
 import { getD1 } from "../../../../db";
@@ -110,9 +111,9 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
   ]);
   // Invites still waiting to be opened: the owner's and the workers'.
   const invites = await db
-    .prepare("SELECT id, role, label, email, expires FROM invites WHERE business = ? AND used IS NULL AND revoked IS NULL AND expires > ? ORDER BY created")
+    .prepare("SELECT id, role, label, email, expires, max_uses, uses FROM invites WHERE business = ? AND used IS NULL AND revoked IS NULL AND expires > ? ORDER BY created")
     .bind(id, nowIso)
-    .all<{ id: string; role: string; label: string | null; email: string | null; expires: string }>();
+    .all<{ id: string; role: string; label: string | null; email: string | null; expires: string; max_uses: number; uses: number }>();
 
   const st = adminStatus(b, nowIso);
   // Built by Perkly and not handed over yet: the business is still under an admin's account.
@@ -140,8 +141,8 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
     withPerkly,
     ownerEmail: b.owner_email,
     ownerInvite: ownerInvite ? { email: ownerInvite.email, expires: ownerInvite.expires } : null,
-    staff: team.results.filter((m) => m.role === "staff" && !m.revoked).map((m) => ({ user: m.user, name: m.name, email: m.email, branch: m.branch })),
-    staffInvites: invites.results.filter((i) => i.role === "staff").map((i) => ({ id: i.id, name: i.label, email: i.email, expires: i.expires })),
+    staff: team.results.filter((m) => m.role === "staff" && !m.revoked).map((m) => ({ user: m.user, name: m.name, email: shownEmail(m.email), branch: m.branch })),
+    staffInvites: invites.results.filter((i) => i.role === "staff").map((i) => ({ id: i.id, name: i.label, email: i.email, expires: i.expires, maxUses: i.max_uses, uses: i.uses })),
     mail: mailReady(env),
   };
   const dash = (hash = "") => `/?business=${encodeURIComponent(b.id)}&from=admin${hash}`;
@@ -245,7 +246,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
                     {team.results.map((m, i) => (
                       <tr key={i} className={m.revoked ? "muted" : ""}>
                         <td>{m.name}{m.revoked ? " (הוסר)" : ""}</td>
-                        <td dir="ltr" className="admin-email">{m.email}</td>
+                        <td dir="ltr" className="admin-email">{shownEmail(m.email) || "בלי אימייל"}</td>
                         <td>{ROLE_LABEL[m.role] ?? m.role}</td>
                         <td>{m.branch ?? "—"}</td>
                         <td>{shortDate(m.created)}</td>
