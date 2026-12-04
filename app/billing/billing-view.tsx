@@ -47,6 +47,7 @@ const T = {
     manage: "ניהול המנוי: כרטיס אשראי, חשבוניות וביטול", managing: "פותח את דף המנוי...", manageFailed: "לא הצלחנו לפתוח את דף המנוי. נסה שוב, או כתוב לנו ב־support@perkly.shop.",
     pastDue: "החיוב האחרון נכשל. עדכנו את כרטיס האשראי כדי שהכרטיסים ימשיכו לעבוד.",
     firstCharge: "אם תפעילו עכשיו, החיוב הראשון יהיה ב־{d}.",
+    payNow: "להתחיל לשלם היום (בלי לחכות לסוף תקופת החינם)", payNowNote: "החיוב הראשון היום, ואחר כך פעם בחודש מהיום.",
     allSet: "המנוי פעיל. אין צורך לעשות כלום: החיוב מתחדש לבד.",
     invoices: "החשבוניות (PDF) נמצאות ב\"ניהול המנוי\". לפני ההורדה אפשר להוסיף שם חברה, כתובת ומספר עוסק או ח.פ.: אחרי שהחשבונית נוצרת הפרטים לא משתנים. החשבונית מונפקת על ידי Polar, חברה זרה שגובה את התשלום, בלי מע״מ ישראלי. כדאי לבדוק עם רואה החשבון איך לרשום אותה.",
     card: "כרטיס", updateCard: "החלפת כרטיס אשראי", cancel: "ביטול המנוי", cancelAsk: "לבטל את המנוי?", cancelYes: "כן, לבטל", keep: "לא, להשאיר",
@@ -77,6 +78,7 @@ const T = {
     manage: "Manage subscription: card, invoices and cancel", managing: "Opening your subscription page...", manageFailed: "We couldn't open your subscription page. Try again, or write to support@perkly.shop.",
     pastDue: "The last charge failed. Update your card so the loyalty cards keep working.",
     firstCharge: "If you start now, the first charge is on {d}.",
+    payNow: "Start paying today (don't wait for the free period to end)", payNowNote: "The first charge is today, then monthly from today.",
     allSet: "Your subscription is active. Nothing to do: it renews on its own.",
     invoices: "Invoices (PDF) are under \"Manage subscription\". Before downloading you can add a company name, address and tax ID; once an invoice is created its details can't change. Invoices are issued by Polar, the company that takes the payment.",
     card: "Card", updateCard: "Replace the credit card", cancel: "Cancel subscription", cancelAsk: "Cancel the subscription?", cancelYes: "Yes, cancel", keep: "No, keep it",
@@ -87,6 +89,11 @@ const T = {
     locale: "en-US",
   },
 };
+
+/** Whether a first charge is still more than a day away (then paying from today is offered). */
+function laterThanTomorrow(iso: string): boolean {
+  return new Date(iso).getTime() - Date.now() > 86_400_000;
+}
 
 export default function BillingView({ businesses, configured, yearly = false, commit = false, currency = "ILS" }: { businesses: BillingBusiness[]; configured: boolean; yearly?: boolean; commit?: boolean; currency?: Currency }) {
   const { lang } = useLang();
@@ -164,6 +171,9 @@ export default function BillingView({ businesses, configured, yearly = false, co
   // A fixed format: the server (UTC) and the browser must render the same text.
   const day = (iso: string) => ilDay(iso);
 
+  // Businesses whose owner chose to start paying today instead of after the trial or free access.
+  const [payNow, setPayNow] = useState<Record<string, boolean>>({});
+
   async function subscribe(businessId: string) {
     const chosen = offered.includes(plan) ? plan : "monthly";
     setError("");
@@ -172,7 +182,7 @@ export default function BillingView({ businesses, configured, yearly = false, co
       const response = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ business: businessId, plan: chosen }),
+        body: JSON.stringify({ business: businessId, plan: chosen, now: payNow[businessId] === true }),
       });
       const data = (await response.json().catch(() => null)) as { url?: string; code?: string } | null;
       if (response.ok && data?.url) {
@@ -257,7 +267,15 @@ export default function BillingView({ businesses, configured, yearly = false, co
             )}
             {canSubscribe && !forever && (
               <>
-                {b.firstCharge && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.firstCharge.replace("{d}", day(b.firstCharge))}</div>}
+                {b.firstCharge && !payNow[b.id] && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.firstCharge.replace("{d}", day(b.firstCharge))}</div>}
+                {payNow[b.id] && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.payNowNote}</div>}
+                {/* Only when the first charge would come later (a trial or free access): pay from today instead. */}
+                {b.firstCharge && laterThanTomorrow(b.firstCharge) && (
+                  <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginBottom: 8, cursor: "pointer" }}>
+                    <input type="checkbox" checked={!!payNow[b.id]} onChange={(e) => setPayNow((m) => ({ ...m, [b.id]: e.target.checked }))} />
+                    {t.payNow}
+                  </label>
+                )}
                 <button className="btn primary" disabled={busy === b.id} onClick={() => subscribe(b.id)}>
                   {busy === b.id ? t.opening : t.start(PLANS[offered.includes(plan) ? plan : "monthly"].name)}
                 </button>
