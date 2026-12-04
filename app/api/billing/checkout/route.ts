@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     if (plan === "yearly") return fail("plan_unavailable", 400, "The yearly plan is not available yet");
     const live = await db.prepare("SELECT 1 FROM subscriptions WHERE business = ? AND status IN ('active', 'trialing', 'past_due')").bind(business).first();
     if (live) return fail("already_subscribed", 409, "This business already has a subscription");
-    return json({ url: `/billing/card?b=${encodeURIComponent(business)}&plan=${plan}&from=${from}` });
+    return json({ url: `/billing/card?b=${encodeURIComponent(business)}&plan=${plan}&from=${from}${body.now === true ? "&now=1" : ""}` });
   }
   if (!polarConfigured(env)) return fail("billing_off", 503, "Billing is not set up yet");
   // A test site (staging) with real Polar keys would take real payments for businesses perkly.shop never sees.
@@ -45,7 +45,8 @@ export async function POST(request: Request) {
     // a business with free access is first charged when that ends.
     const sub = await db.prepare("SELECT status, external_subscription FROM subscriptions WHERE business = ?").bind(business).first<{ status: string; external_subscription: string | null }>();
     const firstTime = !sub?.external_subscription;
-    const trial = trialDaysFor(firstTime, row?.comp_until ?? null, TRIAL_DAYS);
+    // The owner may choose to start paying today instead of after the trial or the free access.
+    const trial = body.now === true ? 0 : trialDaysFor(firstTime, row?.comp_until ?? null, TRIAL_DAYS);
     const url = await createCheckoutUrl(env, business, new URL(request.url).origin, user.email, from, trial, plan, currency);
     return json({ url });
   } catch {

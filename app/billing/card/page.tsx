@@ -51,9 +51,10 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
   const plan: TzPlan = update ? (b.plan === "commit" ? "commit" : "monthly") : one(q.plan) === "commit" ? "commit" : "monthly";
   const from = one(q.from) === "start" ? "start" : "billing";
   const origin = (env as unknown as { PUBLIC_ORIGIN?: string }).PUBLIC_ORIGIN || "https://perkly.shop";
-  const state = await stateNow({ b: businessId, p: plan, m: update ? "update" : "new", u: user.id, f: from });
+  const payNow = !update && one(q.now) === "1";
+  const state = await stateNow({ b: businessId, p: plan, m: update ? "update" : "new", u: user.id, f: from, ...(payNow ? { n: true } : {}) });
   const src = iframeUrl(env, iframeParams({ plan, state, origin, company: b.name, contact: user.name, email: user.email }));
-  const firstCharge = update ? b.current_period_end : firstChargeOf(!b.external_subscription, b.comp_until);
+  const firstCharge = update ? b.current_period_end : payNow ? null : firstChargeOf(!b.external_subscription, b.comp_until);
   const price = chargeAmount(plan);
   return (
     <main className="card" lang="he" dir="rtl" style={{ maxWidth: 560, margin: "32px auto", padding: 24 }}>
@@ -63,7 +64,9 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
       <p className="muted" style={{ marginBottom: 12, fontSize: 14 }}>
         {update
           ? "הכרטיס החדש יחויב מהחיוב הבא."
-          : `עכשיו לא יורד כסף. החיוב הראשון ב־${ilDay(firstCharge!)}, ואחר כך פעם בחודש. אפשר לבטל לפני כן.`}
+          : payNow
+            ? "החיוב הראשון היום, מיד אחרי שמירת הכרטיס, ואחר כך פעם בחודש."
+            : `עכשיו לא יורד כסף. החיוב הראשון ב־${ilDay(firstCharge!)}, ואחר כך פעם בחודש. אפשר לבטל לפני כן.`}
         {plan === "commit" && !update ? " בביטול לפני תום השנה החיוב ממשיך עוד חודשיים, או עד סוף השנה אם נשאר פחות." : ""}
       </p>
       <iframe
