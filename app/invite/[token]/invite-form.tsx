@@ -10,6 +10,8 @@ import { Brand } from "../../../components/brand";
 export default function InviteForm({ token, business, inviteEmail, owner = false, thenPay = false, signedInEmail }: { token: string; business: string | null; inviteEmail: string | null; owner?: boolean; thenPay?: boolean; signedInEmail: string | null }) {
   const { lang, setLang, t, dir } = useLang();
   const [busy, setBusy] = useState(false);
+  // A worker without an email joins with name, phone and date of birth only.
+  const [noEmail, setNoEmail] = useState(false);
   const [error, setError] = useState("");
   // After joining as staff: how to sign in at the counter from now on, and the home-screen shortcut.
   const [joined, setJoined] = useState<{ business: string; phone: string } | null>(null);
@@ -24,8 +26,9 @@ export default function InviteForm({ token, business, inviteEmail, owner = false
       action: "accept_invite",
       token,
       name: form.get("name"),
-      email: form.get("email"),
-      password: form.get("password"),
+      email: noEmail ? undefined : form.get("email"),
+      password: noEmail ? undefined : form.get("password"),
+      noEmail: noEmail || undefined,
       phone: form.get("phone") || undefined,
       birthDate: form.get("birthDate") || undefined,
     });
@@ -87,8 +90,17 @@ export default function InviteForm({ token, business, inviteEmail, owner = false
                     <label>{t("counterPassword")}<input name="birthDate" required inputMode="numeric" maxLength={10} placeholder={t("birthDatePh")} dir="ltr" autoComplete="bday" /><small className="form-hint">{t("birthDateHint")}</small></label>
                   </>
                 )}
-                <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" defaultValue={inviteEmail ?? ""} readOnly={!!inviteEmail} /></label>
-                <label>{t("password")}<input name="password" type="password" required minLength={8} maxLength={200} autoComplete="new-password" dir="ltr" /><small className="form-hint">{t("passwordHint")}</small></label>
+                {!owner && !inviteEmail && (
+                  <label className="check-row" style={{ display: "flex", flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "flex-start" }}>
+                    <input type="checkbox" checked={noEmail} onChange={(e) => setNoEmail(e.target.checked)} />{t("noEmailJoin")}
+                  </label>
+                )}
+                {noEmail ? <p className="form-hint">{t("noEmailJoinHint")}</p> : (
+                  <>
+                    <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" defaultValue={inviteEmail ?? ""} readOnly={!!inviteEmail} /></label>
+                    <label>{t("password")}<input name="password" type="password" required minLength={8} maxLength={200} autoComplete="new-password" dir="ltr" /><small className="form-hint">{t("passwordHint")}</small></label>
+                  </>
+                )}
               </>
             )}
             {error && <p className="form-error" role="alert">{error}</p>}

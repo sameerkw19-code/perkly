@@ -1,4 +1,5 @@
 "use client";
+import { hasRealEmail, shownEmail, STAFF_LINK_SIZES } from "../lib/workers";
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { LINK_LABEL_MAX, SOCIAL_KEYS, SOCIAL_LABEL, normalizeSocial, socialDisplay, type Social } from "../lib/social";
 import { SocialIcon } from "../lib/social-icon";
@@ -95,7 +96,7 @@ type EventRow = {
   firstCreated?: string;
 };
 type TeamRow = { id: string; name: string; email: string; role: Role; created: string; revoked: string | null; branch: string | null; brought: number };
-type InviteRow = { id: string; label: string | null; role: Role; created: string; expires: string; branch: string | null };
+type InviteRow = { id: string; label: string | null; role: Role; created: string; expires: string; branch: string | null; max_uses?: number; uses?: number };
 /** The dashboard's translate function. */
 type T = (key: string, vars?: Record<string, string | number>) => string;
 /** A dashboard action: the reply's data, or null when it failed (the error is shown already). */
@@ -372,7 +373,7 @@ export default function Dashboard() {
           ))}
         </nav>
         <div className="side-bottom">
-          <div className="profile"><span>{data.me.name.charAt(0)}</span><div><strong>{data.me.name}</strong><small dir="ltr">{data.me.email}</small></div></div>
+          <div className="profile"><span>{data.me.name.charAt(0)}</span><div><strong>{data.me.name}</strong><small dir="ltr">{shownEmail(data.me.email)}</small></div></div>
           {isOwner && manage && <a className="text-btn" href={`/billing?b=${encodeURIComponent(b.id)}`}><CreditCard size={15} />{t("billingLink")}</a>}
           <button className="text-btn" onClick={signOut}><LogOut size={15} />{t("signOut")}</button>
           <a className="text-btn" href="/account"><UserRound size={15} />{t("accountTitle")}</a>
@@ -723,12 +724,18 @@ export default function Dashboard() {
               <form onSubmit={async (e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
-                const r = await call({ action: "staff_link", label: form.get("label") || "", branch: form.get("branch") || undefined });
-                if (r) setModal({ type: "link", url: r.inviteUrl, title: t("staffLinkTitle"), note: t("staffLinkNote") });
+                const count = Number(form.get("count")) || 1;
+                const r = await call({ action: "staff_link", label: form.get("label") || "", branch: form.get("branch") || undefined, count });
+                if (r) { setModal({ type: "link", url: r.inviteUrl, title: t("staffLinkTitle"), note: count > 1 ? t("staffTeamLinkNote", { n: count }) : t("staffLinkNote") }); load(); }
               }}>
                 <span className="modal-icon"><UserPlus /></span>
                 <h2>{t("staffLinkTitle")}</h2>
                 <p className="form-hint">{t("staffLinkIntro")}</p>
+                <label>{t("staffLinkCount")}
+                  <select name="count" defaultValue="1">
+                    {STAFF_LINK_SIZES.map((n) => <option key={n} value={n}>{n === 1 ? t("staffLinkOne") : t("staffLinkMany", { n })}</option>)}
+                  </select>
+                </label>
                 <label>{t("staffLinkName")}<input name="label" maxLength={60} autoFocus /></label>
                 {(data.branches?.length ?? 0) > 1 && (
                   <label>{t("staffBranch")}
@@ -1912,7 +1919,7 @@ function Team({ data, t, lang, busy, call, reload, showLink }: {
             <tbody>
               {(data.team ?? []).map((m) => (
                 <tr key={m.id}>
-                  <td><strong>{m.name}</strong><br /><small dir="ltr">{m.email}</small></td>
+                  <td><strong>{m.name}</strong><br />{hasRealEmail(m.email) ? <small dir="ltr">{m.email}</small> : <small>{t("noEmailWorker")}</small>}</td>
                   <td>
                     <span className="pill">{m.role === "owner" ? t("roleOwner") : t("roleStaff")}</span>
                     <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{t("broughtCustomers")}: {m.brought ?? 0}</div>
@@ -1964,7 +1971,7 @@ function Team({ data, t, lang, busy, call, reload, showLink }: {
             <h3 className="sub-head">{t("pendingInvites")}</h3>
             {data.invites.map((i) => (
               <div className="invite-row" key={i.id}>
-                <span><strong>{i.label}</strong><small>{t("expiresOn", { d: new Date(i.expires).toLocaleDateString(locale) })}</small></span>
+                <span><strong>{i.label}</strong><small>{t("expiresOn", { d: new Date(i.expires).toLocaleDateString(locale) })}{(i.max_uses ?? 1) > 1 ? ` · ${t("inviteUses", { u: i.uses ?? 0, n: i.max_uses! })}` : ""}</small></span>
                 <button className="btn soft small" disabled={busy} onClick={async () => { if (await call({ action: "revoke_invite", invite: i.id })) reload(); }}>{t("cancelInvite")}</button>
               </div>
             ))}

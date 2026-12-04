@@ -1,3 +1,4 @@
+import { STAFF_LINK_SIZES } from "../../../lib/workers";
 import { env, waitUntil } from "cloudflare:workers";
 import { getD1 } from "../../../db";
 import { getMembership, getMemberships, getUser, isPlatformAdmin, normalizeEmail } from "../../../lib/server/auth";
@@ -274,7 +275,7 @@ export async function GET(request: Request) {
        WHERE m.business = ? ORDER BY m.role, m.created`,
     ).bind(business!.id),
     db.prepare(
-      `SELECT id, label, role, created, expires, branch FROM invites
+      `SELECT id, label, role, created, expires, branch, max_uses, uses FROM invites
        WHERE business = ? AND used IS NULL AND revoked IS NULL AND expires > ? ORDER BY created DESC`,
     ).bind(business!.id, new Date().toISOString()),
     db.prepare(
@@ -686,9 +687,9 @@ export async function POST(request: Request) {
       return json({ inviteUrl: `${origin}/invite/${token}`, expires });
     }
 
-    // The owner sends a staff-station link to a worker's phone: it works once, for whoever opens it first,
-    // and lasts 3 days. The worker signs up with name, email and password and gets a personal worker code.
-    // (Removing a worker stays with Perkly.)
+    // The owner sends a staff-station link to a worker's phone (or to the team's group): it works for up to `count`
+    // workers (1 by default), for 3 days (7 for a team link). Each worker signs up with name, phone and date of birth,
+    // and an email and password if they have one. (Removing a worker stays with Perkly.)
     case "staff_link": {
       const denied = ownerOnly(); if (denied) return denied;
       if (!(await allow(db, `invite-create:${user.id}`, 30, 86_400))) return fail("rate_limited", 429);
@@ -700,11 +701,13 @@ export async function POST(request: Request) {
         if (typeof p.branch !== "string" || !list.some((b) => b.id === p.branch)) return fail("branch_required", 400, "Choose a branch");
         branch = p.branch;
       }
+      const count = Math.round(Number(p.count) || 1);
+      if (!(STAFF_LINK_SIZES as readonly number[]).includes(count)) return fail("bad_request", 400, "Invalid number of workers");
       const token = randomToken(24);
-      const expires = new Date(Date.now() + 3 * 86_400_000).toISOString();
-      await db.prepare("INSERT INTO invites(id, business, role, label, created_by, created, expires, branch, email) VALUES(?, ?, 'staff', ?, ?, ?, ?, ?, NULL)")
-        .bind(await sha256(token), business.id, label, user.id, now, expires, branch).run();
-      return json({ inviteUrl: `${origin}/invite/${token}`, expires });
+      const expires = new Date(Date.now() + (count > 1 ? 7 : 3) * 86_400_000).toISOString();
+      await db.prepare("INSERT INTO invites(id, business, role, label, created_by, created, expires, branch, email, max_uses) VALUES(?, ?, 'staff', ?, ?, ?, ?, ?, NULL, ?)")
+        .bind(await sha256(token), business.id, label, user.id, now, expires, branch, count).run();
+      return json({ inviteUrl: `${origin}/invite/${token}`, expires, count });
     }
 
     case "revoke_invite": {

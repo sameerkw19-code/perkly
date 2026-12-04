@@ -1,3 +1,4 @@
+import { shownEmail } from "../../lib/workers";
 import { redirect } from "next/navigation";
 import { currentUser } from "../../lib/server/page-session";
 import AccountView from "./account-view";
@@ -17,7 +18,7 @@ export default async function AccountPage() {
   const extra = await getD1().prepare("SELECT phone, worker_phone, worker_secret FROM users WHERE id = ?").bind(user.id)
     .first<{ phone: string | null; worker_phone: string | null; worker_secret: string | null }>();
   return (
-    <AccountView name={user.name} email={user.email} staffIn={staffIn} phone={extra?.phone ? formatPhone(extra.phone) : ""}
+    <AccountView name={user.name} email={shownEmail(user.email)} staffIn={staffIn} phone={extra?.phone ? formatPhone(extra.phone) : ""}
       workerPhone={extra?.worker_phone && extra.worker_secret ? formatPhone(extra.worker_phone) : ""} />
   );
 }

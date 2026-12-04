@@ -1,3 +1,4 @@
+import { shownEmail } from "../../../lib/workers";
 import { env } from "cloudflare:workers";
 import { getD1 } from "../../../db";
 import { isPlatformAdmin } from "../../../lib/server/auth";
@@ -63,7 +64,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
                   return (
                     <tr key={u.id}>
                       <td><strong>{u.name}</strong></td>
-                      <td dir="ltr" className="admin-email">{u.email}</td>
+                      <td dir="ltr" className="admin-email">{shownEmail(u.email) || "בלי אימייל"}</td>
                       <td className="admin-wrap">{u.businesses ?? "—"}</td>
                       <td>{shortDateTime(u.last_login)}{u.active_sessions ? ` · ${u.active_sessions} מחוברים` : ""}</td>
                       <td>{shortDate(u.created)}</td>
