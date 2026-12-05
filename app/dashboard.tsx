@@ -17,7 +17,7 @@ import { parseServices } from "../lib/calendar";
 import {
   Activity, AlertTriangle, Trash2, Cake, Check, Copy, CreditCard, Download, Gift, LayoutDashboard, Link2, LogOut, Minus, Plus, QrCode,
   ChevronRight, History, Palette, RefreshCw, RotateCcw, ScanLine, Search, Settings, Share2, Store, UserPlus, Users, UserRound, X,
-  Phone, MapPin, Megaphone, BarChart3, CalendarDays, CalendarCheck, BookOpen, PawPrint, Clock,
+  Phone, MapPin, Megaphone, BarChart3, CalendarDays, CalendarCheck, BookOpen, PawPrint, Clock, ListOrdered,
   type LucideIcon,
 } from "lucide-react";
 import type { Design } from "../lib/design";
@@ -471,6 +471,7 @@ export default function Dashboard() {
                   <button className="btn soft" onClick={() => setModal({ type: "staffLink" })}><UserPlus size={18} />{t("staffLinkButton")}</button>
                   {(isOwner || manage) && <a className="btn soft" href={`/special?b=${encodeURIComponent(b.id)}`}><Megaphone size={18} />{t("spOpen")}</a>}
                   <a className="btn soft" href={`/report?b=${encodeURIComponent(b.id)}`}><BarChart3 size={18} />{t("rpOpen")}</a>
+                  <a className="btn soft" href={`/report/activity?b=${encodeURIComponent(b.id)}`}><ListOrdered size={18} />{t("acOpen")}</a>
                 </div>
               </div>
               {b.program === "appointments" && <TodayAppts customers={customers} t={t} />}

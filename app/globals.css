@@ -1441,3 +1441,24 @@ html,body{overflow-x:clip}
 .bday-sent.muted{color:#8a5a80;font-weight:500}
 .open-hours .cal-hours{display:grid;gap:6px}
 .open-hours .cal-hours-times input{min-width:7.5em;padding-inline:8px}
+
+/* Staff & customer report (/report/activity). */
+.special-main.act-main, .special-page.act-page .auth-top { max-width: 1100px; }
+.act-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; }
+.act-filters .seg { margin: 0; }
+.act-dates { display: flex; flex-wrap: wrap; gap: 10px; }
+.act-dates label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.act-dates input { padding: 8px 10px; }
+.act-panel { display: grid; gap: 14px; min-width: 0; }
+.act-panel[aria-busy=true] { opacity: .6; }
+.act-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.act-head h3 { margin: 0; font-size: 15px; }
+.act-tabs { max-width: 520px; }
+.act-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.act-search { max-width: 340px; }
+.act-row { cursor: pointer; }
+.act-row:hover td, .act-row:focus-visible td { background: #faf8ff; }
+.act-row:focus-visible { outline: 2px solid #b0a0ed; outline-offset: -2px; }
+.act-table td.act-wrap { white-space: normal; min-width: 140px; }
+.act-empty { padding: 20px 0; text-align: center; }
+@media (max-width: 760px) { .table-wrap .act-table td:empty { display: none; } }

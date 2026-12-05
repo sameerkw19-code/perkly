@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validMonthDay, parseBirthday, birthdayFromParts, formatBirthday, upcomingKeys } from "../lib/birthday.ts";
+import { kindKey, quickRange, reportRange, toCsv, MAX_DAYS } from "../lib/activity-report.ts";
 import { sanitizeDesign, defaultDesign, designChecks, FONTS, cardLang, textsFor, sanitizeLangs, walletStampPicture, assetIds, is3d, ICON_GROUPS, STAMP_ICONS, STAMP_3D } from "../lib/design.ts";
 import { businessAccess, freeLimitReached, hasPaidDesign, TRIAL_DAYS, YEARLY_PRICE_ILS, MONTHLY_PRICE_ILS, planOf, monthlyValue, paidMonthly } from "../lib/server/billing.ts";
 import { existsSync, readFileSync } from "node:fs";
@@ -1022,4 +1023,63 @@ test("tranzila: amounts, expiry, retries", async () => {
   assert.equal(q.hidesum, "1");
   assert.equal(q.notify_url_address, "https://perkly.shop/api/billing/tranzila/notify");
   assert.equal(q.pk, "st.x");
+});
+
+// Staff & customer report (/report/activity).
+test("report range: whole Israel days, both ends included", () => {
+  const r = reportRange("2026-12-01", "2026-12-31", new Date("2026-12-05T10:00:00Z"));
+  assert.equal(r.from, "2026-12-01");
+  assert.equal(r.to, "2026-12-31");
+  // Winter: Israel is UTC+2, so the day starts at 22:00 UTC the evening before.
+  assert.equal(r.start, "2026-11-30T22:00:00.000Z");
+  assert.equal(r.end, "2026-12-31T22:00:00.000Z");
+});
+
+test("report range: summer time (UTC+3)", () => {
+  const r = reportRange("2026-07-10", "2026-07-10");
+  assert.equal(r.start, "2026-07-09T21:00:00.000Z");
+  assert.equal(r.end, "2026-07-10T21:00:00.000Z");
+});
+
+test("report range: defaults to this month so far", () => {
+  const r = reportRange(null, null, new Date("2026-12-05T23:30:00Z"));
+  // 23:30 UTC on the 5th is already the 6th in Israel.
+  assert.equal(r.from, "2026-12-01");
+  assert.equal(r.to, "2026-12-06");
+});
+
+test("report range: refuses bad and too long ranges", () => {
+  assert.equal(reportRange("2026-12-10", "2026-12-01"), null);
+  assert.equal(reportRange("2025-01-01", "2026-12-31"), null);
+  assert.ok(reportRange("2025-12-31", "2026-12-31"));
+  assert.ok(MAX_DAYS >= 365);
+  // Garbage falls back to the defaults rather than reaching the query.
+  assert.ok(reportRange("'; DROP", "x", new Date("2026-12-05T10:00:00Z")));
+});
+
+test("quick ranges", () => {
+  assert.deepEqual(quickRange("today", "2026-12-05"), { from: "2026-12-05", to: "2026-12-05" });
+  // 5 Dec 2026 is a Saturday: the week started on Sunday 29 Nov.
+  assert.deepEqual(quickRange("week", "2026-12-05"), { from: "2026-11-29", to: "2026-12-05" });
+  assert.deepEqual(quickRange("week", "2026-11-29"), { from: "2026-11-29", to: "2026-11-29" });
+  assert.deepEqual(quickRange("month", "2026-12-05"), { from: "2026-12-01", to: "2026-12-05" });
+  assert.deepEqual(quickRange("last_month", "2026-12-05"), { from: "2026-11-01", to: "2026-11-30" });
+  assert.deepEqual(quickRange("last_month", "2026-01-15"), { from: "2025-12-01", to: "2025-12-31" });
+  assert.deepEqual(quickRange("last_month", "2028-03-31"), { from: "2028-02-01", to: "2028-02-29" });
+});
+
+test("action labels", () => {
+  assert.equal(kindKey("stamp"), "ev_stamp");
+  assert.equal(kindKey("balance_adjust"), "ev_balance_adjust");
+  assert.equal(kindKey("something_new"), null);
+});
+
+test("CSV: BOM, quoting, no formulas", () => {
+  const out = toCsv([["שם", "הערה"], ["דנה", 'אמרה "שלום", ותודה'], ["=HYPERLINK(1)", -3], ["+972", "@x"]]);
+  assert.ok(out.startsWith("﻿"));
+  const lines = out.slice(1).split("\r\n");
+  assert.equal(lines[0], "שם,הערה");
+  assert.equal(lines[1], 'דנה,"אמרה ""שלום"", ותודה"');
+  assert.equal(lines[2], "'=HYPERLINK(1),-3");
+  assert.equal(lines[3], "'+972,'@x");
 });
