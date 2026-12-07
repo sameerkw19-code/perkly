@@ -2,6 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validMonthDay, parseBirthday, birthdayFromParts, formatBirthday, upcomingKeys } from "../lib/birthday.ts";
+import { guessColumns, readCsv, readXlsxParts } from "../lib/sheet-read.ts";
+import { readSheetFile } from "../lib/sheet-file.ts";
+import { readFileSync as readFileSyncX } from "node:fs";
 import { ageOn, cleanBookNo, dueLoanStage as dueStage, loanReminder as libReminder, loanStageTimes as stageTimes, parseBookLines, parseRemind, passedLoanStages as passedStages, validBirthDate, validRemind } from "../lib/library.ts";
 import { kindKey, quickRange, reportRange, toCsv, MAX_DAYS } from "../lib/activity-report.ts";
 import { sanitizeDesign, defaultDesign, designChecks, FONTS, cardLang, textsFor, sanitizeLangs, walletStampPicture, assetIds, is3d, ICON_GROUPS, STAMP_ICONS, STAMP_3D } from "../lib/design.ts";
@@ -1134,4 +1137,43 @@ test("library: a reader's date of birth and age", () => {
   assert.equal(validBirthDate("2015-02-30", "2026-12-07"), false);
   assert.equal(ageOn("2015-12-08", "2026-12-07"), 10);
   assert.equal(ageOn("2015-12-07", "2026-12-07"), 11);
+});
+
+// Reading the librarian's own spreadsheet (Excel .xlsx or CSV).
+test("sheet: shared strings, inline strings, numbers, gaps and entities", () => {
+  const shared = '<sst><si><t>מספר</t></si><si><t>שם</t></si><si><r><t>הנסיך </t></r><r><t>הקטן</t></r></si><si><t>A &amp; B</t></si></sst>';
+  const sheet = '<worksheet><sheetData>'
+    + '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
+    + '<row r="2"><c r="A2"><v>12</v></c><c r="B2" t="s"><v>2</v></c></row>'
+    + '<row r="3"><c r="A3"><v>13.0</v></c><c r="C3" t="inlineStr"><is><t>רחוק</t></is></c></row>'
+    + '<row r="4"></row>'
+    + '<row r="5"><c r="A5" t="str"><v>A-1</v></c><c r="B5" t="s"><v>3</v></c></row>'
+    + '</sheetData></worksheet>';
+  const rows = readXlsxParts({ shared, sheets: { "xl/worksheets/sheet1.xml": sheet } });
+  assert.deepEqual(rows, [["מספר", "שם"], ["12", "הנסיך הקטן"], ["13", "", "רחוק"], ["A-1", "A & B"]]);
+});
+
+test("sheet: CSV with quotes, semicolons and Windows line ends", () => {
+  assert.deepEqual(readCsv('\ufeffמספר;שם\r\n1;"ספר; עם ""מרכאות"""\r\n\r\n2;שני'), [["מספר", "שם"], ["1", 'ספר; עם "מרכאות"'], ["2", "שני"]]);
+  assert.deepEqual(readCsv("1\tא\n2\tב"), [["1", "א"], ["2", "ב"]]);
+});
+
+test("sheet: finds the number and title columns", () => {
+  assert.deepEqual(guessColumns([["הערות", "מספר ספר", "שם הספר", "מחבר"], ["", "1", "א", "ב"]]), { header: true, number: 1, title: 2 });
+  assert.deepEqual(guessColumns([["Title", "No."], ["Dune", "5"]]), { header: true, number: 1, title: 0 });
+  assert.deepEqual(guessColumns([["רقم", "اسم الكتاب"], ["1", "كتاب"]]), { header: true, number: 0, title: 1 });
+  // No header words: the numbers column and the longest text.
+  assert.deepEqual(guessColumns([["1", "x", "הנסיך הקטן"], ["2", "y", "מטילדה המופלאה"]]), { header: false, number: 0, title: 2 });
+});
+
+test("sheet: a real Excel file, its first sheet only", async (t) => {
+  const path = "/tmp/claude-0/-home-claude/e4e4081a-c141-567e-afa0-2071b1669d71/scratchpad/xl/books.xlsx";
+  if (!existsSync(path)) return t.skip("sample file not here");
+  const rows = await readSheetFile(new File([readFileSyncX(path)], "books.xlsx"));
+  assert.deepEqual(rows[0], ["הערות", "מספר ספר", "שם הספר", "מחבר"]);
+  assert.deepEqual(rows[1].slice(1, 3), ["101", "הנסיך הקטן"]);
+  assert.equal(rows[5][2], 'ספר עם "מרכאות" & סימנים');
+  assert.equal(rows.length, 1 + 5 + 1200);
+  await assert.rejects(readSheetFile(new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0])], "old.xls")), /old_excel/);
+  await assert.rejects(readSheetFile(new File(["hello"], "x.pdf")), /not_sheet/);
 });

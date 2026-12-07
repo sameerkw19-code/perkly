@@ -5,12 +5,14 @@
 // LibraryDesk — every book out now (late first), and for the owner the loan settings.
 
 import { useEffect, useMemo, useState } from "react";
-import { Bell, BookOpen, BookPlus, CalendarClock, Check, ExternalLink, Library, Pencil, Plus, RotateCcw, Search, Settings2, Trash2, Upload, Users, X } from "lucide-react";
+import { Bell, BookOpen, BookPlus, CalendarClock, Check, ExternalLink, FileSpreadsheet, Library, Pencil, Plus, RotateCcw, Search, Settings2, Trash2, Upload, Users, X } from "lucide-react";
+import { readSheetFile } from "../lib/sheet-file";
+import { guessColumns } from "../lib/sheet-read";
 import { post } from "../lib/api";
 import { errorText } from "../lib/i18n";
 import type { SiteLang } from "../lib/i18n-types";
 import {
-  BOOK_NO_MAX, REMIND_DAYS_MAX, REMIND_DAYS_MIN, REMIND_TIMES, TITLE_MAX, addDays, ageOn, daysLeft, formatDue, ilDay, israelDate, parseRemind, type LoanRemind, type Loan,
+  BOOK_NO_MAX, IMPORT_MAX, REMIND_DAYS_MAX, REMIND_DAYS_MIN, REMIND_TIMES, TITLE_MAX, addDays, ageOn, cleanBookNo, cleanTitle, daysLeft, formatDue, ilDay, israelDate, parseRemind, type LoanRemind, type Loan,
 } from "../lib/library";
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
@@ -288,6 +290,29 @@ function LoansOut({ t, lang, call }: { t: T; lang: string; call: Call }) {
 type DeskBook = { id: string; number: string; title: string; created: string; out: { loan: string; due: string; customer: string; name: string } | null };
 const SHOW_STEP = 200;
 
+/** Lines in parts small enough for one request (the API takes up to 20 KB a request). */
+function inParts(lines: string[], maxChars = 15_000, maxLines = IMPORT_MAX): string[] {
+  const parts: string[] = [];
+  let cur: string[] = [], size = 0;
+  for (const line of lines) {
+    if (cur.length && (size + line.length + 1 > maxChars || cur.length >= maxLines)) { parts.push(cur.join("\n")); cur = []; size = 0; }
+    cur.push(line); size += line.length + 1;
+  }
+  if (cur.length) parts.push(cur.join("\n"));
+  return parts;
+}
+
+/** Sends the lines part by part; the totals, or null when a part failed (what came before it stays added). */
+async function importLines(call: Call, lines: string[]): Promise<{ added: number; skipped: number; bad: number } | null> {
+  const sum = { added: 0, skipped: 0, bad: 0 };
+  for (const part of inParts(lines)) {
+    const r = await call({ action: "book_import", text: part });
+    if (!r) return sum.added ? sum : null;
+    sum.added += r.added as number; sum.skipped += r.skipped as number; sum.bad += r.bad as number;
+  }
+  return sum;
+}
+
 /** The next free number after the highest numeric one ("" when the list has none). */
 function nextNumber(books: DeskBook[]): string {
   const nums = books.map((b) => (/^\d+$/.test(b.number) ? Number(b.number) : NaN)).filter((n) => Number.isFinite(n));
@@ -305,6 +330,10 @@ function BooksPanel({ owner, t, lang, call }: { owner: boolean; t: T; lang: stri
   const [delAsk, setDelAsk] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
+  // An Excel or CSV file: its rows, and which columns are the number and the title.
+  const [sheet, setSheet] = useState<{ name: string; rows: string[][] } | null>(null);
+  const [cols, setCols] = useState({ header: true, number: 0, title: 1 });
+  const [sheetError, setSheetError] = useState("");
   const [note, setNote] = useState("");
   const [show, setShow] = useState(SHOW_STEP);
   const [busy, setBusy] = useState(false);
@@ -351,10 +380,50 @@ function BooksPanel({ owner, t, lang, call }: { owner: boolean; t: T; lang: stri
     const r = await call({ action: "book_delete", id });
     if (r) refresh();
   }
+  async function openFile(file: File | undefined) {
+    setSheetError(""); setSheet(null);
+    if (!file) return;
+    try {
+      const rows = await readSheetFile(file);
+      if (!rows.length) { setSheetError(t("libFileEmpty")); return; }
+      setSheet({ name: file.name, rows });
+      setCols(guessColumns(rows));
+    } catch (e) {
+      const code = e instanceof Error ? e.message : "";
+      setSheetError(t(code === "too_big" ? "libFileTooBig" : code === "old_excel" ? "libFileOldExcel" : "libFileBad"));
+    }
+  }
+  // The file's books as the server takes them ("number<tab>title"), only lines with both.
+  const sheetBooks = useMemo(() => {
+    if (!sheet) return [] as { number: string; title: string }[];
+    return sheet.rows.slice(cols.header ? 1 : 0)
+      .map((r) => ({ number: cleanBookNo(r[cols.number] ?? ""), title: cleanTitle(r[cols.title] ?? "") }))
+      .filter((b) => b.number && b.title);
+  }, [sheet, cols]);
+  const sheetWidth = sheet ? Math.max(...sheet.rows.slice(0, 50).map((r) => r.length), 2) : 0;
+  const colName = (i: number) => {
+    const letter = i < 26 ? String.fromCharCode(65 + i) : `A${String.fromCharCode(65 + i - 26)}`;
+    const head = cols.header ? sheet?.rows[0]?.[i] : "";
+    return head ? `${letter} · ${head}` : t("libColumn", { c: letter });
+  };
+  async function importSheet() {
+    if (busy || !sheetBooks.length) return;
+    setBusy(true);
+    const skippedRows = (sheet!.rows.length - (cols.header ? 1 : 0)) - sheetBooks.length;
+    const sum = await importLines(call, sheetBooks.map((b) => `${b.number}\t${b.title}`));
+    setBusy(false);
+    if (!sum) return;
+    const { added, skipped } = sum;
+    const bad = sum.bad + skippedRows;
+    const list = await refresh();
+    setNumber(nextNumber(list));
+    setSheet(null); setImportOpen(false);
+    setNote(t("libImported", { added, skipped, bad }));
+  }
   async function runImport() {
     if (busy || !importText.trim()) return;
     setBusy(true);
-    const r = await call({ action: "book_import", text: importText });
+    const r = await importLines(call, importText.split(/\r?\n/).filter((l) => l.trim()));
     setBusy(false);
     if (!r) return;
     const list = await refresh();
@@ -374,12 +443,53 @@ function BooksPanel({ owner, t, lang, call }: { owner: boolean; t: T; lang: stri
       </div>
       {importOpen && (
         <div className="lib-import">
-          <p className="form-hint">{t("libImportHint")}</p>
-          <textarea rows={6} dir="auto" value={importText} onChange={(e) => setImportText(e.target.value)} placeholder={"1, הנסיך הקטן\n2, הארי פוטר ואבן החכמים\n3, Matilda"} aria-label={t("libImport")} />
-          <div className="form-actions">
-            <button type="button" className="btn primary" disabled={busy || !importText.trim()} onClick={runImport}><Upload size={14} />{busy ? t("sending") : t("libImportGo")}</button>
-            <button type="button" className="btn soft" onClick={() => setImportOpen(false)}>{t("cancel")}</button>
-          </div>
+          <label className="lib-file">
+            <FileSpreadsheet size={22} aria-hidden="true" />
+            <span><strong>{t("libFilePick")}</strong><small>{t("libFileHint")}</small></span>
+            <input type="file" accept=".xlsx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+              onChange={(e) => { openFile(e.target.files?.[0]); e.target.value = ""; }} />
+          </label>
+          {sheetError && <p className="form-error" role="alert">{sheetError}</p>}
+          {sheet && (
+            <div className="lib-sheet">
+              <p className="form-hint"><strong><bdi>{sheet.name}</bdi></strong> · {t("libFileRows", { n: sheet.rows.length })}</p>
+              <div className="lib-sheet-cols">
+                <label><span>{t("libBookNo")}</span>
+                  <select value={cols.number} onChange={(e) => setCols({ ...cols, number: Number(e.target.value) })}>
+                    {Array.from({ length: sheetWidth }, (_, i) => <option key={i} value={i}>{colName(i)}</option>)}
+                  </select>
+                </label>
+                <label><span>{t("libBookName")}</span>
+                  <select value={cols.title} onChange={(e) => setCols({ ...cols, title: Number(e.target.value) })}>
+                    {Array.from({ length: sheetWidth }, (_, i) => <option key={i} value={i}>{colName(i)}</option>)}
+                  </select>
+                </label>
+                <label className="check"><input type="checkbox" checked={cols.header} onChange={(e) => setCols({ ...cols, header: e.target.checked })} /> {t("libFileHeader")}</label>
+              </div>
+              <div className="table-wrap">
+                <table className="lib-sheet-preview">
+                  <thead><tr><th>{t("libBookNo")}</th><th>{t("libBookName")}</th></tr></thead>
+                  <tbody>
+                    {sheetBooks.slice(0, 6).map((b, i) => <tr key={i}><td dir="ltr">{b.number}</td><td>{b.title}</td></tr>)}
+                  </tbody>
+                </table>
+              </div>
+              <p className="form-hint">{t("libFileReady", { n: sheetBooks.length, skip: sheet.rows.length - (cols.header ? 1 : 0) - sheetBooks.length })}</p>
+              <div className="form-actions">
+                <button type="button" className="btn primary" disabled={busy || !sheetBooks.length} onClick={importSheet}><Upload size={14} />{busy ? t("sending") : t("libFileGo", { n: sheetBooks.length })}</button>
+                <button type="button" className="btn soft" onClick={() => setSheet(null)}>{t("cancel")}</button>
+              </div>
+            </div>
+          )}
+          {!sheet && <p className="lib-or">{t("libOrPaste")}</p>}
+          {!sheet && <p className="form-hint">{t("libImportHint")}</p>}
+          {!sheet && <textarea rows={6} dir="auto" value={importText} onChange={(e) => setImportText(e.target.value)} placeholder={"1, הנסיך הקטן\n2, הארי פוטר ואבן החכמים\n3, Matilda"} aria-label={t("libImport")} />}
+          {!sheet && (
+            <div className="form-actions">
+              <button type="button" className="btn primary" disabled={busy || !importText.trim()} onClick={runImport}><Upload size={14} />{busy ? t("sending") : t("libImportGo")}</button>
+              <button type="button" className="btn soft" onClick={() => setImportOpen(false)}>{t("cancel")}</button>
+            </div>
+          )}
         </div>
       )}
       <form className="lib-add" onSubmit={add}>

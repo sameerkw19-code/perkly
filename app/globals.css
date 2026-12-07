@@ -1511,3 +1511,16 @@ html,body{overflow-x:clip}
 .lib-pick-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .lib-picked { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 2px solid #b0a0ed; border-radius: 12px; background: #faf8ff; }
 .lib-picked strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lib-file { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px; border: 2px dashed #b0a0ed; border-radius: 12px; background: var(--card, #fff); cursor: pointer; }
+.lib-file:hover, .lib-file:focus-within { background: #f5f1ff; }
+.lib-file span { display: grid; gap: 2px; }
+.lib-file small { color: var(--muted, #6b6880); font-size: 12.5px; }
+.lib-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.lib-file svg { color: #1d6f42; flex: none; }
+.lib-sheet { display: grid; gap: 8px; }
+.lib-sheet-cols { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+.lib-sheet-cols label:not(.check) { display: grid; gap: 4px; font-size: 13px; font-weight: 700; min-width: 0; flex: 1 1 160px; }
+.lib-sheet-preview { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.lib-sheet-preview th, .lib-sheet-preview td { padding: 6px 10px; border-bottom: 1px solid var(--line, #e5e1f5); text-align: start; }
+.lib-sheet-preview td:first-child { width: 90px; font-weight: 700; color: #5b3fd1; }
+.lib-or { margin: 4px 0 0; font-weight: 700; font-size: 13px; }
