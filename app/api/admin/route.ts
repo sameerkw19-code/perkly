@@ -1,4 +1,5 @@
 import { passProgram } from "../../../lib/server/balance-pass";
+import { cleanLibraryCode } from "../../../lib/library-contract";
 import { env } from "cloudflare:workers";
 import { getD1 } from "../../../db";
 import { getUser, isPlatformAdmin } from "../../../lib/server/auth";
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
 
   const businessId = str(body.business, 64);
   if (!businessId) return fail("bad_request", 400);
-  const business = await db.prepare("SELECT id, owner, name, archived FROM businesses WHERE id = ?").bind(businessId).first<{ id: string; owner: string; name: string; archived: string | null }>();
+  const business = await db.prepare("SELECT id, owner, name, archived, program, lib_code FROM businesses WHERE id = ?").bind(businessId).first<{ id: string; owner: string; name: string; archived: string | null; program: string; lib_code: string | null }>();
   if (!business) return fail("not_found", 404, "Business not found");
 
   const now = new Date();
@@ -196,6 +197,20 @@ export async function POST(request: Request) {
         log("owner_invite", `${email} until ${expires.slice(0, 10)}`),
       ]);
       const url = `${new URL(request.url).origin}/invite/${token}`;
+      // A library: My Library's words, and how it signs in from now on (its email, or its library code).
+      if (business.program === "library") {
+        const origin = new URL(request.url).origin;
+        const emailed = mailReady(env) && (await sendMail(env, simpleMail(
+          email,
+          `הספרייה שלי: בחירת סיסמה ל${business.name}`,
+          [`הממשק "הספרייה שלי" של ${business.name} מוכן.`, "לוחצים על הכפתור ובוחרים סיסמה. הקישור אישי, לשימוש אחד, ותקף 14 יום.",
+            `מעכשיו נכנסים בכתובת ${origin}/library/login עם האימייל הזה${business.lib_code ? ` או עם קוד הספרייה ${business.lib_code}` : ""}, והסיסמה שבחרתם.`],
+          [`${business.name}'s My Library is ready. Tap the button and choose a password (personal link, one use, 14 days).`,
+            `Then sign in at ${origin}/library/login with this email${business.lib_code ? ` or the library code ${business.lib_code}` : ""} and your password.`],
+          { text: "בחירת סיסמה", href: url },
+        )));
+        return json({ ok: true, url, expires, emailed });
+      }
       const emailed = mailReady(env) && (await sendMail(env, simpleMail(
         email,
         `${business.name} ב-Perkly: הכרטיס שלכם מוכן`,
@@ -331,6 +346,43 @@ export async function POST(request: Request) {
       if (r.meta.changes !== 1) return fail("no_kit", 400, "No kit is owed");
       await db.batch([log("kit_sent", null)]);
       return json({ ok: true });
+    }
+    case "lib_contract": {
+      // A library's contract (it pays outside the site): its last day, and whether access continues or freezes after it.
+      const program = await db.prepare("SELECT program FROM businesses WHERE id = ?").bind(businessId).first<{ program: string }>();
+      if (program?.program !== "library") return fail("wrong_program", 409, "Only for a library");
+      const until = body.until === null || body.until === "" ? null : typeof body.until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.until) && !Number.isNaN(Date.parse(body.until)) ? body.until : undefined;
+      if (until === undefined) return fail("bad_details", 400, "Invalid date");
+      const after = body.after === "continue" ? "continue" : "freeze";
+      await db.batch([
+        db.prepare("UPDATE businesses SET lib_until = ?, lib_after = ?, lib_alerted = CASE WHEN lib_until IS ? THEN lib_alerted ELSE NULL END WHERE id = ?")
+          .bind(until, after, until, businessId),
+        log("lib_contract", `${until ?? "no date"} · after: ${after}`),
+      ]);
+      return json({ ok: true, until, after });
+    }
+    case "lib_code": {
+      // The library's code for signing in (for example its postal code). Empty clears it.
+      if (business.program !== "library") return fail("wrong_program", 409, "Only for a library");
+      const code = body.code === "" || body.code === null ? null : cleanLibraryCode(body.code) || undefined;
+      if (code === undefined) return fail("bad_details", 400, "Invalid code");
+      if (code) {
+        const taken = await db.prepare("SELECT id FROM businesses WHERE lib_code = ? AND id != ?").bind(code, businessId).first();
+        if (taken) return fail("lib_code_taken", 409, "Another library has this code");
+      }
+      await db.batch([db.prepare("UPDATE businesses SET lib_code = ? WHERE id = ?").bind(code, businessId), log("lib_code", code ?? "cleared")]);
+      return json({ ok: true, code });
+    }
+    case "lib_freeze": {
+      // Freezes a library now (or opens it again). Its readers keep their cards; nothing new goes out.
+      const program = await db.prepare("SELECT program FROM businesses WHERE id = ?").bind(businessId).first<{ program: string }>();
+      if (program?.program !== "library") return fail("wrong_program", 409, "Only for a library");
+      const on = body.on === true;
+      await db.batch([
+        db.prepare("UPDATE businesses SET lib_frozen = ? WHERE id = ?").bind(on ? nowIso : null, businessId),
+        log("lib_freeze", on ? "frozen" : "open"),
+      ]);
+      return json({ ok: true, frozen: on });
     }
     case "suspend": {
       const reason = str(body.reason, 200);

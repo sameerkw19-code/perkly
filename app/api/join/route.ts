@@ -6,6 +6,8 @@ import { normalizePhone } from "../../../lib/phone";
 import { releaseArchivedPhone } from "../../../lib/server/customers";
 import { businessAccess, freeLimitReached } from "../../../lib/server/billing";
 import { parseBirthday } from "../../../lib/birthday";
+import { readerDetails } from "../../../lib/server/library-admin";
+import { israelDate } from "../../../lib/library";
 import { getSettings } from "../../../lib/server/settings";
 import { referrerFor } from "../../../lib/server/referral";
 
@@ -22,7 +24,7 @@ export async function POST(request: Request) {
   if (!(await allow(db, `join-ip:${ip}`, 10, 600))) return fail("rate_limited", 429, "Too many attempts");
 
   const code = typeof body.code === "string" ? body.code.slice(0, 40) : "";
-  const business = await db.prepare("SELECT id, target, birthdays FROM businesses WHERE join_code = ? AND archived IS NULL").bind(code).first<{ id: string; target: number; birthdays: number }>();
+  const business = await db.prepare("SELECT id, target, birthdays, program FROM businesses WHERE join_code = ? AND archived IS NULL").bind(code).first<{ id: string; target: number; birthdays: number; program: string }>();
   if (!code || !business) return fail("join_invalid", 404, "This join link is not active");
   if ((await getSettings(db)).maintenance) return fail("maintenance", 503, "Maintenance");
   if (!(await allow(db, `join-business:${business.id}`, 300, 3600))) return fail("rate_limited", 429);
@@ -30,14 +32,17 @@ export async function POST(request: Request) {
   if (!access.ok) return fail(access.code, 402, "This business is not accepting new customers right now");
   if (freeLimitReached(access)) return fail("subscription_required", 402, "This business is not accepting new customers right now");
 
-  const name = str(body.name, 80);
+  // A library reader: first and last name and the full date of birth (all required).
+  const reader = business.program === "library" ? readerDetails(body, israelDate(new Date())) : null;
+  if (reader && "error" in reader) return fail("bad_details", 400, reader.error);
+  const name = reader ? reader.name : str(body.name, 80);
   const phone = normalizePhone(body.phone);
   if (!name || !phone) return fail("bad_details", 400, "Invalid name or phone");
   if (body.terms !== true) return fail("terms_required", 400, "Terms must be accepted");
   const marketing = body.marketing === true ? 1 : 0;
   // Optional day and month only ("MM-DD"). The year is never collected.
   // Ignored when the business has birthdays turned off.
-  const birthday = business.birthdays ? parseBirthday(body.birthday) : null;
+  const birthday = !business.birthdays ? null : reader ? reader.birthDate.slice(5) : parseBirthday(body.birthday);
   if (birthday === "invalid") return fail("bad_details", 400, "Invalid birthday");
 
   const now = new Date().toISOString();
@@ -53,7 +58,12 @@ export async function POST(request: Request) {
     )
     .bind(newId, business.id, name, phone, scan, business.target, now, await sha256(secret), scan, now, marketing, "self", birthday, invitedBy);
   // A removed customer's phone may join again: free it first, in the same batch as the insert.
+  const readerRow = (id: string | null) => reader
+    ? [db.prepare(`UPDATE customers SET last_name = ?, birth_date = ? WHERE ${id ? "id = ?" : "business = ? AND phone = ? AND card_hash = ?"}`)]
+    : [];
+  const hash = await sha256(secret);
   const [, r] = await db.batch([releaseArchivedPhone(db, business.id, phone), insert]);
+  if (reader && r.meta.changes) await readerRow(newId)[0].bind(reader.last, reader.birthDate, newId).run();
   if (r.meta.changes) return json({ cardPath: `/c/${secret}?welcome=1` });
 
   // The number is already here. Often the customer filled in the form and left before keeping the card link,
@@ -70,6 +80,9 @@ export async function POST(request: Request) {
     )
     .bind(name, scan, await sha256(secret), now, marketing, birthday, business.id, phone)
     .run();
-  if (restart.meta.changes) return json({ cardPath: `/c/${secret}?welcome=1` });
+  if (restart.meta.changes) {
+    if (reader) await readerRow(null)[0].bind(reader.last, reader.birthDate, business.id, phone, hash).run();
+    return json({ cardPath: `/c/${secret}?welcome=1` });
+  }
   return fail("phone_exists", 409, "This phone is already registered here. Ask the staff for your card link.");
 }

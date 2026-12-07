@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getD1 } from "../../../../db";
 import { liveDesign } from "../../../../lib/server/designs";
 import { STATUS_LABEL, adminStatus, requireAdminPage, shortDate, shortDateTime } from "../../../../lib/server/admin";
-import { AdminActions, ExportBusiness, PolarSync, PaymentLink, StartPayment, TzAdmin, PosKeys, AdminCardPreview, ApplePushTest, GoogleSyncTest, KitSentButton, OwnerDesignSwitch, BookingSwitch, VetSwitch, WhatsAppSwitch } from "./admin-actions";
+import { AdminActions, LibraryContract, LibrarySignIn, ExportBusiness, PolarSync, PaymentLink, StartPayment, TzAdmin, PosKeys, AdminCardPreview, ApplePushTest, GoogleSyncTest, KitSentButton, OwnerDesignSwitch, BookingSwitch, VetSwitch, WhatsAppSwitch } from "./admin-actions";
 import { waConfig } from "../../../../lib/server/whatsapp";
 import { pctLabel } from "../../../../lib/cashback";
 
@@ -51,7 +51,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
 
   const b = await db
     .prepare(
-      `SELECT b.id, b.owner, b.name, b.reward, b.target, b.color, b.created, b.reward_mode, b.suspended, b.suspend_reason, b.comp_until, b.archived, b.kit_due, b.kit_sent, b.owner_designs, b.currency, b.pos_only, b.booking_on, b.booking_key, b.vet_on, b.wa_on, b.program, b.near_text, b.cashback_bp, b.cashback_min,
+      `SELECT b.id, b.owner, b.name, b.reward, b.target, b.color, b.created, b.reward_mode, b.suspended, b.suspend_reason, b.comp_until, b.archived, b.kit_due, b.kit_sent, b.owner_designs, b.currency, b.pos_only, b.booking_on, b.booking_key, b.vet_on, b.wa_on, b.program, b.near_text, b.cashback_bp, b.cashback_min, b.lib_until, b.lib_after, b.lib_frozen, b.lib_code,
          s.status, s.plan, s.current_period_end, s.external_subscription, s.updated AS sub_updated, s.provider, s.ends_at, s.fails, s.next_try, u.email AS owner_email, u.phone AS owner_phone
        FROM businesses b LEFT JOIN subscriptions s ON s.business = b.id LEFT JOIN users u ON u.id = b.owner WHERE b.id = ?`,
     )
@@ -61,7 +61,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
       owner: string; suspended: string | null; suspend_reason: string | null; comp_until: string | null; archived: string | null; owner_email: string | null; owner_phone: string | null;
       status: string | null; current_period_end: string | null; external_subscription: string | null; sub_updated: string | null;
       provider: string | null; ends_at: string | null; fails: number | null; next_try: string | null;
-      plan: string | null; kit_due: string | null; kit_sent: string | null; owner_designs: number; currency: string; pos_only: number; booking_on: number; booking_key: string | null; vet_on: number; wa_on: number | null; program: string; near_text: string | null; cashback_bp: number; cashback_min: number;
+      plan: string | null; kit_due: string | null; kit_sent: string | null; owner_designs: number; currency: string; pos_only: number; booking_on: number; booking_key: string | null; vet_on: number; wa_on: number | null; program: string; near_text: string | null; cashback_bp: number; cashback_min: number; lib_until: string | null; lib_after: string; lib_frozen: string | null; lib_code: string | null;
     }>();
   if (!b) notFound();
 
@@ -182,7 +182,15 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
 
         <div className="admin-layout">
           <div className="admin-col">
-            <section className="panel">
+            {b.program === "library" && !b.archived && (
+              <section className="panel">
+                <h2>חוזה הספרייה</h2>
+                <p className="form-hint">ספרייה משלמת מחוץ לאתר: אין לה מנוי, תשלום או הודעות תשלום. הגישה נקבעת כאן.</p>
+                <LibraryContract business={b.id} until={b.lib_until} after={b.lib_after === "continue" ? "continue" : "freeze"} frozen={b.lib_frozen} />
+                <LibrarySignIn business={b.id} code={b.lib_code} ownerEmail={b.owner_email} />
+              </section>
+            )}
+            {b.program !== "library" && <section className="panel">
               <h2>מנוי ותשלום</h2>
               <dl className="admin-dl">
                 <dt>{tz ? "סטטוס (טרנזילה)" : "סטטוס ב־Polar"}</dt><dd>{POLAR_LABEL[b.status ?? "none"] ?? b.status}{tz && b.fails ? ` · ${b.fails} חיובים נכשלו` : ""}</dd>
@@ -228,7 +236,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
                 </dl>
                 <PolarSync business={b.id} />
               </details>}
-            </section>
+            </section>}
 
             <section className="panel">
               <h2>פרטים, בעלות וצוות</h2>

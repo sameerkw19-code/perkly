@@ -4,11 +4,13 @@ import { KeyRound, LogIn, MailCheck, UserPlus } from "lucide-react";
 import { errorText, useLang } from "../../lib/i18n";
 import { post } from "../../lib/api";
 import { LangSwitch } from "../../components/lang-switch";
+import { LibraryBrand, LibraryLogo } from "../../components/library-brand";
 import { Brand } from "../../components/brand";
 import { rememberWorkerPhone, rememberedWorkerPhone } from "../../components/install-app";
 
-export default function AuthForm({ needsCode, mailReady = false, next = "/", initialMode = "login" }: { needsCode: boolean; mailReady?: boolean; next?: string; initialMode?: "login" | "signup" }) {
-  const { lang, setLang, t, dir } = useLang();
+export default function AuthForm({ needsCode, mailReady = false, next = "/", initialMode = "login", library = false }: { needsCode: boolean; mailReady?: boolean; next?: string; initialMode?: "login" | "signup"; /** My Library's sign-in: its own name, Arabic too, no sign-up. */ library?: boolean }) {
+  const { lang, setLang, t, dir, langs } = useLang(library ? ["ar"] : []);
+  const brand = library ? <LibraryBrand t={t} /> : <Brand href="/" />;
   const [mode, setMode] = useState<"login" | "signup" | "forgot" | "worker">(initialMode);
   // A worker's own phone remembers their number: the sign-in opens on phone + date of birth.
   const [savedPhone, setSavedPhone] = useState("");
@@ -88,7 +90,7 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
     const result = await post("/api/auth", { action: "worker_login", phone, birthDate: form.get("birthDate") });
     if (result.ok) {
       rememberWorkerPhone(phone);
-      window.location.href = "/?business=" + encodeURIComponent(result.data.business);
+      window.location.href = (library ? "/library" : "/") + "?business=" + encodeURIComponent(result.data.business);
       return;
     }
     setError(errorText(lang, result.code));
@@ -109,10 +111,10 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
 
   if (step) {
     return (
-      <div className="auth-page" dir={dir}>
+      <div className={"auth-page" + (library ? " mylib-auth" : "")} dir={dir}>
         <header className="auth-top">
-          <Brand href="/" />
-          <LangSwitch lang={lang} setLang={setLang} />
+          {brand}
+          <LangSwitch lang={lang} setLang={setLang} langs={langs} />
         </header>
         <main id="main" className="page-main">
         <form key="code-step" className="auth-card panel" onSubmit={submitCode}>
@@ -136,17 +138,19 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
 
   if (mode === "forgot") {
     return (
-      <div className="auth-page" dir={dir}>
+      <div className={"auth-page" + (library ? " mylib-auth" : "")} dir={dir}>
         <header className="auth-top">
-          <Brand href="/" />
-          <LangSwitch lang={lang} setLang={setLang} />
+          {brand}
+          <LangSwitch lang={lang} setLang={setLang} langs={langs} />
         </header>
         <main id="main" className="page-main">
         <form key="forgot-step" className="auth-card panel" onSubmit={submitForgot}>
           <span className="modal-icon"><KeyRound /></span>
           <h1>{t("forgotTitle")}</h1>
           <p className="form-hint">{t("forgotHint")}</p>
-          <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" autoFocus /></label>
+          {library
+            ? <label>{t("libEmailOrCode")}<input name="email" type="text" required maxLength={200} autoComplete="username" dir="ltr" autoCapitalize="none" autoFocus /></label>
+            : <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" autoFocus /></label>}
           {error && <p className="form-error" role="alert">{error}</p>}
           {info && <p className="form-hint" role="status">{info}</p>}
           <button className="btn primary wide" disabled={busy || !!info}>{busy ? t("loading") : t("forgotSubmit")}</button>
@@ -160,10 +164,10 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
   // At the counter: a worker signs in with their personal code instead of email and password.
   if (mode === "worker") {
     return (
-      <div className="auth-page" dir={dir}>
+      <div className={"auth-page" + (library ? " mylib-auth" : "")} dir={dir}>
         <header className="auth-top">
-          <Brand href="/" />
-          <LangSwitch lang={lang} setLang={setLang} />
+          {brand}
+          <LangSwitch lang={lang} setLang={setLang} langs={langs} />
         </header>
         <main id="main" className="page-main">
         <form key="worker-step" className="auth-card panel" onSubmit={submitWorker}>
@@ -182,19 +186,22 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
   }
 
   return (
-    <div className="auth-page" dir={dir}>
+    <div className={"auth-page" + (library ? " mylib-auth" : "")} dir={dir}>
       <header className="auth-top">
-        <Brand href="/" />
-        <LangSwitch lang={lang} setLang={setLang} />
+        {brand}
+        <LangSwitch lang={lang} setLang={setLang} langs={langs} />
       </header>
       <main id="main" className="page-main">
       <form className="auth-card panel" onSubmit={submit}>
-        <span className="modal-icon">{mode === "login" ? <LogIn /> : <UserPlus />}</span>
-        <h1>{mode === "login" ? t("signIn") : t("signUp")}</h1>
+        {library ? <LibraryLogo size={190} /> : <span className="modal-icon">{mode === "login" ? <LogIn /> : <UserPlus />}</span>}
+        <h1>{mode === "login" ? (library ? t("libSignIn") : t("signIn")) : t("signUp")}</h1>
         {mode === "signup" && (
           <label>{t("yourName")}<input name="name" required maxLength={80} autoComplete="name" /></label>
         )}
-        <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" /></label>
+        {library ? (
+          <label>{t("libEmailOrCode")}<input name="email" type="text" required maxLength={200} autoComplete="username" dir="ltr" autoCapitalize="none" spellCheck={false} />
+            <small className="form-hint">{t("libCodeHint")}</small></label>
+        ) : <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" /></label>}
         <label>
           {t("password")}
           <input name="password" type="password" required minLength={8} maxLength={200} autoComplete={mode === "login" ? "current-password" : "new-password"} dir="ltr" />
@@ -209,7 +216,7 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="btn primary wide" disabled={busy}>{busy ? t("loading") : mode === "login" ? t("signIn") : t("signUp")}</button>
         {mode === "login" ? (
-          <a className="text-btn" href="/start">{t("noAccount")}</a>
+          library ? <p className="form-hint">{t("libLoginHint")}</p> : <a className="text-btn" href="/start">{t("noAccount")}</a>
         ) : (
           <button type="button" className="text-btn" onClick={() => { setMode("login"); setError(""); }}>{t("haveAccount")}</button>
         )}

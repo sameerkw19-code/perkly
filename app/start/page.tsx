@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { env } from "cloudflare:workers";
 import type { Metadata } from "next";
 import { getD1 } from "../../db";
@@ -36,7 +37,9 @@ export default async function StartPage({
   if (user) {
     const db = getD1();
     const memberships = await getMemberships(db, user.id);
-    const owned = memberships.filter((m) => m.role === "owner");
+    // Libraries work in My Library and never pay here.
+    if (memberships.length > 0 && memberships.every((m) => m.program === "library")) redirect("/library");
+    const owned = memberships.filter((m) => m.role === "owner" && m.program !== "library");
     isStaffOnly = memberships.length > 0 && owned.length === 0;
     const wanted = one(params.b);
     const pick = owned.find((m) => m.business === wanted) ?? owned[0];

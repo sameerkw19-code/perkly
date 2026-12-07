@@ -1,13 +1,13 @@
 // The library card on the server: a reader's books, the link to extend them, and an extension.
 import { randomToken } from "./crypto";
-import { extendedDue, israelDate, passedLoanStages, type Loan } from "../library.ts";
+import { extendedDue, israelDate, parseRemind, passedLoanStages, type Loan } from "../library.ts";
 
-export type LoanSettings = { loan_days: number; loan_ext_days: number; loan_max_ext: number };
+export type LoanSettings = { loan_days: number; loan_ext_days: number; loan_max_ext: number; loan_remind?: string | null };
 
 /** The books a reader has now, nearest return date first. */
 export async function openLoans(db: D1Database, customerId: string): Promise<Loan[]> {
   const { results } = await db
-    .prepare("SELECT id, title, due, extensions FROM loans WHERE customer = ? AND returned IS NULL ORDER BY due, created")
+    .prepare("SELECT id, title, due, extensions, book_no AS number FROM loans WHERE customer = ? AND returned IS NULL ORDER BY due, created")
     .bind(customerId)
     .all<Loan>();
   return results ?? [];
@@ -50,7 +50,7 @@ export async function extendLoan(
   if (x.limit && loan.extensions >= x.business.loan_max_ext) return { ok: false, code: "ext_limit" };
   const today = israelDate(new Date(x.now));
   const due = extendedDue(loan.due, today, x.business.loan_ext_days);
-  const sent = passedLoanStages(due, new Date(x.now)).join(",") || null;
+  const sent = passedLoanStages(due, new Date(x.now), parseRemind(x.business.loan_remind)).join(",") || null;
   const r = await db.batch([
     db.prepare(
       `UPDATE loans SET due = ?, extensions = extensions + 1, sent = ? WHERE id = ? AND due = ? AND returned IS NULL

@@ -2,6 +2,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validMonthDay, parseBirthday, birthdayFromParts, formatBirthday, upcomingKeys } from "../lib/birthday.ts";
+import { cleanLibraryCode, libraryAccess, libraryAlertDue } from "../lib/library-contract.ts";
+import { guessExtraColumns } from "../lib/sheet-read.ts";
+import { guessColumns, readCsv, readXlsxParts } from "../lib/sheet-read.ts";
+import { readSheetFile } from "../lib/sheet-file.ts";
+import { readFileSync as readFileSyncX } from "node:fs";
+import { ageOn, cleanBookNo, dueLoanStage as dueStage, loanReminder as libReminder, loanStageTimes as stageTimes, parseBookLines, parseRemind, passedLoanStages as passedStages, validBirthDate, validRemind } from "../lib/library.ts";
 import { cleanGiftText, giftDefault, giftMessage, pointsText } from "../lib/gift.ts";
 import { kindKey, quickRange, reportRange, toCsv, MAX_DAYS } from "../lib/activity-report.ts";
 import { sanitizeDesign, defaultDesign, designChecks, FONTS, cardLang, textsFor, sanitizeLangs, walletStampPicture, assetIds, is3d, ICON_GROUPS, STAMP_ICONS, STAMP_3D } from "../lib/design.ts";
@@ -1083,6 +1089,133 @@ test("CSV: BOM, quoting, no formulas", () => {
   assert.equal(lines[1], 'דנה,"אמרה ""שלום"", ותודה"');
   assert.equal(lines[2], "'=HYPERLINK(1),-3");
   assert.equal(lines[3], "'+972,'@x");
+});
+
+// The library: reminder settings, book numbers, readers.
+test("library reminders: the librarian's days and hours", () => {
+  const cfg = parseRemind({ w: { on: true, days: 3, time: "16:30" }, d1: { on: false, time: "10:00" }, d0: { on: true, time: "08:00" } });
+  const t = stageTimes("2026-12-10", cfg);
+  assert.equal(new Date(t.w).toISOString(), "2026-12-07T14:30:00.000Z");
+  assert.equal(t.d1, undefined);
+  assert.equal(new Date(t.d0).toISOString(), "2026-12-10T06:00:00.000Z");
+  // The day before is off: nothing then, and on the day the "d0" one.
+  assert.equal(dueStage("2026-12-10", ["w"], new Date("2026-12-09T09:00:00Z"), cfg), null);
+  assert.deepEqual(dueStage("2026-12-10", ["w"], new Date("2026-12-10T06:30:00Z"), cfg), { stage: "d0", skip: [] });
+  // A new loan: a reminder already past is never sent late.
+  assert.deepEqual(passedStages("2026-12-09", new Date("2026-12-07T15:00:00Z"), cfg), ["w"]);
+});
+
+test("library reminders: saved settings are checked, bad ones fall back", () => {
+  assert.equal(parseRemind(null).w.days, 7);
+  assert.equal(parseRemind("{bad json").d0.time, "09:00");
+  assert.equal(parseRemind({ w: { days: 99 } }).w.days, 7);
+  assert.equal(validRemind({ w: { on: true, days: 1, time: "10:00" }, d1: { on: true, time: "10:00" }, d0: { on: true, time: "09:00" } }), null);
+  assert.equal(validRemind({ w: { on: true, days: 5, time: "03:00" }, d1: { on: true, time: "10:00" }, d0: { on: true, time: "09:00" } }), null);
+  assert.ok(validRemind({ w: { on: false, days: 14, time: "21:30" }, d1: { on: true, time: "07:00" }, d0: { on: true, time: "09:00" } }));
+});
+
+test("library reminders: the early one says how many days", () => {
+  assert.match(libReminder("w", "he", "ספרייה", ["דיונה"], "2026-12-10", false, 3), /בעוד 3 ימים/);
+  assert.match(libReminder("w", "he", "ספרייה", ["דיונה"], "2026-12-10", false, 14), /בעוד שבועיים/);
+  assert.match(libReminder("w", "ar", "مكتبة", ["كتاب"], "2026-12-10", false, 5), /بعد 5 أيام/);
+  assert.match(libReminder("w", "en", "Library", ["Dune"], "2026-12-10", false), /in a week/);
+});
+
+test("library: book numbers and pasted lists", () => {
+  assert.equal(cleanBookNo(" 124 "), "124");
+  assert.equal(cleanBookNo("A-12/3"), "A-12/3");
+  assert.equal(cleanBookNo("12 3"), "");
+  assert.equal(cleanBookNo("-5"), "");
+  assert.equal(cleanBookNo(17), "17");
+  const r = parseBookLines("1, הנסיך הקטן\n2\tהארי פוטר\n\n3; Matilda\nbad line\n1, כפול\n4,");
+  assert.deepEqual(r.books.map((b) => b.number), ["1", "2", "3"]);
+  assert.equal(r.books[1].title, "הארי פוטר");
+  assert.equal(r.bad, 2);
+});
+
+test("library: a reader's date of birth and age", () => {
+  assert.ok(validBirthDate("2015-03-04", "2026-12-07"));
+  assert.equal(validBirthDate("2027-01-01", "2026-12-07"), false);
+  assert.equal(validBirthDate("1899-12-31", "2026-12-07"), false);
+  assert.equal(validBirthDate("2015-02-30", "2026-12-07"), false);
+  assert.equal(ageOn("2015-12-08", "2026-12-07"), 10);
+  assert.equal(ageOn("2015-12-07", "2026-12-07"), 11);
+});
+
+// Reading the librarian's own spreadsheet (Excel .xlsx or CSV).
+test("sheet: shared strings, inline strings, numbers, gaps and entities", () => {
+  const shared = '<sst><si><t>מספר</t></si><si><t>שם</t></si><si><r><t>הנסיך </t></r><r><t>הקטן</t></r></si><si><t>A &amp; B</t></si></sst>';
+  const sheet = '<worksheet><sheetData>'
+    + '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
+    + '<row r="2"><c r="A2"><v>12</v></c><c r="B2" t="s"><v>2</v></c></row>'
+    + '<row r="3"><c r="A3"><v>13.0</v></c><c r="C3" t="inlineStr"><is><t>רחוק</t></is></c></row>'
+    + '<row r="4"></row>'
+    + '<row r="5"><c r="A5" t="str"><v>A-1</v></c><c r="B5" t="s"><v>3</v></c></row>'
+    + '</sheetData></worksheet>';
+  const rows = readXlsxParts({ shared, sheets: { "xl/worksheets/sheet1.xml": sheet } });
+  assert.deepEqual(rows, [["מספר", "שם"], ["12", "הנסיך הקטן"], ["13", "", "רחוק"], ["A-1", "A & B"]]);
+});
+
+test("sheet: CSV with quotes, semicolons and Windows line ends", () => {
+  assert.deepEqual(readCsv('\ufeffמספר;שם\r\n1;"ספר; עם ""מרכאות"""\r\n\r\n2;שני'), [["מספר", "שם"], ["1", 'ספר; עם "מרכאות"'], ["2", "שני"]]);
+  assert.deepEqual(readCsv("1\tא\n2\tב"), [["1", "א"], ["2", "ב"]]);
+});
+
+test("sheet: finds the number and title columns", () => {
+  assert.deepEqual(guessColumns([["הערות", "מספר ספר", "שם הספר", "מחבר"], ["", "1", "א", "ב"]]), { header: true, number: 1, title: 2 });
+  assert.deepEqual(guessColumns([["Title", "No."], ["Dune", "5"]]), { header: true, number: 1, title: 0 });
+  assert.deepEqual(guessColumns([["רقم", "اسم الكتاب"], ["1", "كتاب"]]), { header: true, number: 0, title: 1 });
+  // No header words: the numbers column and the longest text.
+  assert.deepEqual(guessColumns([["1", "x", "הנסיך הקטן"], ["2", "y", "מטילדה המופלאה"]]), { header: false, number: 0, title: 2 });
+});
+
+test("sheet: a real Excel file, its first sheet only", async (t) => {
+  const path = "/tmp/claude-0/-home-claude/e4e4081a-c141-567e-afa0-2071b1669d71/scratchpad/xl/books.xlsx";
+  if (!existsSync(path)) return t.skip("sample file not here");
+  const rows = await readSheetFile(new File([readFileSyncX(path)], "books.xlsx"));
+  assert.deepEqual(rows[0], ["הערות", "מספר ספר", "שם הספר", "מחבר"]);
+  assert.deepEqual(rows[1].slice(1, 3), ["101", "הנסיך הקטן"]);
+  assert.equal(rows[5][2], 'ספר עם "מרכאות" & סימנים');
+  assert.equal(rows.length, 1 + 5 + 1200);
+  await assert.rejects(readSheetFile(new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0])], "old.xls")), /old_excel/);
+  await assert.rejects(readSheetFile(new File(["hello"], "x.pdf")), /not_sheet/);
+});
+
+// My Library: the contract decides access (libraries pay outside the site).
+test("library contract: open, ending soon, ended (freeze or continue), frozen", () => {
+  const t = "2026-12-08";
+  assert.deepEqual(libraryAccess({ lib_until: null, lib_after: "freeze", lib_frozen: null }, t), { ok: true, until: null, endsSoon: false, overdue: false });
+  assert.deepEqual(libraryAccess({ lib_until: "2027-06-30", lib_after: "freeze", lib_frozen: null }, t), { ok: true, until: "2027-06-30", endsSoon: false, overdue: false });
+  assert.equal(libraryAccess({ lib_until: "2026-12-20", lib_after: "freeze", lib_frozen: null }, t).endsSoon, true);
+  // The last day itself is still open.
+  assert.equal(libraryAccess({ lib_until: "2026-12-08", lib_after: "freeze", lib_frozen: null }, t).ok, true);
+  assert.deepEqual(libraryAccess({ lib_until: "2026-12-07", lib_after: "freeze", lib_frozen: null }, t), { ok: false, code: "library_ended", until: "2026-12-07" });
+  assert.deepEqual(libraryAccess({ lib_until: "2026-12-07", lib_after: "continue", lib_frozen: null }, t), { ok: true, until: "2026-12-07", endsSoon: false, overdue: true });
+  assert.equal(libraryAccess({ lib_until: "2027-06-30", lib_after: "continue", lib_frozen: "2026-12-01T10:00:00Z" }, t).code, "library_frozen");
+});
+
+test("library contract: Perkly is told once per end date, 14 days before", () => {
+  const t = "2026-12-08";
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-30", lib_alerted: null, lib_frozen: null }, t), false);
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-22", lib_alerted: null, lib_frozen: null }, t), true);
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-22", lib_alerted: "2026-12-22", lib_frozen: null }, t), false);
+  // A new end date: told again.
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-20", lib_alerted: "2026-06-30", lib_frozen: null }, t), true);
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-10", lib_alerted: null, lib_frozen: "x" }, t), false);
+});
+
+test("sheet: optional book columns by their headers", () => {
+  assert.deepEqual(guessExtraColumns(["מספר", "שם הספר", "מחבר", "קטגוריה", "מדף", "ISBN", "עותקים"], [0, 1]), { author: 2, category: 3, shelf: 4, isbn: 5, copies: 6 });
+  assert.deepEqual(guessExtraColumns(["No.", "Title", "Genre"], [0, 1]), { author: -1, category: 2, shelf: -1, isbn: -1, copies: -1 });
+});
+
+test("library code: a postal code, upper case, 3-16 characters", () => {
+  assert.equal(cleanLibraryCode(" 20190 "), "20190");
+  assert.equal(cleanLibraryCode(20190), "20190");
+  assert.equal(cleanLibraryCode("20190-b"), "20190-B");
+  assert.equal(cleanLibraryCode("12"), "");
+  assert.equal(cleanLibraryCode("a@b.com"), "");
+  assert.equal(cleanLibraryCode("-123"), "");
 });
 
 // A gift from the owner on a balance or points card.
