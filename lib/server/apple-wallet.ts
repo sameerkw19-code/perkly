@@ -1,5 +1,6 @@
 // Apple Wallet store cards for customers: the pass content, its images, and the per-pass token the
 // iPhone uses to fetch updates from the web service (app/api/wallet/apple-ws).
+import { GIFT_SHOW_DAYS } from "../gift.ts";
 import { passAverage, passBalance } from "./balance-pass";
 import { progressStrip } from "./progress-strip";
 import { env } from "cloudflare:workers";
@@ -42,7 +43,7 @@ type CustomerRow = {
   id: string; business: string; name: string; stamps: number; target: number; scan_code: string; created: string;
   business_name: string; reward: string; color: string; rewards: number; balance: number; program: string; currency: string;
   round_total: number; avg_cap: number; ready_value: number | null; missyou_at?: string | null; bday_at?: string | null; last_event?: string | null; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number | null; near_evening_from?: number | null; news_text?: string | null; news_at?: string | null;
-  appt_at?: string | null; appt_msg?: string | null; appt_extra?: string | null; social?: string | null; loan_key?: string | null;
+  appt_at?: string | null; appt_msg?: string | null; gift_msg?: string | null; gift_at?: string | null; appt_extra?: string | null; social?: string | null; loan_key?: string | null;
   booking_on?: number | null; booking_key?: string | null; vet_on?: number | null; pet_key?: string | null;
 };
 
@@ -54,6 +55,11 @@ function petsLabel(lang: string): string {
   return lang === "en" ? "Pet booklet" : lang === "ar" ? "دفتر الحيوانات" : "פנקס החיות";
 }
 
+/** The gift's label on the back of the pass. */
+function giftLabel(lang: string): string {
+  return lang === "en" ? "A gift for you" : lang === "ar" ? "هدية لك" : "מתנה בשבילך";
+}
+
 /** The booking link's label on the back of the pass. */
 function bookLabel(lang: string): string {
   return lang === "en" ? "Book an appointment" : lang === "ar" ? "لحجز موعد" : "לקביעת תור";
@@ -63,7 +69,7 @@ function bookLabel(lang: string): string {
 export async function customerForPass(db: D1Database, serial: string): Promise<CustomerRow | null> {
   return db
     .prepare(
-      `SELECT c.id, c.business, c.name, c.stamps, c.target, c.scan_code, c.created, c.balance, c.round_total, c.missyou_at, c.bday_at, c.appt_at, c.appt_msg, c.loan_key, c.pet_key, (SELECT MAX(e.created) FROM events e WHERE e.customer = c.id) AS last_event, b.program, b.appt_extra, b.booking_on, b.booking_key, b.vet_on, b.currency, b.avg_cap, b.near_text, b.near_text_evening, b.near_morning_from, b.near_evening_from, b.news_text, b.news_at, b.social, b.name AS business_name, b.reward, b.color,
+      `SELECT c.id, c.business, c.name, c.stamps, c.target, c.scan_code, c.created, c.balance, c.round_total, c.missyou_at, c.bday_at, c.appt_at, c.appt_msg, c.gift_msg, c.gift_at, c.loan_key, c.pet_key, (SELECT MAX(e.created) FROM events e WHERE e.customer = c.id) AS last_event, b.program, b.appt_extra, b.booking_on, b.booking_key, b.vet_on, b.currency, b.avg_cap, b.near_text, b.near_text_evening, b.near_morning_from, b.near_evening_from, b.news_text, b.news_at, b.social, b.name AS business_name, b.reward, b.color,
          (SELECT value FROM rewards r WHERE r.customer = c.id AND r.redeemed IS NULL AND (r.expires IS NULL OR r.expires > ?2) ORDER BY earned, id LIMIT 1) AS ready_value,
          (SELECT COUNT(*) FROM rewards r WHERE r.customer = c.id AND r.redeemed IS NULL AND (r.expires IS NULL OR r.expires > ?2))
            + (CASE WHEN b.reward_mode = 'block' AND c.stamps >= c.target THEN 1 ELSE 0 END) AS rewards
@@ -326,6 +332,8 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
         ...((apptNext || booking || vet) && c.appt_msg && !library && !face ? [{ key: "reminder", label: apptLabel(lang), value: c.appt_msg, changeMessage: "%@" }] : []),
         // The latest message to customers: when it changes, the iPhone shows it as a notification (changeMessage).
         ...(news ? [{ key: "news", label: L.news, value: news, changeMessage: "%@" }] : []),
+        // A gift from the owner: its message shows as a notification, and stays on the back for a while.
+        ...(c.gift_msg && c.gift_at && Date.now() - Date.parse(c.gift_at) < GIFT_SHOW_DAYS * 86_400_000 ? [{ key: "gift", label: giftLabel(lang), value: c.gift_msg, changeMessage: "%@" }] : []),
         ...(missYou ? [{ key: "missyou", label: L.news, value: missYou, changeMessage: "%@" }] : []),
         ...(bday ? [{ key: "birthday", label: L.news, value: bday, changeMessage: "%@" }] : []),
         ...(text.promo ? [{ key: "offer", label: L.offer, value: text.promo.slice(0, 200) }] : []),

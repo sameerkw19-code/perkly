@@ -93,7 +93,8 @@ export default function ActivityView() {
     const key = kindKey(r.kind);
     const label = key ? t(key) : r.kind;
     if (r.kind === "stamp" || r.kind === "referral" || r.kind === "adjust" || r.kind === "balance_adjust") return [label, r.delta > 0 ? `+${r.delta}` : String(r.delta)];
-    if (r.amount && (r.kind === "earn" || r.kind === "spend" || r.kind === "load")) return [label, money(r.amount)];
+    if (r.amount && (r.kind === "earn" || r.kind === "spend" || r.kind === "load" || r.kind === "gift")) return [label, money(r.amount)];
+    if (r.kind === "gift") return [label, `+${r.delta}`];
     return [label, ""];
   };
   const action = (r: Row) => actionParts(r).filter(Boolean).join(" ");
