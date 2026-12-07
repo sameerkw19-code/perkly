@@ -148,7 +148,9 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
           <span className="modal-icon"><KeyRound /></span>
           <h1>{t("forgotTitle")}</h1>
           <p className="form-hint">{t("forgotHint")}</p>
-          <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" autoFocus /></label>
+          {library
+            ? <label>{t("libEmailOrCode")}<input name="email" type="text" required maxLength={200} autoComplete="username" dir="ltr" autoCapitalize="none" autoFocus /></label>
+            : <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" autoFocus /></label>}
           {error && <p className="form-error" role="alert">{error}</p>}
           {info && <p className="form-hint" role="status">{info}</p>}
           <button className="btn primary wide" disabled={busy || !!info}>{busy ? t("loading") : t("forgotSubmit")}</button>
@@ -196,7 +198,10 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
         {mode === "signup" && (
           <label>{t("yourName")}<input name="name" required maxLength={80} autoComplete="name" /></label>
         )}
-        <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" /></label>
+        {library ? (
+          <label>{t("libEmailOrCode")}<input name="email" type="text" required maxLength={200} autoComplete="username" dir="ltr" autoCapitalize="none" spellCheck={false} />
+            <small className="form-hint">{t("libCodeHint")}</small></label>
+        ) : <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" /></label>}
         <label>
           {t("password")}
           <input name="password" type="password" required minLength={8} maxLength={200} autoComplete={mode === "login" ? "current-password" : "new-password"} dir="ltr" />

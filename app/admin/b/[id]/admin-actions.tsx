@@ -795,3 +795,44 @@ export function LibraryContract({ business, until, after, frozen }: { business: 
     </div>
   );
 }
+
+/** How a library signs in: its library code (for example the postal code), and its manager's email, who gets a link to choose a password. */
+export function LibrarySignIn({ business, code, ownerEmail }: { business: string; code: string | null; ownerEmail: string | null }) {
+  const [value, setValue] = useState(code ?? "");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [link, setLink] = useState("");
+  async function saveCode() {
+    setBusy(true); setMsg("");
+    const r = await post("/api/admin", { action: "lib_code", business, code: value.trim() });
+    setBusy(false);
+    setMsg(r.ok ? "הקוד נשמר" : r.code === "lib_code_taken" ? "לספרייה אחרת יש כבר את הקוד הזה" : "קוד לא תקין (ספרות, אותיות ומקף, 3–16)");
+  }
+  async function invite() {
+    setBusy(true); setMsg(""); setLink("");
+    const r = await post<{ url: string; emailed: boolean }>("/api/admin", { action: "owner_invite", business, email: email.trim() });
+    setBusy(false);
+    if (!r.ok) { setMsg("האימייל לא תקין"); return; }
+    setLink(r.data.url);
+    setMsg(r.data.emailed ? `נשלח מייל ל־${email.trim()} לבחירת סיסמה` : "המייל לא נשלח (שליחת מיילים לא מחוברת). אפשר לשלוח את הקישור ידנית:");
+  }
+  return (
+    <div className="admin-action lib-contract">
+      <h3>כניסה לספרייה</h3>
+      <p className="form-hint">נכנסים ב־perkly.shop/library/login עם אימייל המנהל/ת או עם קוד הספרייה, והסיסמה שבחרו דרך המייל.</p>
+      <div className="admin-inline">
+        <label>קוד ספרייה (למשל המיקוד)<input value={value} dir="ltr" maxLength={16} placeholder="20190" onChange={(e) => setValue(e.target.value)} /></label>
+        <button className="btn primary small" disabled={busy} onClick={saveCode}>שמירת הקוד</button>
+      </div>
+      <p className="form-hint">מנהל/ת הספרייה עכשיו: <bdi dir="ltr">{ownerEmail ?? "—"}</bdi></p>
+      <div className="admin-inline">
+        <label>אימייל מנהל/ת הספרייה<input type="email" value={email} dir="ltr" placeholder="library@example.com" onChange={(e) => setEmail(e.target.value)} /></label>
+        <button className="btn soft small" disabled={busy || !email.includes("@")} onClick={invite}>שליחת מייל לבחירת סיסמה</button>
+      </div>
+      <small className="form-hint">המייל כולל קישור אישי (14 יום). אחרי בחירת הסיסמה הספרייה עוברת לבעלותם.</small>
+      {msg && <p className="form-hint" role="status">{msg}</p>}
+      {link && <p className="form-hint"><bdi dir="ltr">{link}</bdi></p>}
+    </div>
+  );
+}

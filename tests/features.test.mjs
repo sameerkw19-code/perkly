@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validMonthDay, parseBirthday, birthdayFromParts, formatBirthday, upcomingKeys } from "../lib/birthday.ts";
-import { libraryAccess, libraryAlertDue } from "../lib/library-contract.ts";
+import { cleanLibraryCode, libraryAccess, libraryAlertDue } from "../lib/library-contract.ts";
 import { guessExtraColumns } from "../lib/sheet-read.ts";
 import { guessColumns, readCsv, readXlsxParts } from "../lib/sheet-read.ts";
 import { readSheetFile } from "../lib/sheet-file.ts";
@@ -1206,4 +1206,13 @@ test("library contract: Perkly is told once per end date, 14 days before", () =>
 test("sheet: optional book columns by their headers", () => {
   assert.deepEqual(guessExtraColumns(["מספר", "שם הספר", "מחבר", "קטגוריה", "מדף", "ISBN", "עותקים"], [0, 1]), { author: 2, category: 3, shelf: 4, isbn: 5, copies: 6 });
   assert.deepEqual(guessExtraColumns(["No.", "Title", "Genre"], [0, 1]), { author: -1, category: 2, shelf: -1, isbn: -1, copies: -1 });
+});
+
+test("library code: a postal code, upper case, 3-16 characters", () => {
+  assert.equal(cleanLibraryCode(" 20190 "), "20190");
+  assert.equal(cleanLibraryCode(20190), "20190");
+  assert.equal(cleanLibraryCode("20190-b"), "20190-B");
+  assert.equal(cleanLibraryCode("12"), "");
+  assert.equal(cleanLibraryCode("a@b.com"), "");
+  assert.equal(cleanLibraryCode("-123"), "");
 });

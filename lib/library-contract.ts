@@ -24,3 +24,9 @@ export function libraryAlertDue(b: { lib_until: string | null; lib_alerted: stri
   const left = (Date.parse(`${b.lib_until}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000;
   return left <= LIB_ALERT_DAYS;
 }
+
+/** A library code as typed: digits, letters and a dash (a postal code like 20190, or 20190-2), 3 to 16 characters, upper case. "" when invalid. */
+export function cleanLibraryCode(raw: unknown): string {
+  const v = typeof raw === "string" || typeof raw === "number" ? String(raw).trim().toUpperCase() : "";
+  return /^[A-Z0-9][A-Z0-9-]{2,15}$/.test(v) ? v : "";
+}

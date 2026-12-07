@@ -1,4 +1,6 @@
 import { hasRealEmail, noEmailAddress } from "../../../lib/workers";
+import { cleanLibraryCode } from "../../../lib/library-contract";
+import { isPlatformAdmin } from "../../../lib/server/auth";
 import { env, waitUntil } from "cloudflare:workers";
 import { getD1 } from "../../../db";
 import {
@@ -104,10 +106,12 @@ export async function POST(request: Request) {
     }
 
     case "login": {
-      const email = normalizeEmail(body.email);
+      // A library signs in with its email or its library code (no "@"): the code leads to the library's manager.
+      const libCode = typeof body.email === "string" && !body.email.includes("@") ? cleanLibraryCode(body.email) : "";
+      const email = libCode ? await libraryManagerEmail(db, libCode, env) : normalizeEmail(body.email);
       // Only wrong passwords count toward the per-email limits, so nobody can lock an account by
       // guessing on purpose from one place: 8 per email from one network, 50 per email in total.
-      const failKey = `login-fail:${email ?? "invalid"}`;
+      const failKey = `login-fail:${libCode ? `lib:${libCode}` : email ?? "invalid"}`;
       const okIp = await allow(db, `login-ip:${ip}`, 30, 600);
       if (!okIp || (await limited(db, `${failKey}:${ip}`, 8, 600)) || (await limited(db, failKey, 50, 600))) {
         return fail("rate_limited", 429, "Too many attempts. Try again in 10 minutes.");
@@ -192,7 +196,11 @@ export async function POST(request: Request) {
     // "Forgot password": emails a reset link. The answer is the same whether or not the email has an account.
     case "forgot_password": {
       if (!mailReady(env)) return fail("mail_unavailable", 503, "Password reset by email is not available yet");
-      const email = normalizeEmail(body.email);
+      // A library code sends the link to the library manager's email (the answer is the same either way).
+      const libCode = typeof body.email === "string" && !body.email.includes("@") ? cleanLibraryCode(body.email) : "";
+      if (libCode && !(await allow(db, `forgot-ip:${ip}`, 5, 3600))) return fail("rate_limited", 429, "Too many attempts");
+      const email = libCode ? await libraryManagerEmail(db, libCode, env) : normalizeEmail(body.email);
+      if (libCode && !email) return json({ ok: true });
       if (!email) return fail("bad_details", 400, "Invalid email");
       if (!(await allow(db, `forgot-ip:${ip}`, 5, 3600))) return fail("rate_limited", 429, "Too many attempts");
       if (!(await allow(db, `forgot-email:${email}`, 3, 3600))) return json({ ok: true });
@@ -550,4 +558,20 @@ export async function POST(request: Request) {
 
 async function ownsAnyBusiness(db: D1Database, userId: string): Promise<boolean> {
   return !!(await db.prepare("SELECT 1 FROM memberships WHERE user = ? AND role = 'owner' AND revoked IS NULL").bind(userId).first());
+}
+
+/**
+ * The email of a library's manager, from its library code: the library's first owner who is not Perkly (a platform
+ * admin who built it never signs in by the library's code). Null when there is none.
+ */
+async function libraryManagerEmail(db: D1Database, code: string, cfg: { PLATFORM_ADMIN_USER_IDS?: string; PLATFORM_ADMIN_EMAILS?: string }): Promise<string | null> {
+  const { results } = await db
+    .prepare(
+      `SELECT u.id, u.email, u.name, u.created FROM businesses b JOIN memberships m ON m.business = b.id AND m.role = 'owner' AND m.revoked IS NULL
+       JOIN users u ON u.id = m.user WHERE b.lib_code = ? AND b.program = 'library' AND b.archived IS NULL ORDER BY m.created`,
+    )
+    .bind(code)
+    .all<{ id: string; email: string; name: string; created: string }>();
+  const manager = (results ?? []).find((u) => !isPlatformAdmin(u as unknown as Parameters<typeof isPlatformAdmin>[0], cfg) && hasRealEmail(u.email));
+  return manager?.email ?? null;
 }
