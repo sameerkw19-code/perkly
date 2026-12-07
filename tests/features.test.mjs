@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validMonthDay, parseBirthday, birthdayFromParts, formatBirthday, upcomingKeys } from "../lib/birthday.ts";
+import { cleanGiftText, giftDefault, giftMessage, pointsText } from "../lib/gift.ts";
 import { kindKey, quickRange, reportRange, toCsv, MAX_DAYS } from "../lib/activity-report.ts";
 import { sanitizeDesign, defaultDesign, designChecks, FONTS, cardLang, textsFor, sanitizeLangs, walletStampPicture, assetIds, is3d, ICON_GROUPS, STAMP_ICONS, STAMP_3D } from "../lib/design.ts";
 import { businessAccess, freeLimitReached, hasPaidDesign, TRIAL_DAYS, YEARLY_PRICE_ILS, MONTHLY_PRICE_ILS, planOf, monthlyValue, paidMonthly } from "../lib/server/billing.ts";
@@ -1082,4 +1083,27 @@ test("CSV: BOM, quoting, no formulas", () => {
   assert.equal(lines[1], 'דנה,"אמרה ""שלום"", ותודה"');
   assert.equal(lines[2], "'=HYPERLINK(1),-3");
   assert.equal(lines[3], "'+972,'@x");
+});
+
+// A gift from the owner on a balance or points card.
+test("gift message: default wording, first name, the amount and the business", () => {
+  assert.equal(giftMessage("", { name: "דנה כהן", amount: "50 ₪", business: "קפה ים" }, "he"), "🎁 דנה, קיבלת מתנה מקפה ים: 50 ₪!");
+  assert.equal(giftMessage("", { name: "Dana", amount: "₪50", business: "Sea Cafe" }, "en"), "🎁 Dana, you got a gift from Sea Cafe: ₪50!");
+  assert.ok(giftMessage("", { name: "رنا", amount: "50 ₪", business: "مقهى" }, "ar").includes("هدية"));
+  assert.equal(giftDefault("ru"), giftDefault("en"));
+});
+
+test("gift message: the owner's own wording, and the amount added when it is missing", () => {
+  assert.equal(giftMessage("{name}, הפתעה! {amount} מתנה ליום ההולדת", { name: "יוסי", amount: "100 נקודות", business: "x" }, "he"), "יוסי, הפתעה! 100 נקודות מתנה ליום ההולדת");
+  assert.equal(giftMessage("תודה שאתם איתנו", { name: "יוסי", amount: "20 ₪", business: "x" }, "he"), "תודה שאתם איתנו (20 ₪)");
+  // A missing name leaves no stray space before the comma.
+  assert.equal(giftMessage("{name}, מתנה: {amount}", { name: "", amount: "5 ₪", business: "x" }, "he"), ", מתנה: 5 ₪".trim());
+});
+
+test("gift wording is cleaned and capped", () => {
+  assert.equal(cleanGiftText("  שלום\n<b>עולם</b>  "), "שלום  b עולם /b".replace(/\s+/g, " "));
+  assert.equal(cleanGiftText("x".repeat(500)).length, 200);
+  assert.equal(cleanGiftText(5), "");
+  assert.equal(pointsText(100, "he"), "100 נקודות");
+  assert.equal(pointsText(1, "en"), "1 point");
 });

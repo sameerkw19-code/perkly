@@ -8,6 +8,7 @@ import { israelNow } from "../lib/birthday";
 import { formatAppt, formatTime, israelTime } from "../lib/appointment";
 import { ClinicCalendar, minutesLabel } from "../components/clinic-calendar";
 import { LibraryDesk, LibraryStation } from "../components/library";
+import { GiftPanel } from "../components/gift-panel";
 import { BookingDesk } from "../components/booking-desk";
 import { VetDesk, VetFile } from "../components/vet";
 import { SimpleSettingsPanel, SimpleStation } from "../components/simple-station";
@@ -40,7 +41,7 @@ import { Brand } from "../components/brand";
 
 type Role = "owner" | "staff";
 type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust?: number; reward_mode?: "bank" | "block"; reward_expiry_days?: number; birthdays?: number; social?: Social; program?: "stamps" | "cashback" | "average" | "appointments" | "library" | SimpleProgram; cashback_bp?: number; cashback_min?: number; currency?: string; avg_cap?: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: "none" | "stamps" | "points" | "cashback"; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number;
-  pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; booking_on?: number; booking_key?: string | null; vet_on?: number };
+  pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; booking_on?: number; booking_key?: string | null; vet_on?: number; gift_text?: string | null };
 type CardState = { id: string; name: string; stamps: number; target: number; rewardReady: boolean; rewards?: number; nextExpiry?: string | null; phone?: string; balance?: number; roundTotal?: number; rewardValue?: number | null; apptAt?: string | null; loans?: Loan[];
   passLeft?: number; passUntil?: string | null; dueDate?: string | null; dueLabel?: string | null; couponUsed?: string | null; monthCount?: number };
 type Data = {
@@ -913,6 +914,7 @@ function EventList({ events, t, lang, currency = "ILS" }: { events: EventRow[]; 
   const money = (e: { kind: string; amount?: number | null; delta: number }) =>
     e.kind === "earn" ? t("evEarn", { amount: fmt(e.amount ?? 0), earned: fmt(e.delta) })
     : e.kind === "spend" ? t("evSpend", { amount: fmt(e.amount ?? -e.delta) })
+    : e.kind === "gift" ? t("evGift", { amount: "+" + fmt(e.delta) })
     : t("evBalanceFix", { delta: (e.delta < 0 ? "−" : "+") + fmt(e.delta) });
   if (!events.length) return <div className="activity-empty"><Activity /><p>{t("empty")}</p></div>;
   const locale = lang === "he" ? "he-IL" : lang === "ar" ? "ar" : "en-GB";
@@ -920,18 +922,18 @@ function EventList({ events, t, lang, currency = "ILS" }: { events: EventRow[]; 
     <div>
       {groupEvents(events).slice(0, 8).map((e, i) => (
         <div className="activity-row" key={e.id ?? i}>
-          <span className={"activity-icon" + (e.kind === "redeem" || e.kind === "spend" ? " reward-icon" : "")}>{e.kind === "redeem" || e.kind === "spend" ? <Gift size={16} /> : e.kind === "adjust" || e.kind === "balance_adjust" ? <Activity size={16} /> : e.kind === "appt" || e.kind === "appt_cancel" ? <CalendarDays size={16} /> : e.kind === "visit" ? <Check size={16} /> : <Plus size={16} />}</span>
+          <span className={"activity-icon" + (e.kind === "redeem" || e.kind === "spend" ? " reward-icon" : "")}>{e.kind === "redeem" || e.kind === "spend" || e.kind === "gift" ? <Gift size={16} /> : e.kind === "adjust" || e.kind === "balance_adjust" ? <Activity size={16} /> : e.kind === "appt" || e.kind === "appt_cancel" ? <CalendarDays size={16} /> : e.kind === "visit" ? <Check size={16} /> : <Plus size={16} />}</span>
           <div>
             <strong>{e.customer}</strong>
             <small>
-              {e.kind === "earn" || e.kind === "spend" || e.kind === "balance_adjust" ? <Num>{money(e)}</Num>
+              {e.kind === "earn" || e.kind === "spend" || e.kind === "balance_adjust" || (e.kind === "gift" && e.amount) ? <Num>{money(e)}</Num>
                 // The appointments card: what happened, and for a new appointment its day and time.
                 : e.kind === "appt" || e.kind === "appt_cancel" || e.kind === "visit" ? <>{t("ev_" + e.kind)}{e.kind === "appt" && e.note ? <> · <bdi>{formatAppt(e.note, lang)}</bdi></> : null}</>
                 : <>{t("ev_" + e.kind)} <Num>{e.delta > 0 ? "+" + e.delta : e.delta}</Num></>}
               {e.actor_name ? " · " + t("by", { name: e.actor_name }) : ""}
               {e.branch_name ? " · " + e.branch_name : ""}
               {e.rewards_earned ? " · 🎁 " + t("rewardEarnedEv") + (e.rewards_earned > 1 ? " ×" + e.rewards_earned : "") : ""}
-              {e.note && e.kind !== "appt" ? " · " + e.note : ""}
+              {e.note && e.kind !== "appt" && e.kind !== "gift" ? " · " + e.note : ""}
             </small>
           </div>
           <time dateTime={e.created}>{new Date(e.created).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" })}</time>
@@ -1114,6 +1116,12 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
   const bp = business.cashback_bp ?? 200;
   const minUse = business.cashback_min ?? 0;
   const fmt = (minor: number) => formatMoney(minor, currency, lang);
+  /** The owner's gift on a balance or points card. */
+  const giftPanel = (points: boolean) => owner && selected ? (
+    <GiftPanel key={selected.id} business={business} customer={selected} points={points} currency={currency} t={t} lang={lang}
+      branch={myBranch ? undefined : branch || undefined} notify={notify}
+      onCard={(card, message) => { setSelected((cur) => (cur ? { ...cur, ...card } : cur)); if (message) notify(message); onDone(); }} />
+  ) : null;
   const [buyText, setBuyText] = useState("");
   const [useText, setUseText] = useState("");
   const [useAsk, setUseAsk] = useState(false);
@@ -1568,6 +1576,7 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
               )}
             </form>
             </>}
+            {!balanceFix && giftPanel(false)}
             {balanceFix ? (
               <div className="fix-panel">
                 <h3>{t("cbFixTitle")}</h3>
@@ -1629,6 +1638,7 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
                 </div>
                 <div className="sx-avgbar" aria-hidden="true"><i style={{ width: `${Math.min(100, (selected.stamps / selected.target) * 100)}%` }} /></div>
                 {!!selected.rewards && redeemButton}
+                {apptExtra === "points" && giftPanel(true)}
               </div>
             )}
             {apptExtra === "cashback" && (() => {
@@ -1659,6 +1669,7 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
                       <button className="btn lime" disabled={busy || !use || use > balanceNow}>{useAsk ? t("cbUseAgain", { amount: fmt(use ?? 0) }) : t("cbUse")}</button>
                     </form>
                   )}
+                  {giftPanel(false)}
                 </div>
               );
             })()}
@@ -1752,6 +1763,7 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
           {branchControl && <div className="sx-chips">{branchControl}</div>}
           <SimpleStation key={selected.id} business={business} customer={selected} t={t} lang={lang} branch={myBranch ? undefined : branch || undefined} notify={notify}
             onCard={(card, message) => { setSelected({ ...selected, ...card }); if (message) notify(message); onDone(); }} />
+          {business.program === "gift" && <div className="center-row">{giftPanel(false)}</div>}
           <div className="sx-bar">
             <button className="btn soft" onClick={next}><ChevronRight size={16} className="sx-back" />{t("sxBack")}</button>
           </div>
