@@ -8,6 +8,7 @@ import { syncGoogleWallet } from "./wallet-sync";
 import { APPT_MAX_DAYS, israelTime, passedStages } from "../appointment.ts";
 import { parseServices } from "../calendar.ts";
 import { pushAppleCustomer } from "./apple-push";
+import { bookBack } from "./library-holds";
 import type { Social } from "../social";
 import { LOANS_MAX, LOAN_DAYS_MAX, addDays, cleanTitle, daysLeft, israelDate, parseRemind, passedLoanStages, validDate } from "../library.ts";
 import { ensureLoanKey, extendLoan, openLoans } from "./loans";
@@ -15,10 +16,10 @@ import { monthAttendance } from "./simple-face";
 import { PASS_LOW, PASS_SIZE_MAX, addMonths, couponState, passUsable, passedDueStages, simpleReminder, type SimpleProgram } from "../programs.ts";
 import { STAMPS_AT_ONCE } from "../visits";
 
-export type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust: number; reward_mode: "bank" | "block"; reward_expiry_days: number; birthdays: number; social: Social; owner_designs: number; program: Program; cashback_bp: number; cashback_min: number; currency: string; avg_cap: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: string; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number; loan_remind?: string | null;
+export type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust: number; reward_mode: "bank" | "block"; reward_expiry_days: number; birthdays: number; social: Social; owner_designs: number; program: Program; cashback_bp: number; cashback_min: number; currency: string; avg_cap: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: string; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number; loan_remind?: string | null; loan_max_books?: number; loan_block_late?: number; hold_days?: number;
   pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null };
 export type Customer = { id: string; business: string; name: string; phone: string; stamps: number; target: number; scan_code: string; google_wallet?: string | null; balance: number; round_total: number; appt_at?: string | null; appt_service?: string | null; appt_min?: number | null;
-  pass_left?: number; pass_until?: string | null; due_date?: string | null; due_label?: string | null; due_sent?: string | null; coupon_used?: string | null; last_name?: string | null; birth_date?: string | null };
+  pass_left?: number; pass_until?: string | null; due_date?: string | null; due_label?: string | null; due_sent?: string | null; coupon_used?: string | null; last_name?: string | null; birth_date?: string | null; parent?: string | null };
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -44,6 +45,8 @@ export async function cardState(db: D1Database, c: Customer, mode: Business["rew
   const saved = await savedRewards(db, c.id);
   // The library card: the books the reader has now.
   const loans = program === "library" ? await openLoans(db, c.id) : undefined;
+  // And their reservations, and the family on the same phone (a parent and the children under it).
+  const reader = program === "library" ? await readerExtras(db, c) : undefined;
   // Classes: lessons attended since the 1st of this month (Israel time).
   const monthCount = program === "attendance" ? await monthAttendance(db, c.id) : undefined;
   const rewards = saved.n + (mode === "block" && c.stamps >= c.target ? 1 : 0);
@@ -53,9 +56,28 @@ export async function cardState(db: D1Database, c: Customer, mode: Business["rew
     roundTotal: c.round_total ?? 0, rewardValue: saved.nextValue,
     // The appointments card: the next appointment (ISO), or null.
     apptAt: c.appt_at ?? null, apptService: c.appt_service ?? null, apptMin: c.appt_min ?? null,
-    ...(loans ? { loans, lastName: c.last_name ?? null, birthDate: c.birth_date ?? null } : {}),
+    ...(loans ? { loans, lastName: c.last_name ?? null, birthDate: c.birth_date ?? null, parent: c.parent ?? null, ...reader } : {}),
     passLeft: c.pass_left ?? 0, passUntil: c.pass_until ?? null, dueDate: c.due_date ?? null, dueLabel: c.due_label ?? null, couponUsed: c.coupon_used ?? null,
     ...(monthCount !== undefined ? { monthCount } : {}),
+  };
+}
+
+/** A reader's reservations and family (the parent, and the children on the parent's phone). */
+async function readerExtras(db: D1Database, c: Customer) {
+  const base = c.phone.replace(/#\d+$/, "");
+  const [holds, family] = await db.batch([
+    db.prepare(
+      `SELECT h.id, h.book, b.number, b.title, h.ready, h.until, h.created FROM holds h JOIN books b ON b.id = h.book
+       WHERE h.customer = ? AND h.done IS NULL AND h.canceled IS NULL ORDER BY h.created`,
+    ).bind(c.id),
+    db.prepare(
+      `SELECT id, name, parent, birth_date, (SELECT COUNT(*) FROM loans l WHERE l.customer = customers.id AND l.returned IS NULL) AS out
+       FROM customers WHERE business = ? AND archived IS NULL AND id != ? AND (phone = ? OR phone LIKE ? ESCAPE '\\') ORDER BY parent IS NOT NULL, created LIMIT 20`,
+    ).bind(c.business, c.id, base, base.replace(/[\\%_]/g, (m) => "\\" + m) + "#%"),
+  ]);
+  return {
+    holds: (holds.results ?? []) as { id: string; book: string; number: string; title: string; ready: string | null; until: string | null; created: string }[],
+    family: (family.results ?? []) as { id: string; name: string; parent: string | null; birth_date: string | null; out: number }[],
   };
 }
 
@@ -247,14 +269,39 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
     // The library card: a book lent (with its return date), returned, or extended by the librarian.
     const unapplied = "AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?)";
     const today = israelDate(new Date(now));
+    let heldBy: string | null = null;
     if (p.action === "lend") {
       // A book from the library's list (by its id): its title and number, and it must be on the shelf.
-      let book: { id: string; number: string; title: string } | null = null;
+      let book: { id: string; number: string; title: string; copies: number } | null = null;
       if (p.book !== undefined && p.book !== null && p.book !== "") {
         book = typeof p.book === "string" && UUID.test(p.book)
-          ? await db.prepare("SELECT id, number, title FROM books WHERE id = ? AND business = ? AND archived IS NULL").bind(p.book, business.id).first<{ id: string; number: string; title: string }>()
+          ? await db.prepare("SELECT id, number, title, copies FROM books WHERE id = ? AND business = ? AND archived IS NULL").bind(p.book, business.id).first<{ id: string; number: string; title: string; copies: number }>()
           : null;
         if (!book) return fail("unknown_book", 404, "Book not found");
+      }
+      // The library's rules (an owner can lend anyway, with `force`): most books per reader, and none while one is late.
+      const force = p.force === true && role === "owner";
+      if (!force) {
+        const mine = await db
+          .prepare("SELECT COUNT(*) AS n, SUM(due < ?) AS late FROM loans WHERE customer = ? AND returned IS NULL")
+          .bind(today, c.id)
+          .first<{ n: number; late: number | null }>();
+        if ((business.loan_max_books ?? 0) > 0 && (mine?.n ?? 0) >= business.loan_max_books!) return refuse("loan_limit");
+        if (business.loan_block_late && (mine?.late ?? 0) > 0) return refuse("reader_late");
+      }
+      // A copy waiting for someone else (a reservation) is not on the shelf for this reader.
+      if (book) {
+        const state = await db
+          .prepare(
+            `SELECT (SELECT COUNT(*) FROM loans WHERE book = ?1 AND returned IS NULL) AS out,
+               (SELECT COUNT(*) FROM holds WHERE book = ?1 AND ready IS NOT NULL AND done IS NULL AND canceled IS NULL AND customer != ?2) AS held,
+               (SELECT id FROM holds WHERE book = ?1 AND customer = ?2 AND done IS NULL AND canceled IS NULL) AS mine`,
+          )
+          .bind(book.id, c.id)
+          .first<{ out: number; held: number; mine: string | null }>();
+        if ((state?.out ?? 0) >= book.copies) return refuse("book_out");
+        if ((state?.out ?? 0) + (state?.held ?? 0) >= book.copies && !force) return refuse("book_held");
+        heldBy = state?.mine ?? null;
       }
       const title = book ? book.title : cleanTitle(p.title);
       if (!title) return fail("bad_details", 400, "Write the book's name");
@@ -265,14 +312,16 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
       await ensureLoanKey(db, c.id);
       // Reminders whose time already passed (a short loan) are never sent late.
       const sent = passedLoanStages(due, new Date(now), parseRemind(business.loan_remind)).join(",") || null;
-      // The same book can't go out twice: the insert checks it is not already lent (two desks at once).
+      // No more copies out than the library has: the insert checks it (two desks at once).
       const r = await db.batch([
         db.prepare(
           `INSERT INTO loans(id, business, customer, title, due, extensions, sent, created, book, book_no)
            SELECT ?, ?, ?, ?, ?, 0, ?, ?, ?, ? WHERE NOT EXISTS(SELECT 1 FROM events WHERE id = ?)
-             AND (?8 IS NULL OR NOT EXISTS(SELECT 1 FROM loans WHERE book = ?8 AND returned IS NULL))`,
+             AND (?8 IS NULL OR (SELECT COUNT(*) FROM loans WHERE book = ?8 AND returned IS NULL) < (SELECT copies FROM books WHERE id = ?8))`,
         ).bind(requestId, business.id, c.id, title, due, sent, now, book?.id ?? null, book?.number ?? null, requestId),
         event("loan", 0, `${book ? `#${book.number} ` : ""}${title} → ${due}`),
+        // The reader's own reservation of this book is fulfilled.
+        ...(heldBy ? [db.prepare("UPDATE holds SET done = ? WHERE id = ? AND EXISTS(SELECT 1 FROM loans WHERE id = ?)").bind(now, heldBy, requestId)] : []),
       ]);
       if (r[0].meta.changes) return done({ loan: { id: requestId, title, due, number: book?.number ?? null } });
       if (await replayed()) return done({ replayed: true });
@@ -280,7 +329,7 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
     }
     if (typeof p.loan !== "string" || !UUID.test(p.loan)) return fail("unknown_loan", 404, "Book not found");
     if (p.action === "return") {
-      const loan = await db.prepare("SELECT title FROM loans WHERE id = ? AND customer = ? AND business = ?").bind(p.loan, c.id, business.id).first<{ title: string }>();
+      const loan = await db.prepare("SELECT title, book FROM loans WHERE id = ? AND customer = ? AND business = ?").bind(p.loan, c.id, business.id).first<{ title: string; book: string | null }>();
       if (!loan) return fail("unknown_loan", 404, "Book not found");
       const r = await db.batch([
         db.prepare(`UPDATE loans SET returned = ? WHERE id = ? AND customer = ? AND returned IS NULL ${unapplied}`).bind(now, p.loan, c.id, requestId),
@@ -288,7 +337,11 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
         // No books left: the last reminder leaves the pass too.
         db.prepare("UPDATE customers SET appt_msg = NULL WHERE id = ? AND NOT EXISTS(SELECT 1 FROM loans WHERE customer = ? AND returned IS NULL)").bind(c.id, c.id),
       ]);
-      if (r[0].meta.changes) return done();
+      if (r[0].meta.changes) {
+        // A reservation waiting for this book: the first reader in line is told it is back.
+        const held = loan.book ? await bookBack(db, business, loan.book, new URL(request.url).origin, new Date(now)) : null;
+        return done(held ? { held } : {});
+      }
       if (await replayed()) return done({ replayed: true });
       return refuse("already_returned");
     }

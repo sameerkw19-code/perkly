@@ -2,6 +2,9 @@
 // the subscriptions table, from the provider's callbacks.
 
 /** Whether a business may keep using paid features. Trialing and active count; everything else does not. */
+import { libraryAccess } from "../library-contract.ts";
+import { israelDate } from "../library.ts";
+
 export function isEntitled(status: string | null | undefined): boolean {
   return status === "active" || status === "trialing";
 }
@@ -54,8 +57,8 @@ export const START_DAYS = 30;
 
 /** `free` is set while the business has no subscription and is within the free customer limit. */
 export type Access =
-  | { ok: true; free?: { limit: number; used: number } }
-  | { ok: false; code: "business_suspended" | "subscription_required" };
+  | { ok: true; free?: { limit: number; used: number }; library?: { until: string | null; endsSoon: boolean; overdue: boolean } }
+  | { ok: false; code: "business_suspended" | "subscription_required" | "library_frozen" | "library_ended" };
 
 /**
  * Whether a business may stamp and accept new customers right now.
@@ -66,13 +69,18 @@ export type Access =
 export async function businessAccess(db: D1Database, businessId: string, now = new Date().toISOString()): Promise<Access> {
   const row = await db
     .prepare(
-      `SELECT b.suspended, b.comp_until, s.status FROM businesses b
+      `SELECT b.suspended, b.comp_until, b.program, b.lib_until, b.lib_after, b.lib_frozen, s.status FROM businesses b
        LEFT JOIN subscriptions s ON s.business = b.id WHERE b.id = ?`,
     )
     .bind(businessId)
-    .first<{ suspended: string | null; comp_until: string | null; status: string | null }>();
+    .first<{ suspended: string | null; comp_until: string | null; program: string; lib_until: string | null; lib_after: string | null; lib_frozen: string | null; status: string | null }>();
   if (!row) return { ok: false, code: "subscription_required" };
   if (row.suspended) return { ok: false, code: "business_suspended" };
+  // A library pays outside the site: only its contract (set by Perkly) decides, never a subscription or the free limit.
+  if (row.program === "library") {
+    const lib = libraryAccess(row, israelDate(new Date(now)));
+    return lib.ok ? { ok: true, library: { until: lib.until, endsSoon: lib.endsSoon, overdue: lib.overdue } } : { ok: false, code: lib.code };
+  }
   if (row.comp_until && row.comp_until > now) return { ok: true };
   if (row.status === null || isEntitled(row.status)) return { ok: true };
   const count = await db

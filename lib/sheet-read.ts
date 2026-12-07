@@ -135,3 +135,20 @@ export function guessColumns(rows: string[][]): { header: boolean; number: numbe
   const header = !!rows[0] && !/\d/.test(rows[0][number] ?? "") && rows.length > 1;
   return { header, number, title };
 }
+
+const EXTRA_HEADS: Record<"author" | "category" | "shelf" | "isbn" | "copies", RegExp> = {
+  author: /^(מחבר(ת)?|סופר(ת)?|כותב(ת)?|المؤلف|الكاتب|author|writer)$/i,
+  category: /^(קטגוריה|סוג|ז'אנר|ז׳אנר|נושא|תחום|التصنيف|الفئة|النوع|category|genre|subject)$/i,
+  shelf: /^(מדף|מיקום|ארון|الرف|الموقع|shelf|location)$/i,
+  isbn: /^(isbn|מסת"ב|מסת״ב|ردمك)$/i,
+  copies: /^(עותקים|כמות|מס(פר)?\s*עותקים|النسخ|عدد\s*النسخ|copies|qty|quantity)$/i,
+};
+
+/** The optional columns found by their headers (-1 when there is none). */
+export function guessExtraColumns(head: string[], taken: number[]): Record<"author" | "category" | "shelf" | "isbn" | "copies", number> {
+  const out = { author: -1, category: -1, shelf: -1, isbn: -1, copies: -1 };
+  for (const k of Object.keys(EXTRA_HEADS) as (keyof typeof EXTRA_HEADS)[]) {
+    out[k] = head.findIndex((x, i) => !taken.includes(i) && EXTRA_HEADS[k].test(x.trim()));
+  }
+  return out;
+}

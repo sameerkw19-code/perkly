@@ -2,6 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validMonthDay, parseBirthday, birthdayFromParts, formatBirthday, upcomingKeys } from "../lib/birthday.ts";
+import { libraryAccess, libraryAlertDue } from "../lib/library-contract.ts";
+import { guessExtraColumns } from "../lib/sheet-read.ts";
 import { guessColumns, readCsv, readXlsxParts } from "../lib/sheet-read.ts";
 import { readSheetFile } from "../lib/sheet-file.ts";
 import { readFileSync as readFileSyncX } from "node:fs";
@@ -1176,4 +1178,32 @@ test("sheet: a real Excel file, its first sheet only", async (t) => {
   assert.equal(rows.length, 1 + 5 + 1200);
   await assert.rejects(readSheetFile(new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0])], "old.xls")), /old_excel/);
   await assert.rejects(readSheetFile(new File(["hello"], "x.pdf")), /not_sheet/);
+});
+
+// My Library: the contract decides access (libraries pay outside the site).
+test("library contract: open, ending soon, ended (freeze or continue), frozen", () => {
+  const t = "2026-12-08";
+  assert.deepEqual(libraryAccess({ lib_until: null, lib_after: "freeze", lib_frozen: null }, t), { ok: true, until: null, endsSoon: false, overdue: false });
+  assert.deepEqual(libraryAccess({ lib_until: "2027-06-30", lib_after: "freeze", lib_frozen: null }, t), { ok: true, until: "2027-06-30", endsSoon: false, overdue: false });
+  assert.equal(libraryAccess({ lib_until: "2026-12-20", lib_after: "freeze", lib_frozen: null }, t).endsSoon, true);
+  // The last day itself is still open.
+  assert.equal(libraryAccess({ lib_until: "2026-12-08", lib_after: "freeze", lib_frozen: null }, t).ok, true);
+  assert.deepEqual(libraryAccess({ lib_until: "2026-12-07", lib_after: "freeze", lib_frozen: null }, t), { ok: false, code: "library_ended", until: "2026-12-07" });
+  assert.deepEqual(libraryAccess({ lib_until: "2026-12-07", lib_after: "continue", lib_frozen: null }, t), { ok: true, until: "2026-12-07", endsSoon: false, overdue: true });
+  assert.equal(libraryAccess({ lib_until: "2027-06-30", lib_after: "continue", lib_frozen: "2026-12-01T10:00:00Z" }, t).code, "library_frozen");
+});
+
+test("library contract: Perkly is told once per end date, 14 days before", () => {
+  const t = "2026-12-08";
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-30", lib_alerted: null, lib_frozen: null }, t), false);
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-22", lib_alerted: null, lib_frozen: null }, t), true);
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-22", lib_alerted: "2026-12-22", lib_frozen: null }, t), false);
+  // A new end date: told again.
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-20", lib_alerted: "2026-06-30", lib_frozen: null }, t), true);
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-10", lib_alerted: null, lib_frozen: "x" }, t), false);
+});
+
+test("sheet: optional book columns by their headers", () => {
+  assert.deepEqual(guessExtraColumns(["מספר", "שם הספר", "מחבר", "קטגוריה", "מדף", "ISBN", "עותקים"], [0, 1]), { author: 2, category: 3, shelf: 4, isbn: 5, copies: 6 });
+  assert.deepEqual(guessExtraColumns(["No.", "Title", "Genre"], [0, 1]), { author: -1, category: 2, shelf: -1, isbn: -1, copies: -1 });
 });

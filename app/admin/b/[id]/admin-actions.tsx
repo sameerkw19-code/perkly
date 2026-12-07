@@ -741,3 +741,57 @@ export function PolarSync({ business }: { business: string }) {
     </span>
   );
 }
+
+/** Today in Israel, "2026-12-08" (outside render, so the component stays pure). */
+function israelToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+}
+
+/** A library's contract: its last day, what happens after it (continue or freeze), and freezing it now. */
+export function LibraryContract({ business, until, after, frozen }: { business: string; until: string | null; after: "continue" | "freeze"; frozen: string | null }) {
+  const [date, setDate] = useState(until ?? "");
+  const [then, setThen] = useState(after);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [ask, setAsk] = useState(false);
+  async function save() {
+    setBusy(true); setMsg("");
+    const r = await post("/api/admin", { action: "lib_contract", business, until: date || null, after: then });
+    setBusy(false);
+    if (r.ok) { setMsg("נשמר"); location.reload(); } else setMsg(r.code || "שגיאה");
+  }
+  async function freeze(on: boolean) {
+    if (on && !ask) { setAsk(true); return; }
+    setAsk(false); setBusy(true); setMsg("");
+    const r = await post("/api/admin", { action: "lib_freeze", business, on });
+    setBusy(false);
+    if (r.ok) location.reload(); else setMsg(r.code || "שגיאה");
+  }
+  const ended = !!until && until < israelToday();
+  return (
+    <div className="admin-action lib-contract">
+      <dl className="admin-dl">
+        <dt>מצב</dt>
+        <dd>{frozen ? <strong className="bad">מוקפא</strong> : ended && after === "freeze" ? <strong className="bad">החוזה הסתיים, הגישה סגורה</strong> : ended ? <strong>החוזה הסתיים, הגישה ממשיכה</strong> : <strong>פעיל</strong>}</dd>
+        <dt>סוף החוזה</dt><dd>{until ? until.split("-").reverse().join(".") : "לא נקבע (גישה פתוחה)"}</dd>
+      </dl>
+      <div className="admin-inline">
+        <label>היום האחרון בחוזה<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label>אחרי התאריך
+          <select value={then} onChange={(e) => setThen(e.target.value === "continue" ? "continue" : "freeze")}>
+            <option value="freeze">להקפיא את הגישה</option>
+            <option value="continue">להמשיך (עד שתקבע אחרת)</option>
+          </select>
+        </label>
+        <button className="btn primary small" disabled={busy} onClick={save}>שמירה</button>
+      </div>
+      <small className="form-hint">תקבל מייל 14 יום לפני סוף החוזה. הספרייה לא רואה מנוי ולא מקבלת הודעות תשלום.</small>
+      <div className="admin-inline">
+        {frozen
+          ? <button className="btn soft small" disabled={busy} onClick={() => freeze(false)}>ביטול ההקפאה</button>
+          : <button className="btn soft small danger-soft" disabled={busy} onClick={() => freeze(true)}>{ask ? "להקפיא עכשיו? לחיצה נוספת" : "הקפאה עכשיו"}</button>}
+      </div>
+      {msg && <p className="form-hint" role="status">{msg}</p>}
+    </div>
+  );
+}

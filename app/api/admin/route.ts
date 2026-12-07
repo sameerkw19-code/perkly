@@ -332,6 +332,31 @@ export async function POST(request: Request) {
       await db.batch([log("kit_sent", null)]);
       return json({ ok: true });
     }
+    case "lib_contract": {
+      // A library's contract (it pays outside the site): its last day, and whether access continues or freezes after it.
+      const program = await db.prepare("SELECT program FROM businesses WHERE id = ?").bind(businessId).first<{ program: string }>();
+      if (program?.program !== "library") return fail("wrong_program", 409, "Only for a library");
+      const until = body.until === null || body.until === "" ? null : typeof body.until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.until) && !Number.isNaN(Date.parse(body.until)) ? body.until : undefined;
+      if (until === undefined) return fail("bad_details", 400, "Invalid date");
+      const after = body.after === "continue" ? "continue" : "freeze";
+      await db.batch([
+        db.prepare("UPDATE businesses SET lib_until = ?, lib_after = ?, lib_alerted = CASE WHEN lib_until IS ? THEN lib_alerted ELSE NULL END WHERE id = ?")
+          .bind(until, after, until, businessId),
+        log("lib_contract", `${until ?? "no date"} · after: ${after}`),
+      ]);
+      return json({ ok: true, until, after });
+    }
+    case "lib_freeze": {
+      // Freezes a library now (or opens it again). Its readers keep their cards; nothing new goes out.
+      const program = await db.prepare("SELECT program FROM businesses WHERE id = ?").bind(businessId).first<{ program: string }>();
+      if (program?.program !== "library") return fail("wrong_program", 409, "Only for a library");
+      const on = body.on === true;
+      await db.batch([
+        db.prepare("UPDATE businesses SET lib_frozen = ? WHERE id = ?").bind(on ? nowIso : null, businessId),
+        log("lib_freeze", on ? "frozen" : "open"),
+      ]);
+      return json({ ok: true, frozen: on });
+    }
     case "suspend": {
       const reason = str(body.reason, 200);
       if (!reason) return fail("reason_required", 400, "A reason is required");

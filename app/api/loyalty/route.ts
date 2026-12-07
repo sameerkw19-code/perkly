@@ -51,7 +51,7 @@ function validTarget(v: unknown, program?: string): v is number {
 
 async function loadBusiness(db: D1Database, id: string) {
   const row = await db
-    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, loan_remind, pass_size, pass_days, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours FROM businesses WHERE id = ?")
+    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, loan_remind, loan_max_books, loan_block_late, hold_days, lib_until, lib_after, lib_frozen, pass_size, pass_days, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours FROM businesses WHERE id = ?")
     .bind(id)
     .first<Omit<Business, "social"> & { social: string | null }>();
   return row ? { ...row, social: parseSocial(row.social) } : null;
@@ -60,8 +60,8 @@ async function loadBusiness(db: D1Database, id: string) {
 /** A platform admin opening a business they are not a member of: owner permissions (plus the admin-only actions). */
 async function adminMembership(db: D1Database, businessId: unknown) {
   if (typeof businessId !== "string" || !businessId) return null;
-  const b = await db.prepare("SELECT id, name FROM businesses WHERE id = ? AND archived IS NULL").bind(businessId).first<{ id: string; name: string }>();
-  return b ? { business: b.id, businessName: b.name, role: "owner" as const, branch: null as string | null } : null;
+  const b = await db.prepare("SELECT id, name, program FROM businesses WHERE id = ? AND archived IS NULL").bind(businessId).first<{ id: string; name: string; program: string }>();
+  return b ? { business: b.id, businessName: b.name, role: "owner" as const, branch: null as string | null, program: b.program } : null;
 }
 
 /**
@@ -103,6 +103,13 @@ export async function GET(request: Request) {
     if (own >= 0) memberships.splice(own, 1);
     memberships.push(managed);
   }
+  // My Library (/library) shows only libraries; the main dashboard shows the rest (a library there opens in My Library).
+  const libraryMode = url.searchParams.get("mode") === "library";
+  // A library asked for (or only libraries here) on the main dashboard: it opens in My Library.
+  if (!libraryMode && (memberships.some((m) => m.business === wanted && m.program === "library") || (memberships.length > 0 && memberships.every((m) => m.program === "library")))) {
+    return json({ redirect: `/library${wanted ? `?business=${encodeURIComponent(wanted)}` : ""}` });
+  }
+  for (let i = memberships.length - 1; i >= 0; i--) if ((memberships[i].program === "library") !== libraryMode) memberships.splice(i, 1);
   const membership = memberships.find((m) => m.business === wanted) ?? memberships[0];
   // The admin control center is not linked from the site, so nothing here says who is an admin.
   const me = { name: user.name, email: user.email };
@@ -441,6 +448,8 @@ export async function POST(request: Request) {
   // - Suspended by a platform admin: nothing changes except redeeming, looking up and removing customers.
   const action = String(p.action);
   const SUB_GATED = ["stamp", "adjust", "register_customer", "purchase", "adjust_balance"];
+// Closed while a library's contract is frozen or over (returns and looking things up still work).
+const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_import", "hold_add", "family_add", "stock_start", "stock_seen"];
   const ALLOWED_WHILE_SUSPENDED = ["lookup", "redeem", "spend", "archive_customer"];
   if (action !== "redeem" && action !== "spend") {
     const access = await businessAccess(db, business.id);
@@ -449,6 +458,10 @@ export async function POST(request: Request) {
     }
     if (!access.ok && access.code === "subscription_required" && SUB_GATED.includes(action)) {
       return fail(access.code, 402, "Subscription is not active");
+    }
+    // A library whose contract ended or was frozen: books can still come back, but nothing new goes out.
+    if (!access.ok && (access.code === "library_frozen" || access.code === "library_ended") && LIB_GATED.includes(action)) {
+      return fail(access.code, 402, "The library's access is closed");
     }
     // Without a subscription: up to FREE_CUSTOMERS customers, then a subscription is needed for more.
     if (action === "register_customer" && freeLimitReached(access)) {
@@ -516,7 +529,23 @@ export async function POST(request: Request) {
       const reader = business.program === "library" ? readerDetails(p, israelDate(new Date())) : null;
       if (reader && "error" in reader) return fail("bad_details", 400, reader.error);
       const name = reader ? reader.name : str(p.name, 80);
-      const phone = normalizePhone(p.phone);
+      // A library family: a child reader on the parent's phone ("<phone>#2", "#3"...), with a card of their own.
+      let parentId: string | null = null;
+      let childPhone: string | null = null;
+      if (reader && p.parent !== undefined) {
+        const parent = typeof p.parent === "string"
+          ? await db.prepare("SELECT id, phone FROM customers WHERE id = ? AND business = ? AND archived IS NULL AND parent IS NULL").bind(p.parent, business.id).first<{ id: string; phone: string }>()
+          : null;
+        if (!parent) return fail("not_found", 404, "Parent reader not found");
+        const kids = await db.prepare("SELECT phone FROM customers WHERE business = ? AND phone LIKE ?").bind(business.id, parent.phone + "#%").all<{ phone: string }>();
+        const used = new Set((kids.results ?? []).map((k) => Number(k.phone.split("#")[1])));
+        let n = 2;
+        while (used.has(n)) n++;
+        if (n > 20) return fail("family_max", 409, "At most 20 readers on one phone");
+        parentId = parent.id;
+        childPhone = `${parent.phone}#${n}`;
+      }
+      const phone = childPhone ?? normalizePhone(p.phone);
       if (!name || !phone) return fail("bad_details", 400, "Invalid name or phone");
       // Ignored when the business has birthdays turned off. A reader's day and month come from the full date.
       const birthday = !business.birthdays ? null : reader ? reader.birthDate.slice(5) : parseBirthday(p.birthday);
@@ -532,7 +561,7 @@ export async function POST(request: Request) {
         .bind(id, business.id, name, phone, scan, business.target, now, card.hash, scan, role, birthday, user.id);
       const [, r] = await db.batch([
         releaseArchivedPhone(db, business.id, phone), insert,
-        ...(reader ? [db.prepare("UPDATE customers SET last_name = ?, birth_date = ? WHERE id = ?").bind(reader.last, reader.birthDate, id)] : []),
+        ...(reader ? [db.prepare("UPDATE customers SET last_name = ?, birth_date = ?, parent = ? WHERE id = ?").bind(reader.last, reader.birthDate, parentId, id)] : []),
       ]);
       if (!r.meta.changes) return fail("phone_exists", 409, "Phone already registered");
       return json({ id, cardUrl: `${origin}/c/${card.secret}` });
@@ -567,11 +596,13 @@ export async function POST(request: Request) {
       if (business.program !== "library") return fail("wrong_program", 409, "Only for the library card");
       const books = await db
         .prepare(
-          `SELECT b.id, b.number, b.title, EXISTS(SELECT 1 FROM loans l WHERE l.book = b.id AND l.returned IS NULL) AS out
+          `SELECT b.id, b.number, b.title, b.author, b.isbn, b.copies,
+             (SELECT COUNT(*) FROM loans l WHERE l.book = b.id AND l.returned IS NULL) AS outN,
+             (SELECT COUNT(*) FROM holds h WHERE h.book = b.id AND h.ready IS NOT NULL AND h.done IS NULL AND h.canceled IS NULL) AS heldN
            FROM books b WHERE b.business = ? AND b.archived IS NULL ORDER BY b.number COLLATE NOCASE LIMIT 20000`,
         )
         .bind(business.id)
-        .all<{ id: string; number: string; title: string; out: number }>();
+        .all<{ id: string; number: string; title: string; author: string | null; isbn: string | null; copies: number; outN: number; heldN: number }>();
       return json({ titles: await recentTitles(db, business.id), books: books.results });
     }
     case "loan_list": {
@@ -620,8 +651,21 @@ export async function POST(request: Request) {
     case "reader_list":
     case "reader_card":
     case "reader_save":
+    case "reader_history":
+    case "book_find":
+    case "book_history":
+    case "hold_add":
+    case "hold_cancel":
+    case "hold_list":
+    case "lib_report":
+    case "lib_rules":
+    case "stock_list":
+    case "stock_start":
+    case "stock_seen":
+    case "stock_status":
+    case "stock_finish":
       if (business.program !== "library") return fail("wrong_program", 409, "Only for the library card");
-      return libraryAction({ db, p, business, role, origin });
+      return libraryAction({ db, p, business, role, origin, actor: user.id });
     case "set_loans": {
       // The library card: loan length, one extension, extensions a reader may do from the card (the owner's choice).
       const denied = ownerOnly(); if (denied) return denied;

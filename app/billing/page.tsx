@@ -23,7 +23,8 @@ export default async function BillingPage() {
   const user = await currentUser();
   if (!user) redirect("/login");
   const db = getD1();
-  const memberships = (await getMemberships(db, user.id)).filter((m) => m.role === "owner");
+  // A library pays outside the site (its contract is set by Perkly): it has no billing here.
+  const memberships = (await getMemberships(db, user.id)).filter((m) => m.role === "owner" && m.program !== "library");
   const subs = await db
     .prepare(
       `SELECT b.id, b.name, b.currency, s.status, s.plan, s.current_period_end AS periodEnd, s.external_subscription AS sub, b.comp_until AS compUntil, b.kit_due AS kitDue, b.kit_sent AS kitSent,
