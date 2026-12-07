@@ -1462,3 +1462,52 @@ html,body{overflow-x:clip}
 .act-table td.act-wrap { white-space: normal; min-width: 140px; }
 .act-empty { padding: 20px 0; text-align: center; }
 @media (max-width: 760px) { .table-wrap .act-table td:empty { display: none; } }
+
+/* The library: tabs, the book list, readers, reminders, and the book picker at the station. */
+.form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form-row-2 > label { min-width: 0; }
+@media (max-width: 420px) { .form-row-2 { grid-template-columns: 1fr; } }
+.lib-tabs { max-width: 640px; }
+.lib-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.lib-no { display: inline-block; margin-inline-end: 6px; padding: 1px 7px; border-radius: 999px; background: #efeaff; color: #5b3fd1; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+.lib-no.big { font-size: 13px; padding: 3px 9px; min-width: 44px; text-align: center; margin: 0; }
+.lib-add { display: grid; grid-template-columns: minmax(90px, 140px) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin: 6px 0 4px; }
+.lib-add label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; min-width: 0; }
+.lib-add input { min-width: 0; }
+.lib-edit { width: 100%; }
+.lib-edit .form-actions { grid-column: 1 / -1; }
+@media (max-width: 560px) { .lib-add { grid-template-columns: 1fr; } }
+.lib-note { margin: 2px 0 8px; }
+.lib-import { display: grid; gap: 8px; margin: 4px 0 12px; padding: 12px; border: 1px dashed #c9b8ff; border-radius: 12px; background: #faf8ff; }
+.lib-import textarea { width: 100%; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line, #e5e1f5); resize: vertical; }
+.lib-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.lib-filters .lib-search { flex: 1 1 220px; margin: 8px 0; }
+.lib-filters .seg { margin: 0; }
+.lib-books, .lib-readers { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.lib-book, .lib-reader { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line, #e5e1f5); border-radius: 12px; background: var(--card, #fff); }
+.lib-book.late, .lib-reader.late { border-color: #e8a29b; background: color-mix(in srgb, #b4413a 5%, var(--card, #fff)); }
+.lib-book-text, .lib-reader-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 200px; }
+.lib-book-text strong, .lib-reader-text strong { overflow-wrap: anywhere; }
+.lib-book-text small, .lib-reader-text small { color: var(--muted, #6b6880); }
+.lib-book-actions { display: flex; gap: 6px; align-items: center; }
+.lib-reader-stats { display: grid; gap: 2px; justify-items: end; font-size: 13px; }
+.danger-soft { color: #b4413a; background: #fdeeee; border-color: #f2c6c2; }
+.lib-reader-edit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; align-items: end; }
+.lib-reader-edit label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; min-width: 0; }
+.lib-reader-edit .form-actions { grid-column: 1 / -1; }
+@media (max-width: 560px) { .lib-reader-edit { grid-template-columns: 1fr; } }
+.lib-settings-grid { align-items: start; }
+.lib-settings-save { grid-column: 1 / -1; display: flex; justify-content: flex-start; }
+.lib-remind { display: grid; gap: 10px; margin: 6px 0 10px; }
+.lib-remind-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 12px; border: 1px solid var(--line, #e5e1f5); border-radius: 12px; }
+.lib-remind-row.off { opacity: .6; }
+.lib-remind-row .check { font-weight: 700; }
+.lib-remind-when { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lib-remind-when select { min-width: 92px; }
+.lib-picks { list-style: none; margin: -4px 0 0; padding: 0; display: grid; gap: 4px; border: 1px solid var(--line, #e5e1f5); border-radius: 12px; overflow: hidden; }
+.lib-pick { width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--card, #fff); border: 0; text-align: start; cursor: pointer; font: inherit; }
+.lib-pick:hover:not(:disabled), .lib-pick:focus-visible { background: #faf8ff; }
+.lib-pick:disabled { cursor: not-allowed; opacity: .65; }
+.lib-pick-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.lib-picked { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 2px solid #b0a0ed; border-radius: 12px; background: #faf8ff; }
+.lib-picked strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }

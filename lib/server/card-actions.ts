@@ -9,16 +9,16 @@ import { APPT_MAX_DAYS, israelTime, passedStages } from "../appointment.ts";
 import { parseServices } from "../calendar.ts";
 import { pushAppleCustomer } from "./apple-push";
 import type { Social } from "../social";
-import { LOANS_MAX, LOAN_DAYS_MAX, addDays, cleanTitle, daysLeft, israelDate, passedLoanStages, validDate } from "../library.ts";
+import { LOANS_MAX, LOAN_DAYS_MAX, addDays, cleanTitle, daysLeft, israelDate, parseRemind, passedLoanStages, validDate } from "../library.ts";
 import { ensureLoanKey, extendLoan, openLoans } from "./loans";
 import { monthAttendance } from "./simple-face";
 import { PASS_LOW, PASS_SIZE_MAX, addMonths, couponState, passUsable, passedDueStages, simpleReminder, type SimpleProgram } from "../programs.ts";
 import { STAMPS_AT_ONCE } from "../visits";
 
-export type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust: number; reward_mode: "bank" | "block"; reward_expiry_days: number; birthdays: number; social: Social; owner_designs: number; program: Program; cashback_bp: number; cashback_min: number; currency: string; avg_cap: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: string; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number;
+export type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust: number; reward_mode: "bank" | "block"; reward_expiry_days: number; birthdays: number; social: Social; owner_designs: number; program: Program; cashback_bp: number; cashback_min: number; currency: string; avg_cap: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: string; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number; loan_remind?: string | null;
   pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null };
 export type Customer = { id: string; business: string; name: string; phone: string; stamps: number; target: number; scan_code: string; google_wallet?: string | null; balance: number; round_total: number; appt_at?: string | null; appt_service?: string | null; appt_min?: number | null;
-  pass_left?: number; pass_until?: string | null; due_date?: string | null; due_label?: string | null; due_sent?: string | null; coupon_used?: string | null };
+  pass_left?: number; pass_until?: string | null; due_date?: string | null; due_label?: string | null; due_sent?: string | null; coupon_used?: string | null; last_name?: string | null; birth_date?: string | null };
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -53,7 +53,7 @@ export async function cardState(db: D1Database, c: Customer, mode: Business["rew
     roundTotal: c.round_total ?? 0, rewardValue: saved.nextValue,
     // The appointments card: the next appointment (ISO), or null.
     apptAt: c.appt_at ?? null, apptService: c.appt_service ?? null, apptMin: c.appt_min ?? null,
-    ...(loans ? { loans } : {}),
+    ...(loans ? { loans, lastName: c.last_name ?? null, birthDate: c.birth_date ?? null } : {}),
     passLeft: c.pass_left ?? 0, passUntil: c.pass_until ?? null, dueDate: c.due_date ?? null, dueLabel: c.due_label ?? null, couponUsed: c.coupon_used ?? null,
     ...(monthCount !== undefined ? { monthCount } : {}),
   };
@@ -248,7 +248,15 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
     const unapplied = "AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?)";
     const today = israelDate(new Date(now));
     if (p.action === "lend") {
-      const title = cleanTitle(p.title);
+      // A book from the library's list (by its id): its title and number, and it must be on the shelf.
+      let book: { id: string; number: string; title: string } | null = null;
+      if (p.book !== undefined && p.book !== null && p.book !== "") {
+        book = typeof p.book === "string" && UUID.test(p.book)
+          ? await db.prepare("SELECT id, number, title FROM books WHERE id = ? AND business = ? AND archived IS NULL").bind(p.book, business.id).first<{ id: string; number: string; title: string }>()
+          : null;
+        if (!book) return fail("unknown_book", 404, "Book not found");
+      }
+      const title = book ? book.title : cleanTitle(p.title);
       if (!title) return fail("bad_details", 400, "Write the book's name");
       const due = p.due === undefined || p.due === null || p.due === "" ? addDays(today, business.loan_days ?? 14) : p.due;
       if (!validDate(due) || daysLeft(due, today) < 0 || daysLeft(due, today) > LOAN_DAYS_MAX) return fail("loan_date", 400, "The return date must be from today on");
@@ -256,15 +264,19 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
       if ((open?.n ?? 0) >= LOANS_MAX) return fail("loans_max", 409, `At most ${LOANS_MAX} books at once`);
       await ensureLoanKey(db, c.id);
       // Reminders whose time already passed (a short loan) are never sent late.
-      const sent = passedLoanStages(due, new Date(now)).join(",") || null;
+      const sent = passedLoanStages(due, new Date(now), parseRemind(business.loan_remind)).join(",") || null;
+      // The same book can't go out twice: the insert checks it is not already lent (two desks at once).
       const r = await db.batch([
-        db.prepare(`INSERT INTO loans(id, business, customer, title, due, extensions, sent, created) SELECT ?, ?, ?, ?, ?, 0, ?, ? WHERE NOT EXISTS(SELECT 1 FROM events WHERE id = ?)`)
-          .bind(requestId, business.id, c.id, title, due, sent, now, requestId),
-        event("loan", 0, `${title} → ${due}`),
+        db.prepare(
+          `INSERT INTO loans(id, business, customer, title, due, extensions, sent, created, book, book_no)
+           SELECT ?, ?, ?, ?, ?, 0, ?, ?, ?, ? WHERE NOT EXISTS(SELECT 1 FROM events WHERE id = ?)
+             AND (?8 IS NULL OR NOT EXISTS(SELECT 1 FROM loans WHERE book = ?8 AND returned IS NULL))`,
+        ).bind(requestId, business.id, c.id, title, due, sent, now, book?.id ?? null, book?.number ?? null, requestId),
+        event("loan", 0, `${book ? `#${book.number} ` : ""}${title} → ${due}`),
       ]);
-      if (r[0].meta.changes) return done({ loan: { id: requestId, title, due } });
+      if (r[0].meta.changes) return done({ loan: { id: requestId, title, due, number: book?.number ?? null } });
       if (await replayed()) return done({ replayed: true });
-      return refuse("busy_retry");
+      return refuse(book ? "book_out" : "busy_retry");
     }
     if (typeof p.loan !== "string" || !UUID.test(p.loan)) return fail("unknown_loan", 404, "Book not found");
     if (p.action === "return") {
@@ -282,7 +294,7 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
     }
     // The librarian extends: the reader's limit does not apply.
     const ext = await extendLoan(db, {
-      business: { id: business.id, loan_days: business.loan_days ?? 14, loan_ext_days: business.loan_ext_days ?? 7, loan_max_ext: business.loan_max_ext ?? 2 },
+      business: { id: business.id, loan_days: business.loan_days ?? 14, loan_ext_days: business.loan_ext_days ?? 7, loan_max_ext: business.loan_max_ext ?? 2, loan_remind: business.loan_remind ?? null },
       customerId: c.id, loanId: p.loan, requestId, actor: user.id, role, now, limit: false,
     });
     if (!ext.ok) return ext.code === "unknown_loan" ? fail("unknown_loan", 404, "Book not found") : refuse(ext.code);

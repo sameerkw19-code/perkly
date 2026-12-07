@@ -9,7 +9,7 @@ const SAMPLE_APPT = "2026-11-24T08:30:00.000Z";
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ImagePlus, Lock, MessageCircle, Shuffle, Trash2, UploadCloud } from "lucide-react";
 import {
-  FONTS, FONT_SCRIPTS, GRADIENTS, MISS_YOU_DAYS, GRADIENT_DIRS, ICON_GROUPS, IMAGE_MIN, LIMITS, NOTICE_DEFAULTS, OFFERED_CARD_LANGS, noticeDefault, PALETTES, cardLang, darken, designChecks, is3d, noticeText, stamp3dUrl,
+  FONTS, FONT_SCRIPTS, GRADIENTS, MISS_YOU_DAYS, GRADIENT_DIRS, ICON_GROUPS, IMAGE_MIN, LIBRARY_CARD_LANGS, LIMITS, NOTICE_DEFAULTS, OFFERED_CARD_LANGS, noticeDefault, PALETTES, cardLang, darken, designChecks, is3d, noticeText, stamp3dUrl,
   type AssetMeta, type CardLook, type Design, type FontId, type Layout, type LogoFrame, type Size, type StampIcon, type StampNotice, type Texts,
 } from "../lib/design";
 import { CARD_LANGS, isRtl, type Lang } from "../lib/i18n-types";
@@ -406,7 +406,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
         <EdSection title={t("edLangs")}>
           <p className="form-hint">{t("edLangsHint")}</p>
           <div className="seg langs-pick" role="group" aria-label={t("edLangs")}>
-            {CARD_LANGS.filter((l) => OFFERED_CARD_LANGS.includes(l) || design.langs.includes(l)).map((l) => {
+            {CARD_LANGS.filter((l) => OFFERED_CARD_LANGS.includes(l) || (library && LIBRARY_CARD_LANGS.includes(l)) || design.langs.includes(l)).map((l) => {
               const on = design.langs.includes(l);
               return (
                 <button key={l} type="button" aria-pressed={on} disabled={on && design.langs.length === 1} onClick={() => toggleLang(l)}>

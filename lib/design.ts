@@ -13,6 +13,8 @@ export type Lang = (typeof CARD_LANGS)[number];
  * and come back by adding them here. A language that is already on a card stays selectable until it is switched off.
  */
 export const OFFERED_CARD_LANGS: Lang[] = ["he", "en"];
+/** The library card also offers Arabic (its readers and staff may read Arabic only). */
+export const LIBRARY_CARD_LANGS: Lang[] = ["he", "ar", "en"];
 
 /** Right-to-left card languages. */
 export function isRtl(l: Lang): boolean {
@@ -253,9 +255,11 @@ const GIFT: Record<Lang, string> = { he: "מתנה", ar: "مجاناً", en: "FR
  * A missing list means an older design: Hebrew, Arabic and English, which then leaves Hebrew and English.
  * Other languages stay in the stored texts and come back when they are offered again.
  */
-export function sanitizeLangs(input: unknown): Lang[] {
+export function sanitizeLangs(input: unknown, library = false): Lang[] {
   const picked = input === undefined || input === null ? ["he", "ar", "en"] : Array.isArray(input) ? input : [];
-  const langs = CARD_LANGS.filter((l) => picked.includes(l) && OFFERED_CARD_LANGS.includes(l));
+  // The library card also keeps Arabic when it was picked (never added by default to an old card).
+  const offered = library && Array.isArray(input) ? LIBRARY_CARD_LANGS : OFFERED_CARD_LANGS;
+  const langs = CARD_LANGS.filter((l) => picked.includes(l) && offered.includes(l));
   return langs.length ? langs : ["he"];
 }
 
@@ -299,7 +303,8 @@ function cleanText(v: unknown, max: number): string {
 }
 
 /** Strict server-side cleanup. Returns null if the shape is wrong. Asset ownership is checked separately. */
-export function sanitizeDesign(input: unknown): Design | null {
+/** `library`: the library card, which may also be in Arabic. */
+export function sanitizeDesign(input: unknown, library = false): Design | null {
   if (!input || typeof input !== "object") return null;
   // Untrusted JSON: every field is checked below before use.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -346,7 +351,7 @@ export function sanitizeDesign(input: unknown): Design | null {
     birthdayGift: d.birthdayGift === true,
     walletMissYou: d.walletMissYou === true,
     progressImage: asset(d.progressImage),
-    langs: sanitizeLangs(d.langs),
+    langs: sanitizeLangs(d.langs, library),
     texts,
     showCustomerName: d.showCustomerName !== false,
     showTitle: d.showTitle !== false,

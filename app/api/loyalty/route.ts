@@ -31,7 +31,8 @@ import { regionFrom } from "../../../lib/server/region";
 import { isKind, startDesign } from "../../../lib/start-design";
 import { activeBranches, cardAction, cardState, type Business, type Customer } from "../../../lib/server/card-actions";
 import { recentTitles } from "../../../lib/server/loans";
-import { LOAN_DAYS_MAX, LOAN_EXT_DAYS_MAX, LOAN_MAX_EXT_MAX, validDate } from "../../../lib/library";
+import { libraryAction, markPassedReminders, readerDetails } from "../../../lib/server/library-admin";
+import { LOAN_DAYS_MAX, LOAN_EXT_DAYS_MAX, LOAN_MAX_EXT_MAX, israelDate, validDate, validRemind } from "../../../lib/library";
 import { CLUB_PCT_MAX, PASS_DAYS_MAX, PASS_SIZE_MAX, SERVICE_MONTHS_MAX, isSimple } from "../../../lib/programs";
 import { cameBackSql } from "../../../lib/server/returning";
 import { greetBirthday } from "../../../lib/server/customer-messages";
@@ -50,7 +51,7 @@ function validTarget(v: unknown, program?: string): v is number {
 
 async function loadBusiness(db: D1Database, id: string) {
   const row = await db
-    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, pass_size, pass_days, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours FROM businesses WHERE id = ?")
+    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, loan_remind, pass_size, pass_days, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours FROM businesses WHERE id = ?")
     .bind(id)
     .first<Omit<Business, "social"> & { social: string | null }>();
   return row ? { ...row, social: parseSocial(row.social) } : null;
@@ -310,7 +311,7 @@ export async function GET(request: Request) {
   let editor = null;
   if (canDesign) {
     const draftRow = await db.prepare("SELECT design_draft FROM businesses WHERE id = ?").bind(business!.id).first<{ design_draft: string | null }>();
-    const draft = (draftRow?.design_draft && sanitizeDesign(JSON.parse(draftRow.design_draft))) || published?.design || defaultDesign(business!);
+    const draft = (draftRow?.design_draft && sanitizeDesign(JSON.parse(draftRow.design_draft), business!.program === "library")) || published?.design || defaultDesign(business!);
     const images = await db.prepare("SELECT id, kind, width, height FROM assets WHERE business = ? AND kind NOT IN ('banner', 'apple_banner', 'wallet_logo') ORDER BY created DESC LIMIT 60").bind(business!.id).all();
     editor = {
       draft,
@@ -511,11 +512,14 @@ export async function POST(request: Request) {
 
     case "register_customer": {
       if (!(await allow(db, `register:${user.id}`, 60, 3600))) return fail("rate_limited", 429);
-      const name = str(p.name, 80);
+      // A library reader: first and last name and the full date of birth (all required).
+      const reader = business.program === "library" ? readerDetails(p, israelDate(new Date())) : null;
+      if (reader && "error" in reader) return fail("bad_details", 400, reader.error);
+      const name = reader ? reader.name : str(p.name, 80);
       const phone = normalizePhone(p.phone);
       if (!name || !phone) return fail("bad_details", 400, "Invalid name or phone");
-      // Ignored when the business has birthdays turned off.
-      const birthday = business.birthdays ? parseBirthday(p.birthday) : null;
+      // Ignored when the business has birthdays turned off. A reader's day and month come from the full date.
+      const birthday = !business.birthdays ? null : reader ? reader.birthDate.slice(5) : parseBirthday(p.birthday);
       if (birthday === "invalid") return fail("bad_details", 400, "Invalid birthday");
       const id = crypto.randomUUID();
       const scan = randomToken(16);
@@ -526,7 +530,10 @@ export async function POST(request: Request) {
            VALUES(?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 0, ?, ?)`,
         )
         .bind(id, business.id, name, phone, scan, business.target, now, card.hash, scan, role, birthday, user.id);
-      const [, r] = await db.batch([releaseArchivedPhone(db, business.id, phone), insert]);
+      const [, r] = await db.batch([
+        releaseArchivedPhone(db, business.id, phone), insert,
+        ...(reader ? [db.prepare("UPDATE customers SET last_name = ?, birth_date = ? WHERE id = ?").bind(reader.last, reader.birthDate, id)] : []),
+      ]);
       if (!r.meta.changes) return fail("phone_exists", 409, "Phone already registered");
       return json({ id, cardUrl: `${origin}/c/${card.secret}` });
     }
@@ -558,18 +565,25 @@ export async function POST(request: Request) {
     case "loan_titles": {
       // The library card: books lent lately, as quick picks when lending (owners and staff).
       if (business.program !== "library") return fail("wrong_program", 409, "Only for the library card");
-      return json({ titles: await recentTitles(db, business.id) });
+      const books = await db
+        .prepare(
+          `SELECT b.id, b.number, b.title, EXISTS(SELECT 1 FROM loans l WHERE l.book = b.id AND l.returned IS NULL) AS out
+           FROM books b WHERE b.business = ? AND b.archived IS NULL ORDER BY b.number COLLATE NOCASE LIMIT 20000`,
+        )
+        .bind(business.id)
+        .all<{ id: string; number: string; title: string; out: number }>();
+      return json({ titles: await recentTitles(db, business.id), books: books.results });
     }
     case "loan_list": {
       // The library card: every book out now, nearest return date first (late ones on top). Staff see a masked phone.
       if (business.program !== "library") return fail("wrong_program", 409, "Only for the library card");
       const rows = await db
         .prepare(
-          `SELECT l.id, l.title, l.due, l.extensions, c.id AS customer, c.name, c.phone FROM loans l JOIN customers c ON c.id = l.customer
+          `SELECT l.id, l.title, l.book_no AS number, l.due, l.extensions, l.created, c.id AS customer, c.name, c.phone FROM loans l JOIN customers c ON c.id = l.customer
            WHERE l.business = ? AND l.returned IS NULL AND c.archived IS NULL ORDER BY l.due, l.created LIMIT 3000`,
         )
         .bind(business.id)
-        .all<{ id: string; title: string; due: string; extensions: number; customer: string; name: string; phone: string }>();
+        .all<{ id: string; title: string; number: string | null; due: string; extensions: number; created: string; customer: string; name: string; phone: string }>();
       return json({ loans: rows.results.map((l) => ({ ...l, phone: role === "owner" ? formatPhone(l.phone) : maskPhone(l.phone) })) });
     }
     case "set_program": {
@@ -599,6 +613,15 @@ export async function POST(request: Request) {
       }
       return json({ ok: true });
     }
+    case "book_list":
+    case "book_save":
+    case "book_delete":
+    case "book_import":
+    case "reader_list":
+    case "reader_card":
+    case "reader_save":
+      if (business.program !== "library") return fail("wrong_program", 409, "Only for the library card");
+      return libraryAction({ db, p, business, role, origin });
     case "set_loans": {
       // The library card: loan length, one extension, extensions a reader may do from the card (the owner's choice).
       const denied = ownerOnly(); if (denied) return denied;
@@ -607,7 +630,13 @@ export async function POST(request: Request) {
       if (!int(p.days, 1, LOAN_DAYS_MAX)) return fail("bad_details", 400, `Loan length: 1-${LOAN_DAYS_MAX} days`);
       if (!int(p.extDays, 1, LOAN_EXT_DAYS_MAX)) return fail("bad_details", 400, `One extension: 1-${LOAN_EXT_DAYS_MAX} days`);
       if (!int(p.maxExt, 0, LOAN_MAX_EXT_MAX)) return fail("bad_details", 400, `Extensions: 0-${LOAN_MAX_EXT_MAX}`);
-      await db.prepare("UPDATE businesses SET loan_days = ?, loan_ext_days = ?, loan_max_ext = ? WHERE id = ?").bind(p.days, p.extDays, p.maxExt, business.id).run();
+      // The reminders (optional in the request): which go out, how early, at what hour.
+      const remind = p.remind === undefined ? undefined : validRemind(p.remind);
+      if (remind === null) return fail("bad_details", 400, "Invalid reminder settings");
+      await db.prepare("UPDATE businesses SET loan_days = ?, loan_ext_days = ?, loan_max_ext = ?, loan_remind = COALESCE(?, loan_remind) WHERE id = ?")
+        .bind(p.days, p.extDays, p.maxExt, remind ? JSON.stringify(remind) : null, business.id).run();
+      // Books already out: reminders whose new time has passed are marked, so a change never sends one late.
+      if (remind) await markPassedReminders(db, business.id, remind, new Date());
       return json({ ok: true });
     }
     case "appt_list": {
@@ -991,7 +1020,7 @@ export async function POST(request: Request) {
 
     case "save_design": {
       const denied = designOnly(); if (denied) return denied;
-      const design = sanitizeDesign(p.design);
+      const design = sanitizeDesign(p.design, business.program === "library");
       if (!design) return fail("bad_details", 400, "Invalid design");
       if (!(await ownsAssets(db, business.id, design))) return fail("not_found", 404, "Image not found");
       // The bright and icon-only stamp styles, the stamp banner in the wallet, the pizza progress and 3D stamps are
@@ -1003,7 +1032,7 @@ export async function POST(request: Request) {
       if (!hasPaidDesign(await businessAccess(db, business.id))) {
         const kept = new Set(assetIds((await publishedDesign(db, business.id))?.design ?? defaultDesign(business)));
         const draftRow = await db.prepare("SELECT design_draft FROM businesses WHERE id = ?").bind(business.id).first<{ design_draft: string | null }>();
-        const draft = draftRow?.design_draft ? sanitizeDesign(JSON.parse(draftRow.design_draft)) : null;
+        const draft = draftRow?.design_draft ? sanitizeDesign(JSON.parse(draftRow.design_draft), business!.program === "library") : null;
         if (draft) assetIds(draft).forEach((id) => kept.add(id));
         if (assetIds(design).some((id) => !kept.has(id))) return fail("paid_feature", 402, "Available with a subscription");
       }
@@ -1014,7 +1043,7 @@ export async function POST(request: Request) {
     case "publish_design": {
       const denied = designOnly(); if (denied) return denied;
       const row = await db.prepare("SELECT design_draft FROM businesses WHERE id = ?").bind(business.id).first<{ design_draft: string | null }>();
-      const design = row?.design_draft ? sanitizeDesign(JSON.parse(row.design_draft)) : null;
+      const design = row?.design_draft ? sanitizeDesign(JSON.parse(row.design_draft), business.program === "library") : null;
       if (!design) return fail("nothing_to_publish", 400, "Save a draft first");
       if (!(await ownsAssets(db, business.id, design))) return fail("not_found", 404, "Image not found");
       const checks = designChecks(design, await assetMeta(db, business.id, assetIds(design)));

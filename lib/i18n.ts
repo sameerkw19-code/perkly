@@ -1007,6 +1007,64 @@ Object.assign(words, {
   libGroupLate: ["באיחור", "متأخرة", "Late"],
   libGroupWeek: ["להחזרה השבוע", "تُرجع هذا الأسبوع", "Due this week"],
   libGroupLater: ["בהמשך", "لاحقاً", "Later"],
+  libTabLoans: ["בהשאלה", "معارة", "Out now"],
+  libTabBooks: ["ספרים", "الكتب", "Books"],
+  libTabReaders: ["קוראים", "القرّاء", "Readers"],
+  libTabSettings: ["הגדרות", "الإعدادات", "Settings"],
+  libBooksTitle: ["רשימת הספרים", "قائمة الكتب", "The book list"],
+  libBooksCount: ["{n} ספרים · {out} בהשאלה · {shelf} על המדף", "{n} كتب · {out} معارة · {shelf} على الرف", "{n} books · {out} out · {shelf} on the shelf"],
+  libImport: ["ייבוא מרשימה", "استيراد من قائمة", "Import a list"],
+  libImportHint: ["שורה לכל ספר: מספר, ואחריו שם הספר (פסיק או טאב ביניהם). אפשר להעתיק עמודות מאקסל. מספרים שכבר ברשימה מדולגים.", "سطر لكل كتاب: الرقم ثم اسم الكتاب (فاصلة أو Tab بينهما). يمكن نسخ أعمدة من إكسل. الأرقام الموجودة تُتخطّى.", "One book per line: the number, then the title (a comma or a tab between them). You can copy columns from Excel. Numbers already on the list are skipped."],
+  libImportGo: ["הוספת הספרים", "إضافة الكتب", "Add the books"],
+  libImported: ["נוספו {added} ספרים. דולגו {skipped} (מספר קיים), {bad} שורות לא תקינות.", "أُضيف {added} كتاباً. تُخطّي {skipped} (رقم موجود)، {bad} أسطر غير صالحة.", "{added} books added. {skipped} skipped (number already used), {bad} lines not valid."],
+  libBookNo: ["מספר ספר", "رقم الكتاب", "Book no."],
+  libBookName: ["שם הספר", "اسم الكتاب", "Title"],
+  libAddBook: ["הוספה", "إضافة", "Add"],
+  libBookAdded: ["נוסף: #{n} {title}", "أُضيف: #{n} {title}", "Added: #{n} {title}"],
+  libBooksSearch: ["חיפוש לפי מספר, שם או קורא", "بحث بالرقم أو الاسم أو القارئ", "Search by number, title or reader"],
+  libAll: ["הכל", "الكل", "All"],
+  libOnShelf: ["על המדף", "على الرف", "On the shelf"],
+  libBookIsOut: ["בהשאלה", "معار", "Out"],
+  libBooksEmpty: ["אין עדיין ספרים ברשימה. מוסיפים מספר ושם, או מייבאים רשימה.", "لا توجد كتب بعد. أضيفوا رقماً واسماً أو استوردوا قائمة.", "No books yet. Add a number and a title, or import a list."],
+  libWithReader: ["אצל {name} עד {date}", "لدى {name} حتى {date}", "With {name} until {date}"],
+  libEditBook: ["עריכת ספר {n}", "تعديل الكتاب {n}", "Edit book {n}"],
+  libRemoveBook: ["הסרה מהרשימה", "إزالة من القائمة", "Remove from the list"],
+  libRemoveAgain: ["להסיר? לחיצה נוספת", "إزالة؟ اضغط مرة أخرى", "Remove? Tap again"],
+  libShowMore: ["עוד {n}", "{n} أخرى", "{n} more"],
+  libReadersTitle: ["הקוראים", "القرّاء", "Readers"],
+  libReadersCount: ["{n} קוראים · {out} עם ספרים · {late} באיחור", "{n} قرّاء · {out} لديهم كتب · {late} متأخرون", "{n} readers · {out} with books · {late} late"],
+  libReadersSearch: ["חיפוש לפי שם או טלפון", "بحث بالاسم أو الهاتف", "Search by name or phone"],
+  libWithBooks: ["עם ספרים", "لديهم كتب", "With books"],
+  libReadersEmpty: ["אין עדיין קוראים. רושמים קורא חדש בעמדה.", "لا يوجد قرّاء بعد. سجّلوا قارئاً جديداً في المحطة.", "No readers yet. Register a new reader at the station."],
+  readerFirst: ["שם פרטי", "الاسم الأول", "First name"],
+  readerLast: ["שם משפחה", "اسم العائلة", "Last name"],
+  readerBirth: ["תאריך לידה", "تاريخ الميلاد", "Date of birth"],
+  readerBornAge: ["נולד/ה {date} (גיל {age})", "مواليد {date} (العمر {age})", "Born {date} (age {age})"],
+  readerNoBirth: ["אין תאריך לידה", "لا يوجد تاريخ ميلاد", "No date of birth"],
+  readerLate: ["{n} באיחור מתוך {out}", "{n} متأخر من {out}", "{n} late of {out}"],
+  readerOut: ["{n} ספרים אצלו", "{n} كتب لديه", "{n} books out"],
+  readerNone: ["אין ספרים", "لا كتب", "No books"],
+  readerTotal: ["{n} השאלות בסך הכל", "{n} إعارات إجمالاً", "{n} loans in all"],
+  readerEdit: ["עריכת הפרטים של {name}", "تعديل تفاصيل {name}", "Edit {name}'s details"],
+  readerOpen: ["פתיחה בעמדה", "فتح في المحطة", "Open at the station"],
+  readerStaffPhone: ["מספרי הטלפון מוסתרים לעובדים.", "أرقام الهواتف مخفية للموظفين.", "Phone numbers are hidden from staff."],
+  readerNew: ["קורא חדש", "قارئ جديد", "New reader"],
+  readerBornShort: ["ת. לידה {date} · גיל {age}", "تاريخ الميلاد {date} · العمر {age}", "Born {date} · age {age}"],
+  libRemindTitle: ["תזכורות לקוראים", "تذكيرات للقرّاء", "Reminders to readers"],
+  libRemindIntro: ["הקורא מקבל הודעה בכרטיס שבארנק לפני שצריך להחזיר. בוחרים אילו תזכורות יוצאות ובאיזו שעה.", "يصل القارئ إشعار في بطاقة المحفظة قبل موعد الإرجاع. اختاروا التذكيرات ووقتها.", "Readers get a message on their wallet card before a book is due. Choose which reminders go out, and when."],
+  libRemindEarly: ["תזכורת מוקדמת", "تذكير مبكر", "Early reminder"],
+  libRemindDays: ["כמה ימים לפני", "كم يوماً قبل", "How many days before"],
+  libRemindDaysN: ["{n} ימים לפני", "قبل {n} أيام", "{n} days before"],
+  libRemindAt: ["בשעה", "الساعة", "at"],
+  libRemindTime: ["שעת התזכורת", "وقت التذكير", "Reminder time"],
+  libRemindDayBefore: ["יום לפני", "قبل يوم", "The day before"],
+  libRemindDay: ["ביום ההחזרה", "يوم الإرجاع", "On the return day"],
+  libRemindHint: ["השעות לפי שעון ישראל. שינוי לא שולח תזכורת שזמנה כבר עבר.", "الأوقات بتوقيت إسرائيل. التغيير لا يرسل تذكيراً فات وقته.", "Times are Israel time. A change never sends a reminder whose time has passed."],
+  libBookOrNo: ["מספר הספר או השם", "رقم الكتاب أو اسمه", "Book number or title"],
+  libBookOrNoPh: ["למשל 124 או הנסיך הקטן", "مثلاً 124 أو الأمير الصغير", "e.g. 124 or The Little Prince"],
+  libPickAnother: ["בחירת ספר אחר", "اختيار كتاب آخر", "Pick another book"],
+  libFromList: ["ספרים מהרשימה", "كتب من القائمة", "Books from the list"],
+  edit: ["עריכה", "تعديل", "Edit"],
   libSettings: ["הגדרות השאלה", "إعدادات الإعارة", "Loan settings"],
   libSetDays: ["ימי השאלה (ברירת מחדל)", "أيام الإعارة (افتراضي)", "Loan days (default)"],
   libSetExtDays: ["ימים בכל הארכה", "أيام كل تمديد", "Days per extension"],
@@ -1151,6 +1209,12 @@ Object.assign(words, {
   posOnlyNote: ["העסק מחובר לקופה: חותמות, קניות ומימוש נרשמים רק דרך הקופה. כאן רואים את מצב הכרטיס.", "المشروع مرتبط بالصندوق: الأختام والمشتريات والاستبدال تُسجَّل عبر الصندوق فقط. هنا ترى حالة البطاقة.", "This business is connected to its cashier: stamps, purchases and redemptions are recorded only through the cashier. Here you see the card."],
   err_pos_only: ["העסק מחובר לקופה, והכרטיסים מתעדכנים רק דרך הקופה.", "المشروع مرتبط بالصندوق، والبطاقات تتحدث عبر الصندوق فقط.", "This business is connected to its cashier; cards change only through the cashier."],
   err_bad_range: ["התאריכים לא תקינים. בוחרים תאריך התחלה לפני תאריך הסיום, עד שנה.", "التواريخ غير صحيحة. اختاروا تاريخ بداية قبل تاريخ النهاية، حتى سنة.", "Those dates are not valid. Pick a start before the end, up to a year."],
+  err_unknown_book: ["הספר לא נמצא ברשימה.", "الكتاب غير موجود في القائمة.", "That book isn't on the list."],
+  err_book_out: ["הספר הזה כבר בהשאלה. מחזירים אותו קודם.", "هذا الكتاب معار بالفعل. يُعاد أولاً.", "This book is already out. Return it first."],
+  err_book_number: ["מספר הספר לא תקין: אותיות, ספרות, נקודה, מקף או לוכסן, עד 20 תווים.", "رقم الكتاب غير صالح: حروف وأرقام ونقطة وشرطة أو خط مائل، حتى 20 حرفاً.", "Invalid book number: letters, digits, dot, dash or slash, up to 20 characters."],
+  err_book_number_taken: ["יש כבר ספר עם המספר הזה.", "يوجد كتاب بهذا الرقم.", "Another book already has this number."],
+  err_books_max: ["הגעתם למספר הספרים המרבי ברשימה.", "وصلتم إلى الحد الأقصى للكتب.", "The list is full."],
+  err_book_import_empty: ["לא נמצאו שורות עם מספר ושם.", "لم يتم العثور على أسطر برقم واسم.", "No lines with a number and a title."],
   err_bad_amount: ["הסכום לא תקין. כותבים מספר, למשל 45 או 45.90.", "المبلغ غير صحيح. اكتب رقماً، مثلاً 45 أو 45.90.", "That amount is not valid. Type a number, for example 45 or 45.90."],
   err_not_enough_balance: ["אין מספיק יתרה בכרטיס.", "الرصيد في البطاقة لا يكفي.", "There is not enough balance on the card."],
   err_below_minimum: ["היתרה עוד לא הגיעה לסכום המינימלי לשימוש.", "الرصيد لم يصل بعد إلى الحد الأدنى للاستعمال.", "The balance has not reached the minimum to use it yet."],
@@ -1507,21 +1571,27 @@ export function errorText(lang: Lang, code: string | undefined): string {
 }
 
 /** Language choice, remembered on this device, with page direction (RTL/LTR) kept in sync. */
-export function useLang() {
+/**
+ * `extra`: languages a screen adds to the site's own (the library's dashboard adds Arabic). When they go away (another
+ * business picked), a language that is no longer offered falls back to the region's.
+ */
+export function useLang(extra: SiteLang[] = []) {
   // Israel starts in Hebrew, abroad in English; abroad the site is English only (components/region-context.tsx).
   const region = useRegion();
-  const allowed: SiteLang[] = region.intl ? ["en"] : LANGS;
+  const allowed: SiteLang[] = region.intl ? ["en"] : [...LANGS, ...extra.filter((l) => !LANGS.includes(l))];
+  const extraKey = extra.join(",");
   const [lang, setLangState] = useState<SiteLang>(region.lang);
   useEffect(() => {
     try {
       // A ?lang= link (for example from the Arabic marketing page) wins over the saved choice.
       const fromUrl = new URLSearchParams(window.location.search).get("lang");
-      const saved = fromUrl && LANGS.includes(fromUrl as SiteLang) ? fromUrl : localStorage.getItem("perkly-language");
+      const saved = fromUrl && allowed.includes(fromUrl as SiteLang) ? fromUrl : localStorage.getItem("perkly-language");
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the browser after hydration (the server can't see it)
       if (saved && allowed.includes(saved as SiteLang)) setLangState(saved as SiteLang);
+      else setLangState((cur) => (allowed.includes(cur) ? cur : region.lang));
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [extraKey]);
   useEffect(() => {
     document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
     document.documentElement.lang = lang;

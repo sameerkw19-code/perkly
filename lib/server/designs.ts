@@ -11,11 +11,14 @@ type BusinessLike = { id: string; name: string; reward: string; color: string };
 
 export async function publishedDesign(db: D1Database, businessId: string): Promise<{ design: Design; version: number; published: string } | null> {
   const row = await db
-    .prepare("SELECT data, version, published FROM card_designs WHERE business = ? ORDER BY version DESC LIMIT 1")
+    .prepare(
+      `SELECT d.data, d.version, d.published, (SELECT program FROM businesses WHERE id = d.business) AS program
+       FROM card_designs d WHERE d.business = ? ORDER BY d.version DESC LIMIT 1`,
+    )
     .bind(businessId)
-    .first<{ data: string; version: number; published: string }>();
+    .first<{ data: string; version: number; published: string; program: string | null }>();
   if (!row) return null;
-  const design = sanitizeDesign(JSON.parse(row.data));
+  const design = sanitizeDesign(JSON.parse(row.data), row.program === "library");
   return design ? { design, version: row.version, published: row.published } : null;
 }
 

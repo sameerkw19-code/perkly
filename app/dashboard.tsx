@@ -12,7 +12,7 @@ import { BookingDesk } from "../components/booking-desk";
 import { VetDesk, VetFile } from "../components/vet";
 import { SimpleSettingsPanel, SimpleStation } from "../components/simple-station";
 import { isSimple, simpleFace, type SimpleProgram } from "../lib/programs";
-import type { Loan } from "../lib/library";
+import { ageOn, ilDay, israelDate as israelDay, type Loan } from "../lib/library";
 import { parseServices } from "../lib/calendar";
 import {
   Activity, AlertTriangle, Trash2, Cake, Check, Copy, CreditCard, Download, Gift, LayoutDashboard, Link2, LogOut, Minus, Plus, QrCode,
@@ -42,7 +42,7 @@ type Role = "owner" | "staff";
 type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust?: number; reward_mode?: "bank" | "block"; reward_expiry_days?: number; birthdays?: number; social?: Social; program?: "stamps" | "cashback" | "average" | "appointments" | "library" | SimpleProgram; cashback_bp?: number; cashback_min?: number; currency?: string; avg_cap?: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: "none" | "stamps" | "points" | "cashback"; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number;
   pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; booking_on?: number; booking_key?: string | null; vet_on?: number };
 type CardState = { id: string; name: string; stamps: number; target: number; rewardReady: boolean; rewards?: number; nextExpiry?: string | null; phone?: string; balance?: number; roundTotal?: number; rewardValue?: number | null; apptAt?: string | null; loans?: Loan[];
-  passLeft?: number; passUntil?: string | null; dueDate?: string | null; dueLabel?: string | null; couponUsed?: string | null; monthCount?: number };
+  passLeft?: number; passUntil?: string | null; dueDate?: string | null; dueLabel?: string | null; couponUsed?: string | null; monthCount?: number; lastName?: string | null; birthDate?: string | null };
 type Data = {
   me: { name: string; email: string };
   /** Perkly (a platform admin): manages the card, settings and team of any business. */
@@ -114,7 +114,9 @@ type Modal =
   | { type: "greet"; customer: CustomerRow };
 
 export default function Dashboard() {
-  const { lang, setLang, t, dir } = useLang();
+  // The library's dashboard can also be in Arabic (the rest of the site is Hebrew and English for now).
+  const [extraLangs, setExtraLangs] = useState<SiteLang[]>([]);
+  const { lang, setLang, t, dir, langs } = useLang(extraLangs);
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState("");
   const [businessId, setBusinessId] = useState<string | null>(null);
@@ -283,6 +285,11 @@ export default function Dashboard() {
 
   const role = data?.role;
   const b = data?.business;
+  const libraryArabic = b?.program === "library";
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the business picked
+    setExtraLangs(libraryArabic ? ["ar"] : []);
+  }, [libraryArabic]);
   const isOwner = role === "owner";
   // Owners: reports, customers and the staff station. The card design, settings and team are managed by
   // Perkly (a platform admin), who sees those screens too.
@@ -317,7 +324,7 @@ export default function Dashboard() {
     return (
       <div className="center-page" dir={dir}>
         <div className="onboarding">
-          <div className="auth-top"><Brand /><LangSwitch lang={lang} setLang={setLang} /></div>
+          <div className="auth-top"><Brand /><LangSwitch lang={lang} setLang={setLang} langs={langs} /></div>
           <span className="welcome-icon"><Store size={38} /></span>
           <h2>{t("welcome")}</h2>
           <p>{t("welcomeHint")}</p>
@@ -389,7 +396,7 @@ export default function Dashboard() {
                 {data.memberships.map((m) => <option key={m.business} value={m.business}>{m.businessName}</option>)}
               </select>
             )}
-            <LangSwitch lang={lang} setLang={setLang} />
+            <LangSwitch lang={lang} setLang={setLang} langs={langs} />
             {isOwner && <a className="icon-btn mobile-only" href="/billing" aria-label={t("billingLink")} title={t("billingLink")}><CreditCard size={16} /></a>}
             <button className="icon-btn mobile-only" aria-label={t("signOut")} title={t("signOut")} onClick={signOut}><LogOut size={16} /></button>
           </div>
@@ -636,7 +643,8 @@ export default function Dashboard() {
 
           {/* The library: every book out now (late first); the owner also sets the loan rules. */}
           {view === "books" && b.program === "library" && (
-            <LibraryDesk business={b} owner={isOwner} t={t} lang={lang} call={call} reload={load} />
+            <LibraryDesk business={b} owner={isOwner} t={t} lang={lang} call={call} reload={load}
+              openReader={async (id) => { const r = await call({ action: "reader_card", customer: id }); if (r?.card) { setStationPick(r.card as CardState); setView("station"); } }} />
           )}
 
           {view === "team" && isOwner && manage && (
@@ -698,21 +706,38 @@ export default function Dashboard() {
               <form onSubmit={async (e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
-                const r = await call({ action: "register_customer", name: form.get("name"), phone: form.get("phone"), birthday: birthdayFromParts(form.get("bday"), form.get("bmonth")) });
+                const reader = b.program === "library";
+                const fullName = reader ? `${String(form.get("firstName")).trim()} ${String(form.get("lastName")).trim()}` : String(form.get("name"));
+                const r = await call(reader
+                  ? { action: "register_customer", firstName: form.get("firstName"), lastName: form.get("lastName"), phone: form.get("phone"), birthDate: form.get("birthDate") }
+                  : { action: "register_customer", name: form.get("name"), phone: form.get("phone"), birthday: birthdayFromParts(form.get("bday"), form.get("bmonth")) });
                 if (r) {
                   load();
                   // Clinics: straight on to booking the new customer's appointment.
                   const book = b.program === "appointments"
                     ? { id: r.id as string, name: String(form.get("name")), stamps: 0, target: b.target, rewards: 0, rewardReady: false, phone: String(form.get("phone")), apptAt: null }
                     : undefined;
-                  setModal({ type: "link", url: r.cardUrl, title: String(form.get("name")), book });
+                  setModal({ type: "link", url: r.cardUrl, title: fullName, book });
                 }
               }}>
                 <span className="modal-icon"><Plus /></span>
-                <h2>{t("newCustomer")}</h2>
-                <label>{t("name")}<input name="name" required maxLength={80} autoFocus /></label>
-                <label>{t("phone")}<input name="phone" type="tel" required maxLength={20} dir="ltr" placeholder={t("phoneHint")} /></label>
-                {b.birthdays !== 0 && <BirthdayFields t={t} hint={false} />}
+                <h2>{b.program === "library" ? t("readerNew") : t("newCustomer")}</h2>
+                {b.program === "library" ? (
+                  <>
+                    <div className="form-row-2">
+                      <label>{t("readerFirst")}<input name="firstName" required maxLength={40} autoFocus /></label>
+                      <label>{t("readerLast")}<input name="lastName" required maxLength={40} /></label>
+                    </div>
+                    <label>{t("phone")}<input name="phone" type="tel" required maxLength={20} dir="ltr" placeholder={t("phoneHint")} /></label>
+                    <label>{t("readerBirth")}<input name="birthDate" type="date" required min="1900-01-01" max={todayIsrael()} /></label>
+                  </>
+                ) : (
+                  <>
+                    <label>{t("name")}<input name="name" required maxLength={80} autoFocus /></label>
+                    <label>{t("phone")}<input name="phone" type="tel" required maxLength={20} dir="ltr" placeholder={t("phoneHint")} /></label>
+                    {b.birthdays !== 0 && <BirthdayFields t={t} hint={false} />}
+                  </>
+                )}
                 <p className="form-hint">{t("privacy")} {t("phoneNotVerified")}</p>
                 <div className="form-actions">
                   <button className="btn primary" disabled={busy}>{t("save")}</button>
@@ -907,6 +932,11 @@ function groupEvents(events: EventRow[]): EventRow[] {
   return out;
 }
 
+/** Today in Israel, "YYYY-MM-DD" (read in handlers and render of forms that open on demand). */
+function todayIsrael(): string {
+  return israelDay(new Date());
+}
+
 function EventList({ events, t, lang, currency = "ILS" }: { events: EventRow[]; t: T; lang: string; currency?: string }) {
   const fmt = (minor: number) => formatMoney(Math.abs(minor), currency === "USD" ? "USD" : "ILS", lang);
   // Balance card entries: the purchase and what it added, the amount used, or a correction.
@@ -926,7 +956,7 @@ function EventList({ events, t, lang, currency = "ILS" }: { events: EventRow[]; 
             <small>
               {e.kind === "earn" || e.kind === "spend" || e.kind === "balance_adjust" ? <Num>{money(e)}</Num>
                 // The appointments card: what happened, and for a new appointment its day and time.
-                : e.kind === "appt" || e.kind === "appt_cancel" || e.kind === "visit" ? <>{t("ev_" + e.kind)}{e.kind === "appt" && e.note ? <> · <bdi>{formatAppt(e.note, lang)}</bdi></> : null}</>
+                : e.kind === "appt" || e.kind === "appt_cancel" || e.kind === "visit" || e.kind === "loan" || e.kind === "return" || e.kind === "renew" ? <>{t("ev_" + e.kind)}{e.kind === "appt" && e.note ? <> · <bdi>{formatAppt(e.note, lang)}</bdi></> : null}</>
                 : <>{t("ev_" + e.kind)} <Num>{e.delta > 0 ? "+" + e.delta : e.delta}</Num></>}
               {e.actor_name ? " · " + t("by", { name: e.actor_name }) : ""}
               {e.branch_name ? " · " + e.branch_name : ""}
@@ -1423,6 +1453,7 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
         <div className="sx-who-text">
           <strong>{selected.name}</strong>
           {selected.phone && <small dir="ltr">{selected.phone}</small>}
+          {library && selected.birthDate && <small>{t("readerBornShort", { date: ilDay(`${selected.birthDate}T12:00:00Z`), age: ageOn(selected.birthDate, todayIsrael()) })}</small>}
         </div>
         {/* The vet's pet file for this client (when Perkly switched it on). */}
         {business.vet_on ? <button className={"btn small " + (petsOpen ? "primary" : "soft")} aria-expanded={petsOpen} onClick={() => setPetsOpen(!petsOpen)}><PawPrint size={16} />{t("vet_file")}</button> : null}
