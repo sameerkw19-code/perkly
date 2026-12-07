@@ -213,10 +213,10 @@ export async function queueBirthdays(db: D1Database, today: { md: string; year: 
 }
 
 type OutboxRow = {
-  id: string; business: string; customer: string; kind: "welcome" | "birthday" | "special" | "sync" | "missyou" | "appt" | "lib"; campaign: string | null; attempts: number; origin: string | null;
+  id: string; business: string; customer: string; kind: "welcome" | "birthday" | "special" | "sync" | "missyou" | "appt" | "lib" | "gift"; campaign: string | null; attempts: number; origin: string | null;
   name: string; stamps: number; target: number; scan_code: string; google_wallet: string | null; archived: string | null;
   b_name: string; b_reward: string; b_color: string; reward_mode: string; b_archived: string | null; suspended: string | null;
-  special_text: string | null; special_canceled: string | null; appt_msg: string | null; lib_msg: string | null;
+  special_text: string | null; special_canceled: string | null; appt_msg: string | null; lib_msg: string | null; gift_msg: string | null;
 };
 
 /** Sends due outbox messages, oldest first. Returns how many were handled. */
@@ -224,7 +224,7 @@ export async function drainOutbox(db: D1Database, config: WalletConfig, nowIso: 
   const due = await db
     .prepare(
       `SELECT o.id, o.business, o.customer, o.kind, o.campaign, o.attempts, o.origin,
-         c.name, c.stamps, c.target, c.scan_code, c.google_wallet, c.archived, c.appt_msg, c.lib_msg,
+         c.name, c.stamps, c.target, c.scan_code, c.google_wallet, c.archived, c.appt_msg, c.lib_msg, c.gift_msg,
          b.name AS b_name, b.reward AS b_reward, b.color AS b_color, b.reward_mode, b.archived AS b_archived, b.suspended,
          s.text AS special_text, s.canceled AS special_canceled
        FROM wallet_outbox o JOIN customers c ON c.id = o.customer JOIN businesses b ON b.id = o.business
@@ -286,6 +286,8 @@ export async function drainOutbox(db: D1Database, config: WalletConfig, nowIso: 
       o.kind === "appt" ? { kind: "special", name: o.name, text: o.appt_msg ?? "" }
       // The library: a reserved book is back (the message was written when it came back).
       : o.kind === "lib" ? { kind: "special", name: o.name, text: o.lib_msg ?? "" }
+      // A gift from the owner: its message was written when it was given.
+      : o.kind === "gift" ? { kind: "special", name: o.name, text: o.gift_msg ?? "" }
       : o.kind === "special" ? { kind: "special", name: o.name, text: o.special_text ?? "" }
       : o.kind === "birthday" ? { kind: "birthday", name: o.name, gift: design.birthdayGift }
       : o.kind === "missyou" ? { kind: "missyou", name: o.name }

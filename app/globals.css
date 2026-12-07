@@ -1611,3 +1611,13 @@ html,body{overflow-x:clip}
 .app.mylib .stock-feed li { background: #f7f1fc; }
 .auth-page.mylib-auth .btn.primary { background: #481060; border-color: #481060; }
 .auth-page.mylib-auth .btn.soft { background: #f3ecfa; color: #481060; }
+/* The owner's gift on a balance or points card (station). */
+.gift-open { margin-inline: auto; }
+.gift-panel { justify-items: stretch; border-color: #c9b8ff; background: #faf8ff; }
+.gift-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gift-head h3 { margin: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 16px; }
+.gift-panel .cb-amount { justify-self: center; }
+.gift-text { display: grid; gap: 4px; width: 100%; }
+.gift-text textarea { width: 100%; resize: vertical; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line, #e5e5e5); }
+.gift-preview { margin: 0; padding: 10px 12px; border-radius: 12px; background: #fff; border: 1px solid #ece6ff; font-size: 14px; line-height: 1.5; }
+.gift-panel .form-actions { justify-content: center; }

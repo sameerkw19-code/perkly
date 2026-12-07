@@ -23,7 +23,7 @@ export const metadata = { robots: { index: false }, title: "Perkly · ניהול
 
 const KIND_LABEL: Record<string, string> = {
   stamp: "חותמת", redeem: "מימוש הטבה", adjust: "תיקון ידני",
-  earn: "קנייה (צבירה)", spend: "שימוש ביתרה", balance_adjust: "תיקון יתרה",
+  earn: "קנייה (צבירה)", spend: "שימוש ביתרה", balance_adjust: "תיקון יתרה", gift: "מתנה",
 };
 const ACTOR_LABEL: Record<string, string> = { owner: "בעלים", staff: "עובד", pos: "קופה" };
 const ROLE_LABEL: Record<string, string> = { owner: "בעלים", staff: "עובד" };

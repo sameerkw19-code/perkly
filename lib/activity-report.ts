@@ -27,7 +27,7 @@ export function reportRange(from: string | null, to: string | null, now = new Da
 }
 
 /** Actions that have a label (ev_<kind> in lib/i18n.ts). */
-export const KINDS = ["stamp", "redeem", "adjust", "referral", "visit", "appt", "appt_cancel", "loan", "return", "renew", "earn", "load", "spend", "balance_adjust"] as const;
+export const KINDS = ["stamp", "redeem", "adjust", "referral", "visit", "appt", "appt_cancel", "loan", "return", "renew", "earn", "load", "spend", "balance_adjust", "gift"] as const;
 
 /** The label key for an action, or null for one without a label (shown by its own name). */
 export function kindKey(kind: string): string | null {

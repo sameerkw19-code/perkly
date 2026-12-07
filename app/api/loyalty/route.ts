@@ -51,7 +51,7 @@ function validTarget(v: unknown, program?: string): v is number {
 
 async function loadBusiness(db: D1Database, id: string) {
   const row = await db
-    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, loan_remind, loan_max_books, loan_block_late, hold_days, lib_until, lib_after, lib_frozen, pass_size, pass_days, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours FROM businesses WHERE id = ?")
+    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, loan_remind, loan_max_books, loan_block_late, hold_days, lib_until, lib_after, lib_frozen, pass_size, pass_days, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours, gift_text FROM businesses WHERE id = ?")
     .bind(id)
     .first<Omit<Business, "social"> & { social: string | null }>();
   return row ? { ...row, social: parseSocial(row.social) } : null;
@@ -447,7 +447,7 @@ export async function POST(request: Request) {
   // - No subscription: free up to FREE_CUSTOMERS customers; beyond that no new stamps, adjustments or customers.
   // - Suspended by a platform admin: nothing changes except redeeming, looking up and removing customers.
   const action = String(p.action);
-  const SUB_GATED = ["stamp", "adjust", "register_customer", "purchase", "adjust_balance"];
+  const SUB_GATED = ["stamp", "adjust", "register_customer", "purchase", "adjust_balance", "gift"];
 // Closed while a library's contract is frozen or over (returns and looking things up still work).
 const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_import", "hold_add", "family_add", "stock_start", "stock_seen"];
   const ALLOWED_WHILE_SUSPENDED = ["lookup", "redeem", "spend", "archive_customer"];
@@ -720,6 +720,7 @@ const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_impo
     case "purchase":
     case "spend":
     case "adjust_balance":
+    case "gift":
     case "appt_set":
     case "appt_clear":
     case "visit":
