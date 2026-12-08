@@ -1621,3 +1621,24 @@ html,body{overflow-x:clip}
 .gift-text textarea { width: 100%; resize: vertical; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line, #e5e5e5); }
 .gift-preview { margin: 0; padding: 10px 12px; border-radius: 12px; background: #fff; border: 1px solid #ece6ff; font-size: 14px; line-height: 1.5; }
 .gift-panel .form-actions { justify-content: center; }
+
+/* My Library on a phone: the bottom bar shows four screens and "More" (the rest in a sheet above it),
+   the library's mark moves to the top bar, and the home tiles are compact with the number under its label. */
+.nav-more, .nav-sheet, .nav-sheet-backdrop, .mylib-top-mark { display: none; }
+.mylib-tile strong { direction: inherit; unicode-bidi: isolate; }
+@media (max-width: 760px) {
+  .app.mylib .sidebar .mylib-brand, .app.mylib .nav-extra { display: none; }
+  .app.mylib .nav-more { display: flex; }
+  .mylib-top-mark { display: inline-block; width: 28px; height: 28px; object-fit: contain; vertical-align: middle; margin-inline-end: 8px; }
+  .app.mylib .breadcrumb { display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav-sheet-backdrop { display: block; position: fixed; inset: 0 0 67px; border: 0; padding: 0; background: rgba(36, 16, 52, .35); cursor: pointer; }
+  .nav-sheet { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; position: fixed; inset-inline: 0; bottom: 67px;
+    padding: 14px max(12px, env(safe-area-inset-left, 0px)) 14px max(12px, env(safe-area-inset-right, 0px)); background: #fff; border-radius: 18px 18px 0 0;
+    box-shadow: 0 -8px 28px rgba(36, 16, 52, .16); max-height: calc(100dvh - 140px); overflow-y: auto; }
+  .nav-sheet .nav-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 74px; padding: 10px 6px;
+    border-radius: 12px; font-size: 13px; line-height: 1.25; text-align: center; background: #faf7fd; }
+  .app.mylib .nav-sheet .nav-item.selected { background: #f3ecfa; color: #481060; font-weight: 700; }
+  .mylib-tiles { gap: 10px; }
+  .mylib-tile { padding: 12px 14px; }
+  .mylib-tile strong { font-size: 26px; margin: 6px 0 0; }
+}

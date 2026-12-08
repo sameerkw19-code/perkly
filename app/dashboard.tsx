@@ -21,7 +21,7 @@ import {
   Activity, AlertTriangle, Trash2, Cake, Check, Copy, CreditCard, Download, Gift, LayoutDashboard, Link2, LogOut, Minus, Plus, QrCode,
   ChevronRight, History, Palette, RefreshCw, RotateCcw, ScanLine, Search, Settings, Share2, Store, UserPlus, Users, UserRound, X,
   Phone, MapPin, Megaphone, BarChart3, CalendarDays, CalendarCheck, BookOpen, PawPrint, Clock, ListOrdered, Undo2, Library, Bookmark, ClipboardCheck, Settings2,
-  type LucideIcon,
+  MoreHorizontal, type LucideIcon,
 } from "lucide-react";
 import type { Design } from "../lib/design";
 import { averageReward, earnFor, formatMoney, parseAmount, pctLabel } from "../lib/cashback.ts";
@@ -128,6 +128,7 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
   const [days] = useState<string>("30");
   const [branchView, setBranchView] = useState<string>("");
   const [view, setView] = useState(libMode ? "lib_home" : "overview");
+  const [moreOpen, setMoreOpen] = useState(false);
   // "/#design" opens the card editor (link from the sign-up flow); the admin control center links to every screen.
   // Opened from the admin's build steps: a link back to them on every screen.
   const [fromAdmin, setFromAdmin] = useState(false);
@@ -323,6 +324,11 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
        ...(manage ? [[Palette, "design"], [UserPlus, "team"], [Settings, "settings"]] as [LucideIcon, string][] : data?.canDesign ? [[Palette, "design"]] as [LucideIcon, string][] : [])]
     : [[ScanLine, "station"], [Undo2, "lib_return"], [BookOpen, "lib_loans"], [Library, "lib_books"], [Users, "lib_readers"], [Bookmark, "lib_holds"], [ClipboardCheck, "lib_stock"]];
   const shownNav = libMode ? libNav : nav;
+  // My Library has many screens: on a phone the bottom bar shows the first few and "More" opens the rest.
+  const PHONE_NAV = 4;
+  const phoneMore = libMode && shownNav.length > PHONE_NAV + 1;
+  const extraOn = phoneMore && shownNav.slice(PHONE_NAV).some(([, key]) => key === view);
+  const openView = (key: string) => { setView(key); setQuery(""); setMoreOpen(false); load(); };
   /** A screen's name: the desk is the library's lending desk in My Library. */
   const viewName = (key: string) => (libMode && key === "station" ? t("lib_station") : t(key));
   const openReaderCard = async (id: string) => {
@@ -395,13 +401,31 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
           <span className="mini-logo" style={{ background: b.color, color: "white" }}>{b.name.charAt(0)}</span>
           <div><strong>{b.name}</strong><small>{isOwner ? t("roleOwner") : t("roleStaff")}</small></div>
         </div>
-        <nav style={{ "--nav-count": shownNav.length } as React.CSSProperties}>
-          {shownNav.map(([Icon, key]) => (
-            <button key={key} className={"nav-item" + (view === key ? " selected" : "")} onClick={() => { setView(key); setQuery(""); load(); }}>
+        <nav style={{ "--nav-count": phoneMore ? PHONE_NAV + 1 : shownNav.length } as React.CSSProperties}>
+          {shownNav.map(([Icon, key], i) => (
+            <button key={key} className={"nav-item" + (view === key ? " selected" : "") + (phoneMore && i >= PHONE_NAV ? " nav-extra" : "")} onClick={() => openView(key)}>
               <Icon size={18} /><span className="nav-long">{viewName(key)}</span><span className="nav-short">{t((libMode ? "navShortLib_" : "navShort_") + key)}</span>{view === key && <span className="nav-dot" />}
             </button>
           ))}
+          {/* The phone's bottom bar has room for a few screens: the rest open from "More". */}
+          {phoneMore && (
+            <button type="button" className={"nav-item nav-more" + (moreOpen || extraOn ? " selected" : "")} aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+              <MoreHorizontal size={18} /><span className="nav-short">{t("navMore")}</span>
+            </button>
+          )}
         </nav>
+        {phoneMore && moreOpen && (
+          <>
+            <button type="button" className="nav-sheet-backdrop" aria-label={t("close")} onClick={() => setMoreOpen(false)} />
+            <div className="nav-sheet" role="dialog" aria-label={t("navMore")}>
+              {shownNav.slice(PHONE_NAV).map(([Icon, key]) => (
+                <button key={key} type="button" className={"nav-item" + (view === key ? " selected" : "")} onClick={() => openView(key)}>
+                  <Icon size={20} /><span>{viewName(key)}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <div className="side-bottom">
           <div className="profile"><span>{data.me.name.charAt(0)}</span><div><strong>{data.me.name}</strong><small dir="ltr">{shownEmail(data.me.email)}</small></div></div>
           {isOwner && manage && !libMode && <a className="text-btn" href={`/billing?b=${encodeURIComponent(b.id)}`}><CreditCard size={15} />{t("billingLink")}</a>}
@@ -412,7 +436,12 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
 
       <div className="shell">
         <header className="topbar">
-          <div className="breadcrumb">{b.name}<span>/</span>{viewName(view)}</div>
+          <div className="breadcrumb">
+            {/* On a phone the bottom bar has no room for My Library's name: its mark sits here. */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- a small static mark */}
+            {libMode && <img className="mylib-top-mark" src="/library/mark.png" alt={t("myLibrary")} width={28} height={28} />}
+            {b.name}<span>/</span>{viewName(view)}
+          </div>
           <div className="top-actions">
             {data.memberships.length > 1 && (
               <select aria-label={t("choose")} value={b.id} onChange={(e) => { setBusinessId(e.target.value); setStationPick(null); }}>
