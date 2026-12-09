@@ -1,4 +1,4 @@
-import { assetIds, cardLang, defaultDesign, noticeOn, noticeText, sanitizeDesign, textsFor, walletStampPicture, type AssetMeta, type Design, type Lang, type StampNotice } from "../design";
+import { arabicProgram, assetIds, cardLang, defaultDesign, noticeOn, noticeText, sanitizeDesign, textsFor, walletStampPicture, type AssetMeta, type Design, type Lang, type StampNotice } from "../design";
 import { parseSocial, passLinks } from "../social";
 
 /** Google Wallet language tags for each card language. */
@@ -18,7 +18,7 @@ export async function publishedDesign(db: D1Database, businessId: string): Promi
     .bind(businessId)
     .first<{ data: string; version: number; published: string; program: string | null }>();
   if (!row) return null;
-  const design = sanitizeDesign(JSON.parse(row.data), row.program === "library");
+  const design = sanitizeDesign(JSON.parse(row.data), arabicProgram(row.program));
   return design ? { design, version: row.version, published: row.published } : null;
 }
 

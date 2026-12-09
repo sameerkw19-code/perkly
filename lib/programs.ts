@@ -6,10 +6,12 @@
 //   service    — a periodic service: the next service date on the card, reminders a month and a week before
 //   coupon     — a one-time coupon: everyone who joins from the campaign link gets it once, until a date
 //   attendance — classes: lessons attended this month, and the next payment date with a reminder the day before
+//   events     — a club for events: the member's next event (date, time, places), the card's code is the entry (lib/events.ts)
 import { israelTime } from "./appointment.ts";
+import { eventFace, type NextBooking } from "./events.ts";
 import { addDays, israelDate } from "./library.ts";
 
-export const SIMPLE_PROGRAMS = ["pass", "gift", "club", "service", "coupon", "attendance"] as const;
+export const SIMPLE_PROGRAMS = ["pass", "gift", "club", "service", "coupon", "attendance", "events"] as const;
 export type SimpleProgram = (typeof SIMPLE_PROGRAMS)[number];
 export const isSimple = (p: unknown): p is SimpleProgram => (SIMPLE_PROGRAMS as readonly string[]).includes(p as string);
 
@@ -24,6 +26,8 @@ export const PASS_LOW = 2;
 export type SimpleState = {
   pass_left?: number; pass_until?: string | null; balance?: number; due_date?: string | null; due_label?: string | null;
   coupon_used?: string | null; month_count?: number;
+  /** The events card: the member's next booking (read by simpleFaceFor). */
+  ev?: NextBooking | null;
 };
 export type SimpleSettings = { club_pct?: number; coupon_until?: string | null; reward?: string };
 
@@ -129,6 +133,8 @@ export function simpleFace(program: SimpleProgram, s: SimpleState, set: SimpleSe
         value: String(s.month_count ?? 0),
         sub: s.due_date ? fill(w.attendPay, { d: shortDate(s.due_date, today) }) : w.attendNoPay,
       };
+    case "events":
+      return eventFace(s.ev ?? null, lang);
   }
 }
 
@@ -190,6 +196,7 @@ export function sampleFace(program: SimpleProgram, lang: string, money: (cents: 
   const state: SimpleState = {
     pass_left: 7, pass_until: addDays(today, 60), balance: 15000, due_date: program === "attendance" ? addDays(today, 12) : addMonths(today, 3),
     due_label: null, coupon_used: null, month_count: 6,
+    ev: program === "events" ? { title: lang === "ar" ? "أمسية موسيقية" : lang === "he" ? "ערב מוזיקה" : "Music night", at: new Date(Date.parse(addDays(today, 9) + "T18:00:00Z")).toISOString(), seats: 2, status: "confirmed" } : null,
   };
   return simpleFace(program, state, set, lang, money, now);
 }

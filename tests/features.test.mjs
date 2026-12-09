@@ -1281,3 +1281,68 @@ test("gift wording is cleaned and capped", () => {
   assert.equal(pointsText(100, "he"), "100 נקודות");
   assert.equal(pointsText(1, "en"), "1 point");
 });
+
+test("events card: an event from the form, places, the waiting list in order, and the door", async () => {
+  const { cleanEvent, cleanSeats, newStatus, promotions, doorVerdict, atTheDoor, eventFace, evMessage, remindDue } = await import("../lib/events.ts");
+  const ok = cleanEvent({ title: "  أمسية   موسيقية ", date: "2026-12-24", time: "20:00", place: "قاعة جسور", seats: "120", price: "50 ₪", perBooking: "" });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.event.title, "أمسية موسيقية");
+  assert.equal(ok.event.seats, 120);
+  assert.equal(ok.event.perBooking, 10);
+  assert.equal(ok.startsAt, "2026-12-24T18:00:00.000Z");
+  assert.equal(cleanEvent({ title: "", date: "2026-12-24", time: "20:00" }).code, "ev_title");
+  assert.equal(cleanEvent({ title: "x", date: "2026-02-30", time: "20:00" }).code, "ev_when");
+  assert.equal(cleanEvent({ title: "x", date: "2026-12-24", time: "20:00", seats: -3 }).code, "ev_seats");
+  assert.equal(cleanEvent({ title: "x", date: "2026-12-24", time: "20:00", seats: "" }).event.seats, 0);
+  assert.equal(cleanSeats(3, 10), 3);
+  assert.equal(cleanSeats("4", 10), 4);
+  assert.equal(cleanSeats(11, 10), null);
+  assert.equal(cleanSeats(0, 10), null);
+  // Where a booking goes.
+  assert.equal(newStatus(10, 6, 4, true), "unpaid");
+  assert.equal(newStatus(10, 6, 4, false), "confirmed");
+  assert.equal(newStatus(10, 6, 4, true, true), "confirmed");
+  assert.equal(newStatus(10, 7, 4, true), "waiting");
+  assert.equal(newStatus(10, 2, 1, true, false, 1), "waiting", "someone already waits: no jumping the line");
+  assert.equal(newStatus(0, 999, 5, false), "confirmed", "no limit");
+  // The line keeps its order.
+  const line = [{ id: "a", seats: 2 }, { id: "b", seats: 5 }, { id: "c", seats: 1 }];
+  assert.deepEqual(promotions(10, 6, line), ["a"]);
+  assert.deepEqual(promotions(10, 3, line), ["a", "b"]);
+  assert.deepEqual(promotions(10, 2, line), ["a", "b", "c"]);
+  assert.deepEqual(promotions(0, 50, line), ["a", "b", "c"]);
+  // The door.
+  assert.equal(doorVerdict({ status: "confirmed", entered: null }), "ok");
+  assert.equal(doorVerdict({ status: "confirmed", entered: "2026-12-24T18:05:00Z" }), "entered");
+  assert.equal(doorVerdict({ status: "unpaid", entered: null }), "unpaid");
+  assert.equal(doorVerdict({ status: "waiting", entered: null }), "waiting");
+  const at = "2026-12-24T18:00:00.000Z";
+  assert.equal(atTheDoor(at, new Date("2026-12-24T09:00:00Z")), true);
+  assert.equal(atTheDoor(at, new Date("2026-12-23T09:00:00Z")), false);
+  assert.equal(atTheDoor(at, new Date("2026-12-25T01:00:00Z")), true);
+  assert.equal(atTheDoor(at, new Date("2026-12-25T03:00:00Z")), false);
+  // The card's face, in Arabic.
+  assert.deepEqual(eventFace(null, "ar"), { label: "عضو النادي", value: "لا توجد فعالية محجوزة", sub: "الفعاليات القادمة في البطاقة" });
+  const f = eventFace({ title: "أمسية موسيقية", at, seats: 3, status: "confirmed" }, "ar");
+  assert.equal(f.label, "أمسية موسيقية");
+  assert.match(f.value, /24\.12 · 20:00$/);
+  assert.equal(f.sub, "3 مقاعد · أظهر الرمز عند المدخل");
+  assert.equal(eventFace({ title: "x", at, seats: 1, status: "unpaid" }, "ar").sub, "بانتظار الدفع · مقعد واحد");
+  assert.equal(eventFace({ title: "x", at, seats: 2, status: "waiting", place: 3 }, "ar").sub, "قائمة الانتظار، رقم 3");
+  assert.match(evMessage("promoted", "ar", { biz: "جسور", title: "أمسية", at, priced: true }), /^جسور: تحرّر مكان! أمسية، .*24\.12 · 20:00\. الحجز بانتظار الدفع\.$/);
+  assert.match(evMessage("remind", "ar", { biz: "جسور", title: "أمسية", at }), /^جسور: تذكير، أمسية غداً، /);
+  assert.equal(remindDue(at, new Date("2026-12-23T19:00:00Z")), true);
+  assert.equal(remindDue(at, new Date("2026-12-23T17:00:00Z")), false);
+  assert.equal(remindDue(at, new Date("2026-12-24T18:30:00Z")), false);
+});
+
+test("events card: one of the card types, and its screens may be in Arabic", async () => {
+  const { isSimple, simpleFace } = await import("../lib/programs.ts");
+  const { arabicProgram, sanitizeLangs } = await import("../lib/design.ts");
+  assert.equal(isSimple("events"), true);
+  assert.equal(simpleFace("events", {}, {}, "ar", String).value, "لا توجد فعالية محجوزة");
+  assert.equal(arabicProgram("events"), true);
+  assert.equal(arabicProgram("club"), false);
+  assert.deepEqual(sanitizeLangs(["ar"], true), ["ar"]);
+  assert.deepEqual(sanitizeLangs(["ar"], false), ["he"]);
+});

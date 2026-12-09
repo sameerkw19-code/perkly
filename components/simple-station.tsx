@@ -7,6 +7,7 @@
 //   service    — the next service date: "done today" (next one in N months) or a chosen date and name
 //   coupon     — use the coupon (once, until its date)
 //   attendance — mark a lesson; the next payment date
+//   events     — the door: may the member come in (components/events-door.tsx)
 
 import { useState } from "react";
 import { Check, CalendarClock, Gift, Minus, Plus, RotateCcw, Settings2, Ticket } from "lucide-react";
@@ -16,6 +17,7 @@ import type { SiteLang } from "../lib/i18n-types";
 import { formatMoney } from "../lib/cashback";
 import { addDays, israelDate } from "../lib/library";
 import { addMonths, couponState, passUsable, shortDate, simpleFace, type SimpleProgram } from "../lib/programs";
+import { EventsDoor } from "./events-door";
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each action answers with its own shape
@@ -78,11 +80,16 @@ export function SimpleStation({ business, customer, t, lang, branch, notify, onC
 
   return (
     <div className="smp">
-      <div className="sx-box smp-face">
-        <small>{face.label}</small>
-        <strong dir="auto">{face.value}</strong>
-        {face.sub && <span>{face.sub}</span>}
-      </div>
+      {/* The events card: the door check says it all (the event, the places, paid or not). */}
+      {program === "events" ? (
+        <EventsDoor businessId={business.id} customer={{ id: customer.id, name: String(customer.name ?? "") }} t={t} lang={lang} notify={notify} />
+      ) : (
+        <div className="sx-box smp-face">
+          <small>{face.label}</small>
+          <strong dir="auto">{face.value}</strong>
+          {face.sub && <span>{face.sub}</span>}
+        </div>
+      )}
 
       {program === "pass" && (
         <>
