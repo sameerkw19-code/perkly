@@ -13,8 +13,12 @@ export type Lang = (typeof CARD_LANGS)[number];
  * and come back by adding them here. A language that is already on a card stays selectable until it is switched off.
  */
 export const OFFERED_CARD_LANGS: Lang[] = ["he", "en"];
-/** The library card also offers Arabic (its readers and staff may read Arabic only). */
+/** The library card and the events club also offer Arabic (their members and staff may read Arabic only). */
 export const LIBRARY_CARD_LANGS: Lang[] = ["he", "ar", "en"];
+/** Card types whose card, join page, messages and dashboard are in Arabic too. */
+export function arabicProgram(program: string | null | undefined): boolean {
+  return program === "library" || program === "events";
+}
 
 /** Right-to-left card languages. */
 export function isRtl(l: Lang): boolean {

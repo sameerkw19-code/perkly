@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { BookOpen, CalendarClock, Check, ClipboardCheck, Crown, Gift, ShoppingCart, Stamp, Ticket, TicketPercent, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarClock, Check, ClipboardCheck, Crown, Gift, PartyPopper, ShoppingCart, Stamp, Ticket, TicketPercent, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { post } from "../../../lib/api";
 import { LoyaltyCard } from "../../../components/loyalty-card";
 import { useLang } from "../../../lib/i18n";
@@ -33,6 +33,8 @@ const CARD: Record<Program, CardType> = {
     hint: "בכרטיס מופיע תאריך הטיפול הבא, עם תזכורת חודש ושבוע לפני. \"הטיפול בוצע\" בעמדה קובע את הבא לפי מספר החודשים בהגדרות." },
   library: { key: "library", icon: BookOpen, name: "כרטיס ספרייה", fits: "ספריות והשאלת ציוד", line: "תזכורת לפני החזרת כל ספר",
     hint: "בלי חותמות: בכרטיס של הקורא מופיעים הספרים שאצלו ותאריך ההחזרה. תזכורת שבוע לפני, יום לפני וביום ההחזרה, והקורא יכול להאריך מהכרטיס. את ההשאלה רושמים בעמדת העובד." },
+  events: { key: "events", icon: PartyPopper, name: "מועדון אירועים", fits: "הפקות, תרבות, הרצאות", line: "האירועים הקרובים שלנו",
+    hint: "החברה מפרסמת אירועים עם תאריך, שעה, מקום, מספר מקומות ומחיר. החבר נרשם מהכרטיס (או הצוות רושם אותו), משלם לחברה, והכרטיס מראה את האירוע. הקוד בכרטיס הוא אישור הכניסה: סורקים בכניסה. אירוע מלא: רשימת המתנה. תזכורת יום לפני." },
   attendance: { key: "attendance", icon: ClipboardCheck, name: "נוכחות בחוגים", fits: "חוגים ושיעורים קבועים", line: "נוכחות ותזכורת תשלום",
     hint: "העובד מסמן נוכחות בכל שיעור, וההורה רואה כמה שיעורים היו החודש ומתי התשלום הבא. תזכורת יום לפני התשלום." },
 };
@@ -41,7 +43,7 @@ const CARD: Record<Program, CardType> = {
 const GROUPS: { id: string; title: string; keys: Program[] }[] = [
   { id: "loyal", title: "נאמנות", keys: ["stamps", "cashback", "average", "club"] },
   { id: "prepaid", title: "תשלום מראש ומתנות", keys: ["pass", "gift", "coupon"] },
-  { id: "remind", title: "תזכורות", keys: ["appointments", "service", "library", "attendance"] },
+  { id: "remind", title: "תזכורות ואירועים", keys: ["appointments", "service", "library", "attendance", "events"] },
 ];
 
 // The business kind sets the starting design and suggests a card.
@@ -70,8 +72,10 @@ export default function NewBusinessForm() {
   const [rewardAuto, setRewardAuto] = useState(true);
   const [target, setTarget] = useState(9);
   const [market, setMarket] = useState<"il" | "intl">("il");
-  const [cardLang, setCardLang] = useState<"he" | "en">("he");
+  const [cardLang, setCardLang] = useState<"he" | "en" | "ar">("he");
   const [program, setProgram] = useState<Program>("stamps");
+  // Arabic cards: for the card types whose screens are in Arabic too (the library and the events club).
+  const arabicOk = program === "library" || program === "events";
   // Until the admin picks a card type, the business kind picks the suggested one.
   const [picked, setPicked] = useState(false);
   const [pct, setPct] = useState(2);
@@ -89,6 +93,7 @@ export default function NewBusinessForm() {
   function choose(p: Program) {
     if (p === program) return;
     setProgram(p);
+    if (cardLang === "ar" && p !== "library" && p !== "events") setCardLang("he");
     setTarget(p === "stamps" ? 9 : p === "average" ? 4 : 10);
     if (rewardAuto || !reward.trim()) {
       setReward(p === "cashback" ? cbLine(pct) : CARD[p].line);
@@ -194,9 +199,10 @@ export default function NewBusinessForm() {
               </select>
             </label>
             <label>שפת הכרטיס
-              <select value={cardLang} onChange={(e) => setCardLang(e.target.value as "he" | "en")}>
+              <select value={cardLang} onChange={(e) => setCardLang(e.target.value as "he" | "en" | "ar")}>
                 <option value="he">עברית</option>
                 <option value="en">English</option>
+                {arabicOk && <option value="ar">العربية</option>}
               </select>
             </label>
             <label>תקופת הקמה חינם

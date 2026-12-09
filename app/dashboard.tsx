@@ -14,6 +14,7 @@ import { GiftPanel } from "../components/gift-panel";
 import { BookingDesk } from "../components/booking-desk";
 import { VetDesk, VetFile } from "../components/vet";
 import { SimpleSettingsPanel, SimpleStation } from "../components/simple-station";
+import { EventsPanel } from "../components/events-panel";
 import { isSimple, simpleFace, type SimpleProgram } from "../lib/programs";
 import { ageOn, ilDay, israelDate as israelDay, type Loan } from "../lib/library";
 import { parseServices } from "../lib/calendar";
@@ -22,8 +23,9 @@ import {
   ChevronRight, History, Palette, RefreshCw, RotateCcw, ScanLine, Search, Settings, Share2, Store, UserPlus, Users, UserRound, X,
   Phone, MapPin, Megaphone, BarChart3, CalendarDays, CalendarCheck, BookOpen, PawPrint, Clock, ListOrdered, Undo2, Library, Bookmark, ClipboardCheck, Settings2,
   MoreHorizontal, type LucideIcon,
+  PartyPopper,
 } from "lucide-react";
-import type { Design } from "../lib/design";
+import { arabicProgram, type Design } from "../lib/design";
 import { averageReward, earnFor, formatMoney, parseAmount, pctLabel } from "../lib/cashback.ts";
 import { CardEditor, type Editor as EditorData } from "../components/card-editor";
 import jsQR from "jsqr";
@@ -121,7 +123,8 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
   const libMode = mode === "library";
   // The library's dashboard can also be in Arabic (the rest of the site is Hebrew and English for now).
   const [extraLangs, setExtraLangs] = useState<SiteLang[]>([]);
-  const { lang, setLang, t, dir, langs } = useLang(extraLangs);
+  const [preferLang, setPreferLang] = useState<SiteLang | null>(null);
+  const { lang, setLang, t, dir, langs } = useLang(extraLangs, preferLang);
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState("");
   const [businessId, setBusinessId] = useState<string | null>(null);
@@ -295,11 +298,15 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
 
   const role = data?.role;
   const b = data?.business;
-  const libraryArabic = b?.program === "library";
+  // The library and the events club: their dashboard can also be in Arabic.
+  const libraryArabic = arabicProgram(b?.program);
+  const cardFirstLang = data?.design?.langs?.[0];
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the business picked
     setExtraLangs(libraryArabic ? ["ar"] : []);
-  }, [libraryArabic]);
+    // An Arabic card (an events club in Arabic): its staff start in Arabic, until someone picks another language.
+    setPreferLang(libraryArabic && cardFirstLang === "ar" ? "ar" : null);
+  }, [libraryArabic, cardFirstLang]);
   const isOwner = role === "owner";
   // Owners: reports, customers and the staff station. The card design, settings and team are managed by
   // Perkly (a platform admin), who sees those screens too.
@@ -308,6 +315,8 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
   const booking = !!b?.booking_on;
   const sideNav: [LucideIcon, string][] = [
     ...(booking ? [[CalendarCheck, "booking"]] as [LucideIcon, string][] : b?.program === "appointments" ? [[CalendarDays, "calendar"]] as [LucideIcon, string][] : b?.program === "library" ? [[BookOpen, "books"]] as [LucideIcon, string][] : []),
+    // The events card: the company's events and their bookings.
+    ...(b?.program === "events" ? [[PartyPopper, "events"]] as [LucideIcon, string][] : []),
     // The vet's pet file (switched on by Perkly): what's due soon, and each client's animals.
     ...(b?.vet_on ? [[PawPrint, "pets"]] as [LucideIcon, string][] : []),
   ];
@@ -704,6 +713,11 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
           {view === "calendar" && b.program === "appointments" && !b.booking_on && (
             <ClinicCalendar business={b} owner={isOwner} t={t} lang={lang} busy={busy} call={call} reload={load} notify={notify}
               onNewCard={(url, name, when) => setModal({ type: "link", url, title: name, note: t("calNewBooked", { when }) })} />
+          )}
+
+          {/* The events card: events, bookings, payment and check-in. */}
+          {view === "events" && b.program === "events" && (
+            <EventsPanel key={"ev" + b.id} owner={isOwner} t={t} lang={lang} call={call} notify={notify} />
           )}
 
           {/* The library: every book out now (late first); the owner also sets the loan rules. */}

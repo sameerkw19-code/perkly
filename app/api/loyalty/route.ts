@@ -6,7 +6,7 @@ import { randomCode, randomToken, sha256 } from "../../../lib/server/crypto";
 import { fail, json, readJson, sameOrigin, str } from "../../../lib/server/http";
 import { allow } from "../../../lib/server/rate-limit";
 import { formatPhone, maskPhone, normalizePhone } from "../../../lib/phone";
-import { assetIds, defaultDesign, designChecks, is3d, sanitizeDesign } from "../../../lib/design";
+import { arabicProgram, assetIds, defaultDesign, designChecks, is3d, sanitizeDesign } from "../../../lib/design";
 import { assetMeta, liveDesign, ownsAssets, passLook, publishedDesign } from "../../../lib/server/designs";
 import { originalPhone, releaseArchivedPhone } from "../../../lib/server/customers";
 import { AMOUNT_MAX, AVG_TARGET_MAX, BP_MAX, BP_MIN, type Program } from "../../../lib/cashback.ts";
@@ -32,6 +32,7 @@ import { isKind, startDesign } from "../../../lib/start-design";
 import { activeBranches, cardAction, cardState, type Business, type Customer } from "../../../lib/server/card-actions";
 import { recentTitles } from "../../../lib/server/loans";
 import { libraryAction, markPassedReminders, readerDetails } from "../../../lib/server/library-admin";
+import { EVENT_ACTIONS, eventsAction } from "../../../lib/server/events-admin";
 import { LOAN_DAYS_MAX, LOAN_EXT_DAYS_MAX, LOAN_MAX_EXT_MAX, israelDate, validDate, validRemind } from "../../../lib/library";
 import { CLUB_PCT_MAX, PASS_DAYS_MAX, PASS_SIZE_MAX, SERVICE_MONTHS_MAX, isSimple } from "../../../lib/programs";
 import { cameBackSql } from "../../../lib/server/returning";
@@ -318,7 +319,7 @@ export async function GET(request: Request) {
   let editor = null;
   if (canDesign) {
     const draftRow = await db.prepare("SELECT design_draft FROM businesses WHERE id = ?").bind(business!.id).first<{ design_draft: string | null }>();
-    const draft = (draftRow?.design_draft && sanitizeDesign(JSON.parse(draftRow.design_draft), business!.program === "library")) || published?.design || defaultDesign(business!);
+    const draft = (draftRow?.design_draft && sanitizeDesign(JSON.parse(draftRow.design_draft), arabicProgram(business!.program))) || published?.design || defaultDesign(business!);
     const images = await db.prepare("SELECT id, kind, width, height FROM assets WHERE business = ? AND kind NOT IN ('banner', 'apple_banner', 'wallet_logo') ORDER BY created DESC LIMIT 60").bind(business!.id).all();
     editor = {
       draft,
@@ -389,9 +390,10 @@ export async function POST(request: Request) {
     const trialDays = forClient ? setupDays : earlier?.n ? 0 : Math.max(sys.trialDays, START_DAYS);
     const region = regionFrom(request.headers);
     const currency = forClient ? (p.market === "intl" ? "USD" : "ILS") : region.currency;
-    const cardLang = forClient || region.israel ? (p.lang === "en" ? "en" : "he") : "en";
     // The kind of card: stamps (default) or a balance card with a percentage back (Perkly picks it for a client).
     const program: Program = forClient && (p.program === "cashback" || p.program === "average" || p.program === "appointments" || p.program === "library" || isSimple(p.program)) ? p.program as Program : "stamps";
+    // An Arabic card only for the card types with Arabic screens (the library and the events club).
+    const cardLang = forClient && p.lang === "ar" && arabicProgram(program) ? "ar" : forClient || region.israel ? (p.lang === "en" ? "en" : "he") : "en";
     const avgCap = program === "average" && Number.isInteger(p.avgCap) && (p.avgCap as number) >= 0 && (p.avgCap as number) <= AMOUNT_MAX ? (p.avgCap as number) : 0;
     const bp = program === "cashback" && Number.isInteger(p.cashbackBp) && (p.cashbackBp as number) >= BP_MIN && (p.cashbackBp as number) <= BP_MAX ? (p.cashbackBp as number) : 200;
     const minUse = program === "cashback" && Number.isInteger(p.cashbackMin) && (p.cashbackMin as number) >= 0 && (p.cashbackMin as number) <= AMOUNT_MAX ? (p.cashbackMin as number) : 0;
@@ -447,7 +449,7 @@ export async function POST(request: Request) {
   // - No subscription: free up to FREE_CUSTOMERS customers; beyond that no new stamps, adjustments or customers.
   // - Suspended by a platform admin: nothing changes except redeeming, looking up and removing customers.
   const action = String(p.action);
-  const SUB_GATED = ["stamp", "adjust", "register_customer", "purchase", "adjust_balance", "gift"];
+  const SUB_GATED = ["stamp", "adjust", "register_customer", "purchase", "adjust_balance", "gift", "ev_save", "ev_book"];
 // Closed while a library's contract is frozen or over (returns and looking things up still work).
 const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_import", "hold_add", "family_add", "stock_start", "stock_seen"];
   const ALLOWED_WHILE_SUSPENDED = ["lookup", "redeem", "spend", "archive_customer"];
@@ -467,6 +469,12 @@ const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_impo
     if (action === "register_customer" && freeLimitReached(access)) {
       return fail("free_limit", 402, "Free customer limit reached");
     }
+  }
+
+  // The events card: events, bookings, payment and the door (lib/server/events-admin.ts).
+  if ((EVENT_ACTIONS as readonly string[]).includes(action)) {
+    if (business.program !== "events") return fail("wrong_program", 409, "Only for the events card");
+    return eventsAction({ db, p, business, role });
   }
 
   switch (p.action) {
@@ -1065,7 +1073,7 @@ const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_impo
 
     case "save_design": {
       const denied = designOnly(); if (denied) return denied;
-      const design = sanitizeDesign(p.design, business.program === "library");
+      const design = sanitizeDesign(p.design, arabicProgram(business!.program));
       if (!design) return fail("bad_details", 400, "Invalid design");
       if (!(await ownsAssets(db, business.id, design))) return fail("not_found", 404, "Image not found");
       // The bright and icon-only stamp styles, the stamp banner in the wallet, the pizza progress and 3D stamps are
@@ -1077,7 +1085,7 @@ const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_impo
       if (!hasPaidDesign(await businessAccess(db, business.id))) {
         const kept = new Set(assetIds((await publishedDesign(db, business.id))?.design ?? defaultDesign(business)));
         const draftRow = await db.prepare("SELECT design_draft FROM businesses WHERE id = ?").bind(business.id).first<{ design_draft: string | null }>();
-        const draft = draftRow?.design_draft ? sanitizeDesign(JSON.parse(draftRow.design_draft), business!.program === "library") : null;
+        const draft = draftRow?.design_draft ? sanitizeDesign(JSON.parse(draftRow.design_draft), arabicProgram(business!.program)) : null;
         if (draft) assetIds(draft).forEach((id) => kept.add(id));
         if (assetIds(design).some((id) => !kept.has(id))) return fail("paid_feature", 402, "Available with a subscription");
       }
@@ -1088,7 +1096,7 @@ const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_impo
     case "publish_design": {
       const denied = designOnly(); if (denied) return denied;
       const row = await db.prepare("SELECT design_draft FROM businesses WHERE id = ?").bind(business.id).first<{ design_draft: string | null }>();
-      const design = row?.design_draft ? sanitizeDesign(JSON.parse(row.design_draft), business.program === "library") : null;
+      const design = row?.design_draft ? sanitizeDesign(JSON.parse(row.design_draft), arabicProgram(business!.program)) : null;
       if (!design) return fail("nothing_to_publish", 400, "Save a draft first");
       if (!(await ownsAssets(db, business.id, design))) return fail("not_found", 404, "Image not found");
       const checks = designChecks(design, await assetMeta(db, business.id, assetIds(design)));

@@ -5,6 +5,7 @@
 // well inside the Worker's limits and a failed message is simply tried again later.
 
 import { expireHolds } from "./library-holds";
+import { eventReminders } from "./events";
 import { sendLibraryContractAlerts } from "./library-contract-mail";
 import { runTranzila } from "./tranzila-run";
 import { passProgram } from "./balance-pass";
@@ -365,6 +366,7 @@ export async function runScheduled(db: D1Database, env: Env, now = new Date()): 
   await sendApptReminders(db, nowIso).catch((e) => console.error("appointment reminders failed:", e));
   await sendLoanReminders(db, nowIso).catch((e) => console.error("library reminders failed:", e));
   await expireHolds(db, now).catch((e) => console.error("library holds failed:", e));
+  await eventReminders(db, now).catch((e) => console.error("event reminders failed:", e));
   await sendDueReminders(db, nowIso).catch((e) => console.error("dated reminders failed:", e));
   await sendVetReminders(db, nowIso).catch((e) => console.error("vet reminders failed:", e));
   await drainWhatsApp(db, waConfig(env as unknown as Record<string, string | undefined>), nowIso).catch((e) => console.error("whatsapp failed:", e));

@@ -536,6 +536,8 @@ const words: Record<string, Entry> = {
   ownerInviteAccept: ["פתיחת החשבון", "فتح الحساب", "Open my account"],
   ownerInvitePayNext: ["אחרי פתיחת החשבון בוחרים מסלול ומפעילים את המנוי. החיוב הראשון רק אחרי תקופת החינם.", "بعد فتح الحساب تختارون الخطة وتفعّلون الاشتراك. الدفعة الأولى فقط بعد الفترة المجانية.", "After opening your account you choose a plan and start the subscription. The first charge comes only after the free period."],
   joinTitle: ["כרטיס הנאמנות של {b}", "بطاقة الولاء من {b}", "{b} loyalty card"],
+  joinTitleEvents: ["כרטיס החבר של {b}", "بطاقة العضوية في {b}", "{b} membership card"],
+  joinIntroEvents: ["שם וטלפון, ומקבלים כרטיס חבר בטלפון: האירועים הקרובים, הרשמה, והקוד שהוא אישור הכניסה.", "أدخل اسمك وهاتفك واحصل على بطاقة العضوية على هاتفك: الفعاليات القادمة، الحجز، والرمز الذي يُدخلك.", "Your name and phone, and your membership card is on your phone: upcoming events, booking, and the code that gets you in."],
   joinHaveCard: ["כבר הצטרפת לכרטיס הזה מהטלפון הזה.", "انضممت لهذه البطاقة من هذا الهاتف من قبل.", "You already joined this card from this phone."],
   joinOpenCard: ["לכרטיס שלי", "إلى بطاقتي", "Open my card"],
   joinIntro: ["ממלאים שם וטלפון ומקבלים כרטיס אישי בטלפון.", "أدخل اسمك وهاتفك واحصل على بطاقة شخصية على هاتفك.", "Enter your name and phone and get a personal card on your phone."],
@@ -956,6 +958,91 @@ Object.assign(words, {
   smpCouponWasUsed: ["השובר כבר מומש", "القسيمة استُخدمت من قبل", "Coupon already used"],
   smpCouponWasExpired: ["השובר פג תוקף", "انتهت صلاحية القسيمة", "Coupon expired"],
   smpAttend: ["נוכחות בשיעור", "حضور الدرس", "Mark attendance"],
+  // The events card (lib/events.ts): the dashboard's events screen, the door at the station and the member's card.
+  events: ["אירועים", "الفعاليات", "Events"],
+  navShort_events: ["אירועים", "فعاليات", "Events"],
+  ev_new: ["אירוע חדש", "فعالية جديدة", "New event"],
+  ev_upcoming: ["קרובים", "القادمة", "Upcoming"],
+  ev_past: ["שעברו", "السابقة", "Past"],
+  ev_none: ["עוד אין אירועים. יוצרים את הראשון.", "لا توجد فعاليات بعد. أنشئ الفعالية الأولى.", "No events yet. Create the first one."],
+  ev_nonePast: ["אין אירועים שעברו.", "لا توجد فعاليات سابقة.", "No past events."],
+  ev_title: ["שם האירוע", "اسم الفعالية", "Event name"],
+  ev_date: ["תאריך", "التاريخ", "Date"],
+  ev_time: ["שעה", "الساعة", "Time"],
+  ev_place: ["מקום", "المكان", "Place"],
+  ev_seats: ["מספר מקומות", "عدد المقاعد", "Places"],
+  ev_seatsHint: ["0 = ללא הגבלה. כשמתמלא, נרשמים לרשימת המתנה.", "0 = بلا حدود. عند الامتلاء يُسجَّل الحاجزون في قائمة الانتظار.", "0 = no limit. When full, members join a waiting list."],
+  ev_price: ["מחיר", "السعر", "Price"],
+  ev_priceHint: ["כמו שיופיע בכרטיס, למשל 50 ₪. ריק = חינם, ההזמנה מאושרת מיד.", "كما سيظهر في البطاقة، مثلاً 50 ₪. فارغ = مجاني ويتأكد الحجز فوراً.", "As shown on the card, e.g. 50 ₪. Empty = free, booked at once."],
+  ev_per: ["מקסימום מקומות לחבר", "أقصى عدد مقاعد للعضو", "Most places per member"],
+  ev_note: ["פרטים על האירוע", "تفاصيل الفعالية", "About the event"],
+  ev_edit: ["עריכה", "تعديل", "Edit"],
+  ev_cancelEvent: ["ביטול האירוע", "إلغاء الفعالية", "Cancel the event"],
+  ev_cancelSure: ["לבטל? כל מי שנרשם יקבל הודעה בכרטיס.", "تأكيد الإلغاء؟ سيصل إشعار لكل من حجز.", "Cancel? Everyone booked gets a message on their card."],
+  ev_canceledTag: ["בוטל", "أُلغيت", "Canceled"],
+  ev_free: ["חינם", "مجاناً", "Free"],
+  ev_held: ["{held} מתוך {seats} מקומות", "{held} من {seats} مقعداً", "{held} of {seats} places"],
+  ev_heldNoLimit: ["{held} מקומות", "{held} مقاعد", "{held} places"],
+  ev_statLine: ["{paid} מאושרים · {unpaid} ממתינים לתשלום · {wait} ברשימת המתנה", "{paid} مؤكدة · {unpaid} بانتظار الدفع · {wait} في الانتظار", "{paid} confirmed · {unpaid} awaiting payment · {wait} waiting"],
+  ev_inCount: ["{n} נכנסו", "دخل {n}", "{n} in"],
+  ev_back: ["כל האירועים", "كل الفعاليات", "All events"],
+  ev_noBookings: ["עוד אין הזמנות.", "لا توجد حجوزات بعد.", "No bookings yet."],
+  ev_st_confirmed: ["מאושר", "مؤكد", "Confirmed"],
+  ev_st_unpaid: ["ממתין לתשלום", "بانتظار الدفع", "Awaiting payment"],
+  ev_st_waiting: ["המתנה {n}", "انتظار {n}", "Waiting {n}"],
+  ev_markPaid: ["שולם", "تم الدفع", "Paid"],
+  ev_letIn: ["כניסה", "دخول", "Check in"],
+  ev_inAt: ["נכנס {t}", "دخل {t}", "In {t}"],
+  ev_unbook: ["ביטול", "إلغاء", "Cancel"],
+  ev_unbookSure: ["לבטל את ההזמנה?", "إلغاء الحجز؟", "Cancel this booking?"],
+  ev_addBooking: ["רישום חבר לאירוע", "تسجيل عضو في الفعالية", "Book a member"],
+  ev_search: ["שם או טלפון של החבר", "اسم العضو أو هاتفه", "Member's name or phone"],
+  ev_find: ["חיפוש", "بحث", "Search"],
+  ev_notFound: ["לא נמצא חבר. אפשר לרשום חבר חדש בעמדה.", "لم يُعثر على عضو. يمكن تسجيل عضو جديد من نقطة الخدمة.", "No member found. New members are added at the station."],
+  ev_paidAlready: ["כבר שולם", "تم الدفع", "Already paid"],
+  ev_bookBtn: ["רישום", "حجز", "Book"],
+  ev_booked: ["{name}: {seats}, {st}", "{name}: {seats}، {st}", "{name}: {seats}, {st}"],
+  ev_saved: ["האירוע נשמר", "تم حفظ الفعالية", "Event saved"],
+  ev_savedAnnounced: ["האירוע נשמר, והודעה נשלחה לכרטיסים של {n} חברים", "تم حفظ الفعالية وأُرسل إشعار إلى بطاقات {n} أعضاء", "Event saved, and announced on {n} members' cards"],
+  ev_announce: ["שליחת הודעה עם פרטי האירוע לכל החברים (בכרטיס)", "إرسال إشعار بتفاصيل الفعالية لكل الأعضاء (في البطاقة)", "Send the event's details to every member (on their card)"],
+  ev_door: ["בכניסה", "عند المدخل", "At the door"],
+  ev_doorOk: ["מאושר להיכנס", "مسموح بالدخول", "May enter"],
+  ev_doorEntered: ["כבר נכנס ב־{t}", "دخل بالفعل الساعة {t}", "Already in at {t}"],
+  ev_doorUnpaid: ["לא שולם", "لم يُدفع", "Not paid"],
+  ev_doorWaiting: ["ברשימת ההמתנה, אין לו מקום", "في قائمة الانتظار، لا مكان له", "On the waiting list, no place"],
+  ev_doorNone: ["אין הזמנה לאירוע הזה", "لا يوجد حجز لهذه الفعالية", "No booking for this event"],
+  ev_doorNoEvent: ["אין אירוע עכשיו.", "لا توجد فعالية الآن.", "No event right now."],
+  ev_doorLetIn: ["כניסה · {seats}", "إدخال · {seats}", "Let in · {seats}"],
+  ev_doorPaidNow: ["שולם עכשיו", "تم الدفع الآن", "Paid now"],
+  ev_doorDone: ["נכנס: {seats}", "دخل: {seats}", "In: {seats}"],
+  ev_quickBook: ["רישום לאירוע", "حجز لفعالية", "Book an event"],
+  ev_pickEvent: ["בחירת אירוע", "اختر الفعالية", "Pick an event"],
+  ev_card_title: ["האירועים הקרובים", "الفعاليات القادمة", "Upcoming events"],
+  ev_card_none: ["אין כרגע אירועים קרובים.", "لا توجد فعاليات قادمة حالياً.", "No upcoming events right now."],
+  ev_card_book: ["הרשמה", "احجز", "Book"],
+  ev_card_bookWait: ["לרשימת ההמתנה", "انضم لقائمة الانتظار", "Join the waiting list"],
+  ev_card_seats: ["מקומות", "المقاعد", "Places"],
+  ev_card_left: ["נשארו {n} מקומות", "تبقّى {n} مقاعد", "{n} places left"],
+  ev_card_full: ["מלא · רשימת המתנה", "ممتلئة · قائمة انتظار", "Full · waiting list"],
+  ev_card_confirmed: ["הכרטיס שלך: {seats}. מראים את הקוד בכניסה.", "تذكرتك: {seats}. أظهر الرمز عند المدخل.", "Your ticket: {seats}. Show the code at the entrance."],
+  ev_card_unpaid: ["שמרנו לך {seats}. ההזמנה תאושר אחרי התשלום.", "حجزنا لك {seats}. يتأكد الحجز بعد الدفع.", "We held {seats} for you. Confirmed once you pay."],
+  ev_card_waiting: ["ברשימת ההמתנה, מקום {n}. נודיע בכרטיס כשיתפנה מקום.", "أنت في قائمة الانتظار، رقم {n}. سنخبرك في البطاقة عند توفر مكان.", "Waiting list, number {n}. We'll tell you on the card when a place frees up."],
+  ev_card_cancel: ["ביטול ההזמנה", "إلغاء الحجز", "Cancel booking"],
+  ev_card_change: ["עדכון", "تحديث", "Update"],
+  ev_card_paidNote: ["לביטול הזמנה ששולמה פונים אלינו.", "لإلغاء حجز مدفوع تواصل معنا.", "To cancel a paid booking, contact us."],
+  err_ev_title: ["חסר שם לאירוע.", "اسم الفعالية مطلوب.", "The event needs a name."],
+  err_ev_when: ["תאריך או שעה לא תקינים.", "التاريخ أو الساعة غير صحيحة.", "Invalid date or time."],
+  err_ev_seats: ["מספר מקומות לא תקין.", "عدد المقاعد غير صحيح.", "Invalid number of places."],
+  err_ev_no_room: ["אין מספיק מקומות פנויים.", "لا توجد مقاعد كافية.", "Not enough places left."],
+  err_ev_not_found: ["האירוע לא נמצא או בוטל.", "الفعالية غير موجودة أو أُلغيت.", "The event wasn't found or was canceled."],
+  err_ev_past: ["האירוע כבר התחיל.", "الفعالية بدأت بالفعل.", "The event has already started."],
+  err_ev_below_held: ["כבר הוזמנו יותר מקומות מזה. מבטלים הזמנות קודם.", "حُجزت مقاعد أكثر من ذلك. ألغِ حجوزات أولاً.", "More places are already booked. Cancel bookings first."],
+  err_ev_canceled: ["האירוע בוטל.", "الفعالية أُلغيت.", "The event was canceled."],
+  err_ev_unpaid: ["ההזמנה עוד לא שולמה.", "الحجز لم يُدفع بعد.", "The booking isn't paid yet."],
+  err_ev_waiting: ["ההזמנה ברשימת ההמתנה.", "الحجز في قائمة الانتظار.", "The booking is on the waiting list."],
+  err_ev_busy: ["משהו השתנה באירוע. נסו שוב.", "تغيّر شيء في الفعالية. حاول مجدداً.", "Something changed at this event. Try again."],
+  err_ev_cant_cancel: ["אי אפשר לבטל את ההזמנה הזו מהכרטיס.", "لا يمكن إلغاء هذا الحجز من البطاقة.", "This booking can't be canceled from the card."],
+  err_ev_closed: ["ההרשמה סגורה כרגע.", "الحجز مغلق حالياً.", "Booking is closed right now."],
   smpAttended: ["נרשם. {n} שיעורים החודש.", "تم التسجيل. {n} دروس هذا الشهر.", "Marked. {n} lessons this month."],
   smpServiceToday: ["הטיפול בוצע היום (הבא בעוד {n} חודשים)", "تمت الخدمة اليوم (القادمة بعد {n} أشهر)", "Service done today (next in {n} months)"],
   smpServiceDone: ["נרשם. הטיפול הבא: {d}", "سُجل. الخدمة القادمة: {d}", "Saved. Next service: {d}"],
@@ -1757,7 +1844,8 @@ export function errorText(lang: Lang, code: string | undefined): string {
  * `extra`: languages a screen adds to the site's own (the library's dashboard adds Arabic). When they go away (another
  * business picked), a language that is no longer offered falls back to the region's.
  */
-export function useLang(extra: SiteLang[] = []) {
+/** `prefer`: the language to start in when the visitor never chose one (an Arabic club's pages start in Arabic). */
+export function useLang(extra: SiteLang[] = [], prefer?: SiteLang | null) {
   // Israel starts in Hebrew, abroad in English; abroad the site is English only (components/region-context.tsx).
   const region = useRegion();
   const allowed: SiteLang[] = region.intl ? ["en"] : [...LANGS, ...extra.filter((l) => !LANGS.includes(l))];
@@ -1770,10 +1858,11 @@ export function useLang(extra: SiteLang[] = []) {
       const saved = fromUrl && allowed.includes(fromUrl as SiteLang) ? fromUrl : localStorage.getItem("perkly-language");
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the browser after hydration (the server can't see it)
       if (saved && allowed.includes(saved as SiteLang)) setLangState(saved as SiteLang);
+      else if (prefer && allowed.includes(prefer)) setLangState(prefer);
       else setLangState((cur) => (allowed.includes(cur) ? cur : region.lang));
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [extraKey]);
+  }, [extraKey, prefer]);
   useEffect(() => {
     document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
     document.documentElement.lang = lang;

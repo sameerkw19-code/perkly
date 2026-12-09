@@ -26,7 +26,9 @@ export async function simpleFaceFor(db: D1Database, customerId: string, lang: st
   }
   const currency = row.currency === "USD" ? "USD" : "ILS";
   const month_count = row.program === "attendance" ? await monthAttendance(db, customerId) : undefined;
-  return simpleFace(row.program, { ...row, month_count }, { club_pct: row.club_pct, coupon_until: row.coupon_until, reward: row.reward }, lang, (m) => formatMoney(m, currency, lang));
+  // Loaded only for the events card (it reaches the designs and the wallet push).
+  const ev = row.program === "events" ? await (await import("./events")).nextBooking(db, customerId) : undefined;
+  return simpleFace(row.program, { ...row, month_count, ev }, { club_pct: row.club_pct, coupon_until: row.coupon_until, reward: row.reward }, lang, (m) => formatMoney(m, currency, lang));
 }
 
 /** Lessons a customer attended this month (Israel time). */

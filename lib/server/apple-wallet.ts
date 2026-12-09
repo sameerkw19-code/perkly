@@ -333,7 +333,7 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
         // The latest message to customers: when it changes, the iPhone shows it as a notification (changeMessage).
         ...(news ? [{ key: "news", label: L.news, value: news, changeMessage: "%@" }] : []),
         // The library: a reserved book is back. A notification, and on the back for a week.
-        ...(c.lib_msg && c.lib_msg_at && Date.now() - Date.parse(c.lib_msg_at) < 7 * 86_400_000 ? [{ key: "hold", label: lang === "en" ? "Reserved book" : lang === "ar" ? "كتاب محجوز" : "ספר ששמרת", value: c.lib_msg, changeMessage: "%@" }] : []),
+        ...(c.lib_msg && c.lib_msg_at && Date.now() - Date.parse(c.lib_msg_at) < 7 * 86_400_000 ? [{ key: "hold", label: c.program === "events" ? (lang === "en" ? "Your event" : lang === "ar" ? "فعاليتك" : "האירוע שלך") : lang === "en" ? "Reserved book" : lang === "ar" ? "كتاب محجوز" : "ספר ששמרת", value: c.lib_msg, changeMessage: "%@" }] : []),
         // A gift from the owner: its message shows as a notification, and stays on the back for a while.
         ...(c.gift_msg && c.gift_at && Date.now() - Date.parse(c.gift_at) < GIFT_SHOW_DAYS * 86_400_000 ? [{ key: "gift", label: giftLabel(lang), value: c.gift_msg, changeMessage: "%@" }] : []),
         ...(missYou ? [{ key: "missyou", label: L.news, value: missYou, changeMessage: "%@" }] : []),

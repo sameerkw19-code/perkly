@@ -2,7 +2,8 @@ import { getD1 } from "../../../db";
 import { liveDesign } from "../../../lib/server/designs";
 import JoinForm from "./join-form";
 import { isSimple, sampleFace } from "../../../lib/programs";
-import { cardLang } from "../../../lib/design";
+import { arabicProgram, cardLang } from "../../../lib/design";
+import { eventFace } from "../../../lib/events";
 import { formatMoney } from "../../../lib/cashback";
 import { referrerFor } from "../../../lib/server/referral";
 
@@ -27,7 +28,10 @@ export default async function JoinPage({ params, searchParams }: { params: Promi
     average: business.program === "average",
     appointments: business.program === "appointments",
     library: business.program === "library",
-    face: isSimple(business.program)
+    arabic: arabicProgram(business.program) ? cardLang(design) : null,
+    events: business.program === "events",
+    // A new member of an events club has no event yet: the card's face says so (not an example event).
+    face: business.program === "events" ? eventFace(null, cardLang(design)) : isSimple(business.program)
       ? sampleFace(business.program, cardLang(design), (m) => formatMoney(m, business.currency === "USD" ? "USD" : "ILS", cardLang(design)), { club_pct: business.club_pct, coupon_until: business.coupon_until, reward: business.reward })
       : undefined,
     cashback: business.program === "cashback" ? { bp: business.cashback_bp, min: business.cashback_min, currency: business.currency === "USD" ? "USD" : "ILS" } : null } : null} />;

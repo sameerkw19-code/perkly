@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { CalendarCheck, ExternalLink, MessageCircle, PawPrint, RefreshCw, Wallet } from "lucide-react";
 import { post } from "../../../lib/api";
 import { ReaderLoans } from "../../../components/reader-loans";
+import { MemberEvents } from "../../../components/member-events";
+import { eventFace, type NextBooking } from "../../../lib/events";
 import { formatDue, ilDay, type Loan } from "../../../lib/library";
 import type { Face } from "../../../lib/programs";
 import { useLang, translate } from "../../../lib/i18n";
@@ -19,7 +21,7 @@ import { Brand } from "../../../components/brand";
 import { kindName, SPECIES_ICON } from "../../../lib/vet";
 import { shortDate } from "../../../lib/programs";
 
-type Card = { face?: Face | null; library?: { key: string | null; loans: Loan[]; extDays: number; maxExt: number } | null; name: string; stamps: number; target: number; scan_code: string; design: Design; rewards: number; nextExpiry: string | null; business: string; links: { key: SocialKey; label: string; url: string }[];
+type Card = { /** The events card: the member books events from the card. */ events?: boolean; face?: Face | null; library?: { key: string | null; loans: Loan[]; extDays: number; maxExt: number } | null; name: string; stamps: number; target: number; scan_code: string; design: Design; rewards: number; nextExpiry: string | null; business: string; links: { key: SocialKey; label: string; url: string }[];
   /** The balance card: balance and minimum in minor units, basis points back. */
   cashback?: { balance: number; bp: number; min: number; currency: "ILS" | "USD" } | null;
   /** The appointments card: the next appointment (ISO), or null. */
@@ -41,6 +43,8 @@ export default function CardView({ card, secret, googleWallet, appleWallet = fal
   const t = (key: string, vars?: Record<string, string | number>) => translate(lang, key, vars);
   const dir = card ? (isRtl(lang) ? "rtl" : "ltr") : siteDir;
   const langs = card?.design.langs ?? [];
+  // The events card: after booking from the card, its face shows the new next event at once.
+  const [evNext, setEvNext] = useState<NextBooking | null | undefined>(undefined);
   // The card keeps working without a connection (public/sw.js keeps the last copy on the phone).
   const [offline, setOffline] = useState(false);
   useEffect(() => {
@@ -98,7 +102,7 @@ export default function CardView({ card, secret, googleWallet, appleWallet = fal
               text: formatMoney(card.cashback.balance, card.cashback.currency, lang), pct: pctLabel(card.cashback.bp),
               min: card.cashback.min > 0 ? formatMoney(card.cashback.min, card.cashback.currency, lang) : undefined,
             } : undefined}
-            face={card.face ?? undefined}
+            face={(evNext !== undefined ? eventFace(evNext, lang) : card.face) ?? undefined}
             library={card.library ? { next: card.library.loans.length ? formatDue([...card.library.loans].sort((a, b) => a.due.localeCompare(b.due))[0].due, lang) : null, count: card.library.loans.length } : undefined}
             appointment={card.appointment ? { text: card.appointment.at ? formatAppt(card.appointment.at, lang) : null, extra: card.appointment.extra } : undefined}
             average={card.average ? {
@@ -108,6 +112,7 @@ export default function CardView({ card, secret, googleWallet, appleWallet = fal
             t={t}
             qr={<QrImage text={"perkly:" + card.scan_code} size={336} label={t("showQr")} />}
           />
+          {card.events && <MemberEvents secret={secret} t={t} lang={lang} onChange={setEvNext} />}
           {card.library && <ReaderLoans loanKey={card.library.key} loans={card.library.loans} maxExt={card.library.maxExt} extDays={card.library.extDays} t={t} lang={lang} />}
           {card.vet && (
             <section className="panel card-pets" aria-label={t("vet_booklet")}>

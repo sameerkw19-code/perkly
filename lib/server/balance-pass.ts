@@ -96,7 +96,9 @@ async function passProgramFields(db: D1Database, customerId: string, origin?: st
     .first<{ stamps: number; target: number; balance: number; round_total: number; appt_at: string | null; loan_key: string | null; program: string; appt_extra: string | null; currency: string; avg_cap: number; ready_value: number | null }>();
   if (!row) return {};
   if (isSimple(row.program)) {
-    const face = await simpleFaceFor(db, customerId, row.currency === "USD" ? "en" : "he");
+    // The events club may be in Arabic: its face follows the card's own language.
+    const lang = row.program === "events" ? await cardLangOf(db, customerId) : row.currency === "USD" ? "en" : "he";
+    const face = await simpleFaceFor(db, customerId, lang);
     return face ? { face } : {};
   }
   if (row.program === "library") {
@@ -105,4 +107,13 @@ async function passProgramFields(db: D1Database, customerId: string, origin?: st
     return { library: passLibrary(results ?? [], lang, origin && row.loan_key ? `${origin}/l/${row.loan_key}` : undefined) };
   }
   return { balance: passBalance(row, row.balance), average: passAverage(row, row, row.ready_value), appointment: passAppointment(row, row.appt_at), apptExtra: passApptExtra(row, row) };
+}
+
+/** The card's first language (loaded only for the cards that may be in Arabic). */
+async function cardLangOf(db: D1Database, customerId: string): Promise<string> {
+  const b = await db.prepare("SELECT b.id, b.name, b.reward, b.color FROM customers c JOIN businesses b ON b.id = c.business WHERE c.id = ?").bind(customerId)
+    .first<{ id: string; name: string; reward: string; color: string }>();
+  if (!b) return "he";
+  const [{ liveDesign }, { cardLang }] = await Promise.all([import("./designs"), import("../design")]);
+  return cardLang(await liveDesign(db, b));
 }
