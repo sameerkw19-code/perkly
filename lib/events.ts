@@ -103,6 +103,7 @@ const W: Record<L, Record<string, string>> = {
     paid: "{biz}: התשלום התקבל. {title}, {when}, {seats}. מראים את הקוד בכניסה.",
     remind: "{biz}: תזכורת, {title} מחר, {when}.", remindToday: "{biz}: תזכורת, {title} היום, {when}.",
     canceled: "{biz}: האירוע {title} ({when}) בוטל.",
+    added: "{biz}: אירוע חדש! {title}", addedWhen: "📅 {when}", addedPlace: "📍 {place}", addedPrice: "🎟️ {price}", addedBook: "להרשמה: בכרטיס.",
   },
   ar: {
     none: "لا توجد فعالية محجوزة", noneLabel: "عضو النادي", noneSub: "الفعاليات القادمة في البطاقة",
@@ -111,6 +112,7 @@ const W: Record<L, Record<string, string>> = {
     paid: "{biz}: تم استلام الدفع. {title}، {when}، {seats}. أظهر الرمز عند المدخل.",
     remind: "{biz}: تذكير، {title} غداً، {when}.", remindToday: "{biz}: تذكير، {title} اليوم، {when}.",
     canceled: "{biz}: تم إلغاء الفعالية {title} ({when}).",
+    added: "{biz}: فعالية جديدة! {title}", addedWhen: "📅 {when}", addedPlace: "📍 {place}", addedPrice: "🎟️ {price}", addedBook: "للحجز: من البطاقة.",
   },
   en: {
     none: "No event booked", noneLabel: "Club member", noneSub: "Upcoming events are on the card",
@@ -119,6 +121,7 @@ const W: Record<L, Record<string, string>> = {
     paid: "{biz}: payment received. {title}, {when}, {seats}. Show the code at the entrance.",
     remind: "{biz}: reminder, {title} tomorrow, {when}.", remindToday: "{biz}: reminder, {title} today, {when}.",
     canceled: "{biz}: the event {title} ({when}) was canceled.",
+    added: "{biz}: new event! {title}", addedWhen: "📅 {when}", addedPlace: "📍 {place}", addedPrice: "🎟️ {price}", addedBook: "Book it from the card.",
   },
 };
 
@@ -148,6 +151,26 @@ export function evMessage(kind: "promoted" | "paid" | "remind" | "canceled", lan
   if (kind === "paid") return fill(w.paid, { biz: v.biz, title: v.title, when, seats: seatsText(v.seats ?? 1, lang) });
   if (kind === "remind") return fill(v.today ? w.remindToday : w.remind, { biz: v.biz, title: v.title, when });
   return fill(w.canceled, { biz: v.biz, title: v.title, when });
+}
+
+/** The longest part of an event's details that goes into the announcement. */
+export const ANNOUNCE_NOTE_MAX = 220;
+
+/**
+ * The announcement of a new event, to every member's card: the name, date and time, place, price and details,
+ * one per line, then how to book.
+ */
+export function announceText(lang: string, v: { biz: string; title: string; at: string; place?: string; price?: string; note?: string }): string {
+  const w = W[langOf(lang)];
+  const note = (v.note ?? "").replace(/\s+/g, " ").trim();
+  return [
+    fill(w.added, { biz: v.biz, title: v.title }),
+    fill(w.addedWhen, { when: formatAppt(v.at, lang) }),
+    v.place ? fill(w.addedPlace, { place: v.place }) : "",
+    v.price ? fill(w.addedPrice, { price: v.price }) : "",
+    note ? (note.length > ANNOUNCE_NOTE_MAX ? note.slice(0, ANNOUNCE_NOTE_MAX - 1).trimEnd() + "…" : note) : "",
+    w.addedBook,
+  ].filter(Boolean).join("\n");
 }
 
 /** The reminder goes out once, within the day before the event (and not after it started). */

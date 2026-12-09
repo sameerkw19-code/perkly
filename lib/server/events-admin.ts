@@ -2,7 +2,7 @@
 
 import { fail, json, str } from "./http";
 import { formatPhone } from "../phone";
-import { book, cancelBooking, cancelShow, door, enter, getShow, listShows, markPaid, saveShow, showBookings } from "./events";
+import { announceShow, book, cancelBooking, cancelShow, door, enter, getShow, listShows, markPaid, saveShow, showBookings } from "./events";
 
 type Biz = { id: string; name: string; reward: string; color: string; program?: string };
 
@@ -20,8 +20,12 @@ export async function eventsAction(x: { db: D1Database; p: Record<string, unknow
 
     case "ev_save": {
       const denied = ownerOnly(); if (denied) return denied;
-      const r = await saveShow(db, business, p, id("id"));
-      return r.ok ? json({ id: r.id }) : fail(r.code, r.code === "not_found" ? 404 : 400);
+      const editing = id("id");
+      const r = await saveShow(db, business, p, editing);
+      if (!r.ok) return fail(r.code, r.code === "not_found" ? 404 : 400);
+      // A new event goes out to every member's card (unless the owner turned the announcement off).
+      const announced = !editing && p.announce !== false ? await announceShow(db, business, r.id) : 0;
+      return json({ id: r.id, announced });
     }
 
     case "ev_cancel": {

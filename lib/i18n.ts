@@ -1003,6 +1003,8 @@ Object.assign(words, {
   ev_bookBtn: ["רישום", "حجز", "Book"],
   ev_booked: ["{name}: {seats}, {st}", "{name}: {seats}، {st}", "{name}: {seats}, {st}"],
   ev_saved: ["האירוע נשמר", "تم حفظ الفعالية", "Event saved"],
+  ev_savedAnnounced: ["האירוע נשמר, והודעה נשלחה לכרטיסים של {n} חברים", "تم حفظ الفعالية وأُرسل إشعار إلى بطاقات {n} أعضاء", "Event saved, and announced on {n} members' cards"],
+  ev_announce: ["שליחת הודעה עם פרטי האירוע לכל החברים (בכרטיס)", "إرسال إشعار بتفاصيل الفعالية لكل الأعضاء (في البطاقة)", "Send the event's details to every member (on their card)"],
   ev_door: ["בכניסה", "عند المدخل", "At the door"],
   ev_doorOk: ["מאושר להיכנס", "مسموح بالدخول", "May enter"],
   ev_doorEntered: ["כבר נכנס ב־{t}", "دخل بالفعل الساعة {t}", "Already in at {t}"],

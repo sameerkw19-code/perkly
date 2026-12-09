@@ -84,8 +84,9 @@ function EventForm({ show, t, call, notify, done }: { show: EvShow | null; t: T;
     const r = await call({
       action: "ev_save", id: show?.id, title: f.get("title"), date: f.get("date"), time: f.get("time"), place: f.get("place"),
       seats: f.get("seats"), price: f.get("price"), perBooking: f.get("perBooking"), note: f.get("note"),
+      ...(show ? {} : { announce: f.get("announce") === "on" }),
     });
-    if (r) { notify(t("ev_saved")); done(); }
+    if (r) { notify(r.announced ? t("ev_savedAnnounced", { n: r.announced }) : t("ev_saved")); done(); }
   }
   async function cancelEvent() {
     if (!show) return;
@@ -106,6 +107,8 @@ function EventForm({ show, t, call, notify, done }: { show: EvShow | null; t: T;
       <label><span>{t("ev_per")}</span><input name="perBooking" type="number" inputMode="numeric" min={1} max={EV_LIMITS.perBooking} defaultValue={show?.per_booking ?? EV_PER_DEFAULT} /></label>
       <label className="ev-wide"><span>{t("ev_price")}</span><input name="price" maxLength={EV_LIMITS.price} defaultValue={show?.price} dir="auto" /><small className="form-hint">{t("ev_priceHint")}</small></label>
       <label className="ev-wide"><span>{t("ev_note")}</span><textarea name="note" rows={3} maxLength={EV_LIMITS.note} defaultValue={show?.note} /></label>
+      {/* A new event: a message with its details to every member's card. */}
+      {!show && <label className="check ev-wide"><input type="checkbox" name="announce" defaultChecked /><span>{t("ev_announce")}</span></label>}
       <div className="ev-form-actions">
         <button className="btn primary">{t("save")}</button>
         {show && <button type="button" className="btn danger" onClick={cancelEvent}>{sure ? t("ev_cancelSure") : t("ev_cancelEvent")}</button>}

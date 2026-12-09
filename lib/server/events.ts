@@ -3,8 +3,8 @@
 
 import { liveDesign } from "./designs";
 import { cardLang, textsFor } from "../design";
-import { pushAppleCustomersNow } from "./apple-push";
-import { atTheDoor, cleanEvent, cleanSeats, doorVerdict, evMessage, newStatus, promotions, remindDue, type Door, type EvStatus, type NextBooking } from "../events.ts";
+import { pushAppleBusinessNow, pushAppleCustomersNow } from "./apple-push";
+import { announceText, atTheDoor, cleanEvent, cleanSeats, doorVerdict, evMessage, newStatus, promotions, remindDue, type Door, type EvStatus, type NextBooking } from "../events.ts";
 import { israelDate } from "../library.ts";
 
 type Biz = { id: string; name: string; reward: string; color: string };
@@ -78,6 +78,29 @@ export async function saveShow(db: D1Database, biz: Biz, raw: Record<string, unk
     .bind(newId, biz.id, e.title, e.date, e.time, c.startsAt, e.place, e.seats, e.price, e.note, e.perBooking, nowIso, nowIso)
     .run();
   return { ok: true, id: newId };
+}
+
+/**
+ * A new event, announced on every member's card: name, date and time, place, price and details (lib/events.ts
+ * announceText), in the card's language. Google passes get it through the outbox, iPhones by one push to the business.
+ * Returns how many members it went to.
+ */
+export async function announceShow(db: D1Database, biz: Biz, showId: string, now = new Date()): Promise<number> {
+  const show = await getShow(db, biz.id, showId);
+  if (!show || show.canceled) return 0;
+  const design = await liveDesign(db, biz);
+  const lang = cardLang(design);
+  const text = announceText(lang, { biz: textsFor(design, lang).title || biz.name, title: show.title, at: show.starts_at, place: show.place, price: show.price, note: show.note });
+  const nowIso = now.toISOString();
+  const [members] = await db.batch([
+    db.prepare("UPDATE customers SET lib_msg = ?, lib_msg_at = ? WHERE business = ? AND archived IS NULL").bind(text, nowIso, biz.id),
+    db.prepare(
+      `INSERT OR IGNORE INTO wallet_outbox(id, business, customer, kind, not_before, created)
+       SELECT 'evnew:' || ?1 || ':' || id, business, id, 'lib', ?2, ?2 FROM customers WHERE business = ?3 AND archived IS NULL AND google_wallet IS NOT NULL`,
+    ).bind(showId, nowIso, biz.id),
+  ]);
+  await pushAppleBusinessNow(db, biz.id).catch(() => {});
+  return members.meta.changes ?? 0;
 }
 
 /** Cancel an event: every live booking ends, and its member is told on the card. */

@@ -1346,3 +1346,18 @@ test("events card: one of the card types, and its screens may be in Arabic", asy
   assert.deepEqual(sanitizeLangs(["ar"], true), ["ar"]);
   assert.deepEqual(sanitizeLangs(["ar"], false), ["he"]);
 });
+
+test("events card: a new event's announcement, in Arabic, one detail per line", async () => {
+  const { announceText } = await import("../lib/events.ts");
+  const text = announceText("ar", { biz: "جسور", title: "أمسية موسيقية", at: "2026-12-24T18:00:00.000Z", place: "قاعة جسور، الناصرة", price: "50 ₪", note: "عزف حي\nومشروبات خفيفة" });
+  const lines = text.split("\n");
+  assert.equal(lines[0], "جسور: فعالية جديدة! أمسية موسيقية");
+  assert.match(lines[1], /^📅 .*، 24\.12 · 20:00$/);
+  assert.equal(lines[2], "📍 قاعة جسور، الناصرة");
+  assert.equal(lines[3], "🎟️ 50 ₪");
+  assert.equal(lines[4], "عزف حي ومشروبات خفيفة");
+  assert.equal(lines[5], "للحجز: من البطاقة.");
+  // Without place, price or details: just the event and when.
+  assert.equal(announceText("ar", { biz: "جسور", title: "ندوة", at: "2026-12-24T18:00:00.000Z" }).split("\n").length, 3);
+  assert.ok(announceText("ar", { biz: "x", title: "y", at: "2026-12-24T18:00:00.000Z", note: "ا".repeat(500) }).split("\n")[2].length <= 220);
+});

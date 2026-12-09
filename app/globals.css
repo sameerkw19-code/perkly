@@ -1717,3 +1717,6 @@ html,body{overflow-x:clip}
 .ev-stepper button{width:34px;height:34px;border-radius:50%;border:0;background:#f3f1f8;display:grid;place-items:center;cursor:pointer}
 .ev-stepper button:disabled{opacity:.4;cursor:default}
 .ev-stepper output{min-width:72px;text-align:center;font-weight:700;font-size:14px}
+.ev-form label.check{display:flex;align-items:center;gap:10px;font-weight:600}
+.ev-form input[type=checkbox]{width:auto;flex:none}
+.ev-form-head .close{position:static;inset:auto;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer}
