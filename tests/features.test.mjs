@@ -974,14 +974,55 @@ test("the commitment product is set for production", () => {
   assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"POLAR_PRODUCT_ID_COMMIT": "ca2cd651-b4a6-4c77-b2ec-224da7606083"/);
 });
 
-test("the counter kit comes with the yearly and the one-year commitment plans only", async () => {
+test("the counter kit is owed only to businesses promised it before it left the plans", async () => {
   const { kitIncluded } = await import("../lib/pricing.ts");
-  assert.equal(kitIncluded("yearly"), true);
   assert.equal(kitIncluded("commit"), true);
   assert.equal(kitIncluded("monthly"), false);
-  assert.equal(kitIncluded(null), false);
   const hook = readFileSync(new URL("../app/api/billing/polar-webhook/route.ts", import.meta.url), "utf8");
   assert.match(hook, /kitIncluded\(kitPlan\)/);
+  assert.match(hook, /kit_due IS NULL AND kit_promised = 1/);
+  const tz = readFileSync(new URL("../lib/server/tranzila.ts", import.meta.url), "utf8");
+  assert.match(tz, /kit_due IS NULL AND kit_promised = 1/);
+  // The migration, on a real database: a live commitment subscriber not yet owed a kit is marked; nobody else.
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readdirSync } = await import("node:fs");
+  const db = new DatabaseSync(":memory:");
+  const dir = new URL("../drizzle/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const at = files.indexOf("0062_kit_promised.sql");
+  assert.ok(at > 0);
+  const run = (f) => db.exec(readFileSync(new URL(f, dir), "utf8").replaceAll("--> statement-breakpoint", ""));
+  files.slice(0, at).forEach(run);
+  const now = "2026-12-09T10:00:00.000Z";
+  for (const id of ["trial", "paid", "owed", "monthly", "gone"]) db.prepare("INSERT INTO businesses(id, owner, name, reward, target, color, created) VALUES(?, 'u', ?, 'r', 5, '#000000', ?)").run(id, id, now);
+  const sub = db.prepare("INSERT INTO subscriptions(business, status, plan, external_subscription, updated, commit_start) VALUES(?, ?, 'p', ?, ?, ?)");
+  sub.run("trial", "trialing", "s1", now, "2026-12-20T10:00:00.000Z");
+  sub.run("paid", "active", "s2", now, "2026-11-01T10:00:00.000Z");
+  sub.run("owed", "active", "s3", now, "2026-10-01T10:00:00.000Z");
+  sub.run("monthly", "active", "s4", now, null);
+  sub.run("gone", "canceled", "s5", now, "2026-09-01T10:00:00.000Z");
+  db.prepare("UPDATE businesses SET kit_due = ? WHERE id = 'owed'").run(now);
+  run(files[at]);
+  const promised = db.prepare("SELECT id FROM businesses WHERE kit_promised = 1 ORDER BY id").all().map((r) => r.id);
+  assert.deepEqual(promised, ["paid", "trial"]);
+});
+
+test("Polar sells no physical items: no plan includes the counter kit, and the commitment's early cancellation is shown before checkout", () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const content = read("../app/landing/content.ts");
+  const start = read("../app/start/start-flow.tsx");
+  const billing = read("../app/billing/billing-view.tsx");
+  const terms = read("../app/terms/page.tsx");
+  for (const [name, text] of [["landing", content], ["sign-up", start], ["billing", billing], ["terms", terms]]) {
+    assert.doesNotMatch(text, /ערכת (ה)?קופה (כלולה|במתנה)|כלולה במנוי השנתי|counter kit (is )?included|free counter kit|طقم الصندوق (مشمول|هدية)/, name);
+  }
+  // The landing page's plan card: the cancellation terms sit before its button, in every language.
+  assert.equal((content.match(/cancel: "/g) || []).length, 3);
+  assert.match(read("../app/landing/landing-client.tsx"), /committed && <p className="lp-plan-cancel">\{c\.commit\.cancel\}<\/p>\}\n\s*<a href=/);
+  assert.match(start, /בביטול לפני תום השנה ממשיכים לשלם עוד חודשיים/);
+  assert.match(terms, /בביטול לפני תום 12 החודשים, החיוב החודשי נמשך עוד חודשיים/);
+  assert.match(terms, /נמכרת בנפרד, ישירות על ידי Perkly ולא דרך Polar/);
+  assert.match(read("../app/terms/terms-en.tsx"), /keeps the monthly charge going for two more months/);
 });
 
 test("tranzila: request signing follows the docs (HMAC-SHA256 hex of the app key, keyed with secret + time + nonce)", async () => {

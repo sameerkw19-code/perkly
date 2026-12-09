@@ -409,10 +409,11 @@ export function PricingPlans({ lang, currency = "ILS", commit: commitOn = false,
             <strong>{yearly ? c.yearly.price : committed ? c.commit.price : c.sub.price}</strong><span>{yearly ? c.yearly.per : committed ? c.commit.per : c.sub.per}</span>
           </p>
           <p className="lp-plan-sub">{yearly ? c.yearly.sub : committed ? c.commit.sub : c.sub.monthlySub}</p>
+          {/* The early-cancellation terms, before the button that leads to the checkout. */}
+          {committed && <p className="lp-plan-cancel">{c.commit.cancel}</p>}
           <a href={yearly ? join("yearly") : committed ? join("commit") : h.signup} className="lp-btn lp-btn-primary lp-btn-wide">{c.sub.cta}</a>
           <p className="lp-plan-trial">{c.sub.note}</p>
           <ul className="lp-list lp-plan-list">
-            {(yearly || committed) && <li className="lp-plan-gift"><Icon name="gift" size={18} stroke={2.2} />{c.yearly.gift}</li>}
             {c.sub.features.map((f) => <li key={f}><Icon name="check" size={18} stroke={2.6} />{f}</li>)}
           </ul>
         </article>

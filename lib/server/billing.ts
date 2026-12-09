@@ -10,7 +10,7 @@ export function isEntitled(status: string | null | undefined): boolean {
 }
 
 export const MONTHLY_PRICE_ILS = 199;
-/** Yearly plan: one payment a year, and the counter kit is included (shipped after the first payment). */
+/** Yearly plan: one payment a year. */
 export const YEARLY_PRICE_ILS = 999;
 
 export type Plan = "monthly" | "yearly" | "commit";

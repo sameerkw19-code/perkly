@@ -22,8 +22,8 @@ export async function tellAboutKit(business: string, name: string, plan: string,
     simpleMail(
       o.email,
       `ערכת הקופה של ${name} בדרך`,
-      [`תודה שבחרתם ב${he} של Perkly.`, `ערכת הקופה (2 פוסטרים וסטנד QR) כלולה במנוי. שלחו לנו בוואטסאפ כתובת למשלוח, ונשלח אותה.`],
-      [`Thanks for choosing the Perkly ${en}. The counter kit (2 posters and a QR stand) is included. Send us a delivery address on WhatsApp and we'll ship it.`],
+      [`תודה שבחרתם ב${he} של Perkly.`, `ערכת הקופה (2 פוסטרים וסטנד QR) שהובטחה לכם בהרשמה מחכה למשלוח. שלחו לנו בוואטסאפ כתובת, ונשלח אותה.`],
+      [`Thanks for choosing the Perkly ${en}. The counter kit (2 posters and a QR stand) promised when you signed up is ready to ship. Send us a delivery address on WhatsApp and we'll ship it.`],
       { text: "שליחת כתובת בוואטסאפ", href: wa },
     ),
   );
