@@ -1038,6 +1038,7 @@ Object.assign(words, {
   lib_reports: ["דוחות", "التقارير", "Reports"],
   lib_stock: ["ספירת מלאי", "جرد", "Stock-taking"],
   lib_settings: ["הגדרות הספרייה", "إعدادات المكتبة", "Library settings"],
+  navMore: ["עוד", "المزيد", "More"],
   navShortLib_lib_home: ["בית", "الرئيسية", "Home"],
   navShortLib_station: ["דלפק", "المكتب", "Desk"],
   navShortLib_lib_return: ["החזרה", "إرجاع", "Return"],
