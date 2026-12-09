@@ -42,10 +42,11 @@ export default function TermsEn() {
       <h2>5. Price and payment</h2>
       <ul>
         <li>Subscription: {m(p.monthly)} a month, no setup fee.</li>
+        <li>In Israel (in shekels) there is also a one-year commitment plan: {PRICES.ILS.commit} ILS a month, charged monthly, committed for 12 months from the first charge. After the 12 months it continues at the same price until cancelled. The lower price is given in return for the commitment. Cancelling before the 12 months end keeps the monthly charge going for two more months from the cancellation, or until the 12 months end if fewer than two remain, and then the subscription ends.</li>
         <li>Without a subscription the service can be used for up to 10 customers, with the ready-made designs, colors and icons. Adding more customers, or uploading a logo, background image or stamp from an image, needs a subscription.</li>
         <li>A new subscription comes with a 14-day free trial. Card details are given at the start of the trial, and the first charge is made when the 14 days end. Cancelling before the trial ends costs nothing.</li>
         <li>Subscription payments are handled by Polar, the official seller (Merchant of Record), and renew every month until cancelled.</li>
-        <li>You can cancel at any time. Cancellation takes effect at the end of the current billing period.</li>
+        <li>You can cancel at any time. Cancellation takes effect at the end of the current billing period, and on the one-year commitment plan as its terms above say.</li>
         <li>If the subscription is not active, you can still view your data and redeem rewards already earned, but you cannot add stamps or new customers.</li>
         <li>We will notify business owners of any price change at least 30 days in advance.</li>
       </ul>

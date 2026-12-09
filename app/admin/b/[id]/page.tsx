@@ -197,7 +197,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
                 {tz && <><dt>כרטיס</dt><dd>{tz.card ? <bdi dir="ltr">•••• {tz.card.last4 ?? "----"} ({String(tz.card.exp_month).padStart(2, "0")}/{String(tz.card.exp_year).slice(-2)})</bdi> : "—"}</dd></>}
                 {tz && b.ends_at && <><dt>מסתיים</dt><dd>{shortDate(b.ends_at)} (בוטל)</dd></>}
                 {tz && b.next_try && <><dt>ניסיון חיוב חוזר</dt><dd>{shortDateTime(b.next_try)}</dd></>}
-                <dt>מסלול</dt><dd>{b.status ? ({ yearly: "שנתי (ערכת קופה כלולה)", commit: "התחייבות לשנה (99 ₪ לחודש)", monthly: "חודשי" } as const)[planOf(b.plan, env)] : "—"}</dd>
+                <dt>מסלול</dt><dd>{b.status ? ({ yearly: "שנתי", commit: "התחייבות לשנה (99 ₪ לחודש)", monthly: "חודשי" } as const)[planOf(b.plan, env)] : "—"}</dd>
                 <dt>{tz ? "החיוב הבא" : "סוף תקופה"}</dt><dd>{shortDate(b.current_period_end)}</dd>
                 <dt>גישה חינם</dt><dd>{compActive ? (compForever ? "ללא הגבלת זמן" : `עד ${shortDate(b.comp_until)}`) : "לא"}</dd>
                 {(b.kit_due || b.kit_sent) && <><dt>ערכת קופה</dt><dd>{b.kit_sent ? `נשלחה ${shortDate(b.kit_sent)}` : <>מגיעה מאז {shortDate(b.kit_due)} <KitSentButton business={b.id} /></>}</dd></>}

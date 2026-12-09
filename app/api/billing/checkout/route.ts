@@ -10,7 +10,7 @@ import { asCurrency } from "../../../../lib/pricing";
 export const dynamic = "force-dynamic";
 
 // Owner only: starts a Polar checkout for one business and returns its URL.
-// `plan`: "monthly" (default) or "yearly" (999 ILS a year, counter kit included).
+// `plan`: "monthly" (default), "commit" (Israel) or "yearly" (not sold now). No plan includes the counter kit.
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return fail("bad_origin", 403, "Invalid origin");
   const body = await readJson(request);

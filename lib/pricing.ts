@@ -17,7 +17,11 @@ export const PRICES: Record<Currency, { monthly: number; was: number; commit: nu
 /** The one-year commitment plan: {$c} a month, charged monthly, committed for this many months (Israel, shekels). */
 export const COMMIT_MONTHS = 12;
 
-/** Plans that include the counter kit (2 posters and a QR stand), shipped after the first payment: yearly and the one-year commitment. */
+/**
+ * Plans that used to include the counter kit (2 posters and a QR stand): yearly and the one-year commitment.
+ * No plan includes it any more (Polar, the seller of the plans, sells digital products only); the kit is sold separately,
+ * outside Polar. Only businesses marked `kit_promised` (signed up before the change, drizzle/0062) are still owed one.
+ */
 export function kitIncluded(plan: string | null | undefined): boolean {
   return plan === "yearly" || plan === "commit";
 }

@@ -297,8 +297,6 @@
 .lp-plan-list .lp-plan-gift svg { color: #B07A00; }
 .lp-plan-main { border: 2px solid var(--p); background: linear-gradient(180deg, #F6F2FF 0%, #fff 42%); }
 .lp-plan-badge { position: absolute; top: -14px; inset-inline-end: 22px; padding: 5px 14px; border-radius: 999px; background: var(--p); color: #fff; font-weight: 700; font-size: 13.5px; box-shadow: 0 6px 14px rgba(117, 88, 232, 0.3); }
-.lp-kit-included { display: none; }
-.lp-plans[data-cycle="yearly"] .lp-kit-included { display: inline-flex; background: #E3F5EC; color: #11603F; }
 .lp-plans[data-cycle="yearly"] .lp-kit-tag { display: none; }
 .lp-plans[data-cycle="yearly"] .lp-price-kit .lp-price { text-decoration: line-through; text-decoration-thickness: 2px; opacity: .55; }
 .lp-price-name { font-size: 22px; font-weight: 700; }
@@ -697,3 +695,6 @@ details.st-glossary dl { margin: 10px 0 0; }
 .lp-pass-attendance { --pb: #2B7A78; --ps: #D3F0EE; }
 .lp-pass-appointments .lp-pass-logo, .lp-pass-club .lp-pass-logo, .lp-pass-coupon .lp-pass-logo { background: rgba(0,0,0,.08); }
 .lp-pass-appointments .lp-pass-bar, .lp-pass-club .lp-pass-bar { background: rgba(0,0,0,.12); }
+
+/* The one-year commitment's early-cancellation terms, shown on the plan before its button. */
+.lp-plan-cancel { margin: 2px 0 12px; font-size: 13px; line-height: 1.5; color: var(--muted, #5d5a6b); }

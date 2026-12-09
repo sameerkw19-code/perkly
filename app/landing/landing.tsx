@@ -295,7 +295,6 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
                 <KitScene lang={lang} />
                 <div className="lp-kit-body">
                   <span className="lp-chip lp-chip-yellow lp-kit-tag">{c.pricing.kit.tag}</span>
-                  <span className="lp-chip lp-kit-included">{c.pricing.kit.included}</span>
                   <h3 id="plan-kit" className="lp-price-name">{c.pricing.kit.name}</h3>
                   <p className="lp-price"><strong>{c.pricing.kit.price}</strong><span>{c.pricing.kit.per}</span></p>
                   <ul className="lp-list">

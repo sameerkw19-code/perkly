@@ -260,9 +260,9 @@ export async function chargeDue(db: D1Database, env: TranzilaEnv, now: Date, bat
   return news;
 }
 
-/** After the first paid charge on a plan that includes it, the counter kit is owed (once per business). */
+/** After the first paid charge, a counter kit promised before it left the plans is owed (once per business). */
 export async function oweKit(db: D1Database, business: string, plan: string, nowIso: string): Promise<boolean> {
   if (!kitIncluded(plan)) return false;
-  const r = await db.prepare("UPDATE businesses SET kit_due = ? WHERE id = ? AND kit_due IS NULL").bind(nowIso, business).run();
+  const r = await db.prepare("UPDATE businesses SET kit_due = ? WHERE id = ? AND kit_due IS NULL AND kit_promised = 1").bind(nowIso, business).run();
   return r.meta.changes === 1;
 }
