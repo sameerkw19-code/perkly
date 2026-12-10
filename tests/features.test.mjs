@@ -1361,3 +1361,12 @@ test("events card: a new event's announcement, in Arabic, one detail per line", 
   assert.equal(announceText("ar", { biz: "جسور", title: "ندوة", at: "2026-12-24T18:00:00.000Z" }).split("\n").length, 3);
   assert.ok(announceText("ar", { biz: "x", title: "y", at: "2026-12-24T18:00:00.000Z", note: "ا".repeat(500) }).split("\n")[2].length <= 220);
 });
+
+test("iPhone passes notice a booking or a card message (their change time moves)", () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const wallet = read("../lib/server/apple-wallet.ts");
+  assert.match(wallet, /COALESCE\(lib_msg_at, ''\), COALESCE\(gift_at, ''\)/);
+  assert.match(wallet, /lang === "ar" \? \{\} : \{ label: L\.customer \}/);
+  const events = read("../lib/server/events.ts");
+  assert.match(events, /export async function refreshCard[\s\S]{0,300}UPDATE customers SET appt_updated = \?/);
+});

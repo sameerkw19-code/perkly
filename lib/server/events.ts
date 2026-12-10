@@ -335,6 +335,8 @@ export async function nextBooking(db: D1Database, customer: string, now = new Da
 
 /** The member's wallet passes show the new face: iPhones fetch the pass again, Google passes by the background job. */
 export async function refreshCard(db: D1Database, customer: string, now = new Date()): Promise<void> {
+  // The iPhone asks what changed since its last copy: the card's change time moves, or it gets "nothing new".
+  await db.prepare("UPDATE customers SET appt_updated = ? WHERE id = ?").bind(now.toISOString(), customer).run();
   await db
     .prepare(
       `INSERT INTO wallet_outbox(id, business, customer, kind, not_before, created)
