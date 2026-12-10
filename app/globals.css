@@ -1720,3 +1720,8 @@ html,body{overflow-x:clip}
 .ev-form label.check{display:flex;align-items:center;gap:10px;font-weight:600}
 .ev-form input[type=checkbox]{width:auto;flex:none}
 .ev-form-head .close{position:static;inset:auto;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer}
+
+/* /admin/leads: where a sign-up stopped. */
+.lead-late{background:#fff5e0;color:#8a5a00;border-color:#f3dca8}
+.lead-mid{background:#eef0f6;color:#475073;border-color:#d6dbea}
+.lead-ok{background:#e6f6ee;color:#11603f;border-color:#bfe6d1}
