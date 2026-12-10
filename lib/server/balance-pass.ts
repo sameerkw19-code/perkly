@@ -96,8 +96,8 @@ async function passProgramFields(db: D1Database, customerId: string, origin?: st
     .first<{ stamps: number; target: number; balance: number; round_total: number; appt_at: string | null; loan_key: string | null; program: string; appt_extra: string | null; currency: string; avg_cap: number; ready_value: number | null }>();
   if (!row) return {};
   if (isSimple(row.program)) {
-    // The events club may be in Arabic: its face follows the card's own language.
-    const lang = row.program === "events" ? await cardLangOf(db, customerId) : row.currency === "USD" ? "en" : "he";
+    // The face follows the card's own language (Hebrew, Arabic or English).
+    const lang = await cardLangOf(db, customerId);
     const face = await simpleFaceFor(db, customerId, lang);
     return face ? { face } : {};
   }

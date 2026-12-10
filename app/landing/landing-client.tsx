@@ -15,6 +15,21 @@ function rememberLang(lang: Lang) {
   } catch {}
 }
 
+/** Hebrew, Arabic, English: links to this page in each language (`path`: the page, e.g. "/start"). */
+export function PageLangs({ lang, path, label }: { lang: Lang; path: string; label: string }) {
+  if (useRegion().intl) return null;
+  const href = (l: Lang) => (l === "he" ? path : `${path}?lang=${l}`);
+  return (
+    <span className="lp-langs page-langs" role="group" aria-label={label}>
+      {(["he", "ar", "en"] as const).map((l) => (
+        <a key={l} href={href(l)} lang={l} hrefLang={l} aria-current={lang === l ? "true" : undefined} onClick={() => rememberLang(l)}>
+          {l === "he" ? "עברית" : l === "ar" ? "العربية" : "English"}
+        </a>
+      ))}
+    </span>
+  );
+}
+
 export function Logo({ label }: { label: string }) {
   return (
     <span className="lp-logo" role="img" aria-label={label}>
@@ -55,6 +70,7 @@ export function SiteNav({ lang }: { lang: Lang }) {
   const langLinks = intl ? null : (
     <span className="lp-langs" role="group" aria-label={c.lang}>
       <a href="/" lang="he" hrefLang="he" aria-current={lang === "he" ? "true" : undefined} onClick={() => rememberLang("he")}>עברית</a>
+      <a href="/ar" lang="ar" hrefLang="ar" aria-current={lang === "ar" ? "true" : undefined} onClick={() => rememberLang("ar")}>العربية</a>
       <a href="/en" lang="en" hrefLang="en" aria-current={lang === "en" ? "true" : undefined} onClick={() => rememberLang("en")}>English</a>
     </span>
   );

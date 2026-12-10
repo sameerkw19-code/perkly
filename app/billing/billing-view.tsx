@@ -57,6 +57,37 @@ const T = {
     tzInvoices: "חשבונית נשלחת במייל אחרי כל חיוב.", unpaid: "החיובים נכשלו והמנוי נעצר. עדכנו כרטיס אשראי כדי לחדש אותו.",
     locale: "he-IL",
   },
+  ar: {
+    status: { none: "غير مفعّل", trialing: "فترة تجربة", active: "فعّال", past_due: "فشل الدفع", unpaid: "غير مدفوع", canceled: "أُلغي", incomplete: "غير مكتمل" } as Record<string, string>,
+    back: "← رجوع إلى لوحة التحكم", title: "الاشتراك والدفع",
+    intro: "بدون رسوم تأسيس. للاشتراك الجديد 14 يوماً تجربة مجانية، وأول دفعة بعد 14 يوماً فقط.",
+    pick: "اختيار الخطة",
+    plans: {
+      monthly: { name: "شهري", price: "{$m} شهرياً", note: "بدون التزام، تُلغي متى شئت" },
+      commit: { name: "التزام لسنة", price: "{$c} شهرياً", note: "دفع شهري مع التزام لمدة 12 شهراً. عند الإلغاء قبل نهاية السنة يستمر الدفع شهرين إضافيين، أو حتى نهاية السنة إن بقي أقل" },
+      yearly: { name: "سنوي", price: "{$y} سنوياً", note: "حوالي {$ym} شهرياً" },
+    },
+    paidWaiting: "تم استلام الدفع. نحدّث حالة الاشتراك...", paidDone: "تم استلام الدفع. إن لم تتحدث الحالة بعد، حدّث الصفحة أو تواصل مع الدعم.",
+    off: "الدفع غير مفعّل بعد. حاول لاحقاً، أو راسلنا على support@perkly.shop.",
+    none: "لا توجد لديك مشاريع أنت مالكها.",
+    statusLabel: "الحالة", planLabel: "الخطة",
+    kitAfter: "سيُرسل طقم الصندوق بعد الدفعة الأولى.", kitIncluded: "طقم الصندوق الذي وُعدت به عند التسجيل جاهز للإرسال.", kitAddress: "أرسلوا لنا عنوان الشحن عبر واتساب",
+    kitText: (name: string) => `مرحباً، هذا عنوان الشحن لطقم الصندوق الخاص بـ${name}:`, kitSent: "تم إرسال طقم الصندوق.",
+    endsOn: "ينتهي الاشتراك في {d}. حتى ذلك الحين تعمل البطاقات كالمعتاد.", next: "الدفعة القادمة", comp: "وصول بدون اشتراك", forever: "بلا حد زمني", until: "حتى",
+    opening: "نفتح صفحة الدفع...", start: (plan: string) => `تفعيل اشتراك ${plan}`, failed: "لم نتمكن من فتح صفحة الدفع. حاول مجدداً.", testSite: "هذا موقع التجربة. الدفع الحقيقي فقط في perkly.shop.",
+    manage: "إدارة الاشتراك: بطاقة الائتمان والفواتير والإلغاء", managing: "نفتح صفحة الاشتراك...", manageFailed: "لم نتمكن من فتح صفحة الاشتراك. حاول مجدداً، أو راسلنا على support@perkly.shop.",
+    pastDue: "فشلت الدفعة الأخيرة. حدّثوا بطاقة الائتمان لتستمر البطاقات في العمل.",
+    firstCharge: "إن فعّلتم الآن، تكون الدفعة الأولى في {d}.",
+    payNow: "البدء بالدفع اليوم (دون انتظار نهاية الفترة المجانية)", payNowNote: "الدفعة الأولى اليوم، ثم مرة كل شهر من اليوم.",
+    allSet: "الاشتراك فعّال. لا حاجة لفعل شيء: الدفع يتجدد تلقائياً.",
+    invoices: "الفواتير (PDF) موجودة في \"إدارة الاشتراك\". قبل التنزيل يمكن إضافة اسم الشركة والعنوان ورقم المشغّل أو الشركة: بعد إنشاء الفاتورة لا تتغير التفاصيل. تُصدر الفاتورة من Polar، شركة أجنبية تجبي الدفع، بدون ضريبة قيمة مضافة إسرائيلية. يُستحسن مراجعة المحاسب بشأن تسجيلها.",
+    card: "بطاقة", updateCard: "تغيير بطاقة الائتمان", cancel: "إلغاء الاشتراك", cancelAsk: "إلغاء الاشتراك؟", cancelYes: "نعم، ألغِ", keep: "لا، أبقِه",
+    cancelCommit: "في خطة الالتزام لسنة، الإلغاء قبل نهاية السنة يُبقي الدفع شهرين إضافيين (أو حتى نهاية السنة إن بقي أقل).",
+    canceling: "نلغي...", undo: "التراجع عن الإلغاء: متابعة الاشتراك", cancelFailed: "لم نتمكن من تحديث الاشتراك. حاول مجدداً.",
+    cardOk: "تم حفظ البطاقة. الاشتراك مفعّل.", cardFailed: "لم تُحفظ البطاقة. تحقق من التفاصيل وحاول مجدداً، أو جرّب بطاقة أخرى.", cardTaken: "لهذا المشروع اشتراك فعّال بالفعل.",
+    tzInvoices: "تُرسل فاتورة بالبريد بعد كل دفعة.", unpaid: "فشلت الدفعات وتوقف الاشتراك. حدّثوا بطاقة الائتمان لتجديده.",
+    locale: "ar",
+  },
   en: {
     status: { none: "Not started", trialing: "Free trial", active: "Active", past_due: "Payment failed", unpaid: "Unpaid", canceled: "Canceled", incomplete: "Incomplete" } as Record<string, string>,
     back: "← Back to dashboard", title: "Subscription and billing",
@@ -97,7 +128,7 @@ function laterThanTomorrow(iso: string): boolean {
 
 export default function BillingView({ businesses, configured, yearly = false, commit = false, currency = "ILS" }: { businesses: BillingBusiness[]; configured: boolean; yearly?: boolean; commit?: boolean; currency?: Currency }) {
   const { lang } = useLang();
-  const L = lang === "en" ? "en" : "he";
+  const L = lang === "en" ? "en" : lang === "ar" ? "ar" : "he";
   const t = withPrices(T[L], currency, L);
   const PLANS = t.plans;
   const [busy, setBusy] = useState<string | null>(null);

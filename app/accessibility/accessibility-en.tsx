@@ -3,9 +3,10 @@ import { OPERATOR } from "../legal/operator";
 import { WHATSAPP_DISPLAY } from "../landing/content";
 
 // English translation of the Hebrew accessibility statement, shown to visitors outside Israel.
-export default function AccessibilityEn() {
+/** `israel`: shown in Israel when English is picked (then with the language links and the Israeli prices). */
+export default function AccessibilityEn({ israel = false }: { israel?: boolean }) {
   return (
-    <LegalPage lang="en" title="Accessibility Statement" updated="October 25, 2026">
+    <LegalPage lang="en" path="/accessibility" israel={israel} title="Accessibility Statement" updated="October 25, 2026">
       <p>We want everyone to be able to use Perkly. This statement describes what has been done so far and what has not been tested yet.</p>
       <h2>What has been done on the home page and the sign-up form</h2>
       <ul>

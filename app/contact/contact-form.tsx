@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import "../landing/landing.css";
 import { hrefs, waLink, WHATSAPP_DISPLAY, type Lang } from "../landing/content";
-import { Logo } from "../landing/landing-client";
+import { Logo, PageLangs } from "../landing/landing-client";
 import { Icon } from "../landing/visuals";
 import { useRegion } from "../../components/region-context";
 import { withPrices } from "../../lib/pricing";
@@ -109,9 +109,9 @@ const noSubscribe = () => () => {};
 function readLang(): Lang {
   try {
     const q = new URLSearchParams(window.location.search).get("lang");
-    if (q === "he" || q === "en") return q;
+    if (q === "he" || q === "ar" || q === "en") return q;
     const saved = localStorage.getItem("perkly-language");
-    if (saved === "en") return saved;
+    if (saved === "ar" || saved === "en") return saved;
   } catch {}
   return "he";
 }
@@ -207,6 +207,7 @@ export default function ContactForm() {
         </div>
       </header>
       <main className="lp-main lp-wrap su-main">
+        <p className="page-langs-row"><PageLangs lang={lang} path="/contact" label="Language / שפה / اللغة" /></p>
         {done ? (
           <section className="su-card su-done" aria-labelledby="done-title">
             <span className="su-done-icon" aria-hidden="true"><Icon name="check" size={40} stroke={2.8} /></span>

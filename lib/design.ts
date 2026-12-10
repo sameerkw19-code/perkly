@@ -9,10 +9,10 @@ export const CARD_LANGS = ["he", "ar", "en", "ru", "de", "fr"] as const;
 export type Lang = (typeof CARD_LANGS)[number];
 
 /**
- * Card languages offered in the editor for now. Arabic, Russian, German and French are kept in the code
+ * Card languages offered in the editor: Hebrew, Arabic and English. Russian, German and French are kept in the code
  * and come back by adding them here. A language that is already on a card stays selectable until it is switched off.
  */
-export const OFFERED_CARD_LANGS: Lang[] = ["he", "en"];
+export const OFFERED_CARD_LANGS: Lang[] = ["he", "ar", "en"];
 /** The library card and the events club also offer Arabic (their members and staff may read Arabic only). */
 export const LIBRARY_CARD_LANGS: Lang[] = ["he", "ar", "en"];
 /** Card types whose card, join page, messages and dashboard are in Arabic too. */
@@ -259,10 +259,12 @@ const GIFT: Record<Lang, string> = { he: "מתנה", ar: "مجاناً", en: "FR
  * A missing list means an older design: Hebrew, Arabic and English, which then leaves Hebrew and English.
  * Other languages stay in the stored texts and come back when they are offered again.
  */
+// `library` is kept for older callers: every card type now offers Arabic when it is picked.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function sanitizeLangs(input: unknown, library = false): Lang[] {
-  const picked = input === undefined || input === null ? ["he", "ar", "en"] : Array.isArray(input) ? input : [];
-  // The library card also keeps Arabic when it was picked (never added by default to an old card).
-  const offered = library && Array.isArray(input) ? LIBRARY_CARD_LANGS : OFFERED_CARD_LANGS;
+  // An old design without a list shows Hebrew and English: Arabic is never added to a card by itself.
+  const picked = input === undefined || input === null ? ["he", "en"] : Array.isArray(input) ? input : [];
+  const offered = OFFERED_CARD_LANGS;
   const langs = CARD_LANGS.filter((l) => picked.includes(l) && offered.includes(l));
   return langs.length ? langs : ["he"];
 }
