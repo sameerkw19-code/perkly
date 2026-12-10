@@ -23,21 +23,60 @@ function daysAgo(days: number): string {
 
 export default async function AdminLeadsPage() {
   await requireAdminPage();
-  const leads = await getD1()
-    .prepare("SELECT created, business, contact, phone, email, kind, city, kit, note, lang, consent_marketing FROM leads ORDER BY created DESC LIMIT 300")
+  const db = getD1();
+  const leads = await db
+    .prepare("SELECT created, business, contact, phone, email, kind, city, kit, note, lang, consent_marketing FROM leads WHERE source = 'contact' ORDER BY created DESC LIMIT 300")
     .all<Lead>();
   const rows = leads.results;
+  // Sign-ups (/start): the contact details come first, so a sign-up that stopped half-way can still be followed up.
+  const started = (await db
+    .prepare(
+      `SELECT l.created, l.updated, l.business, l.contact, l.phone, l.lang, l.business_id, b.name AS biz_name, s.status AS sub
+       FROM leads l LEFT JOIN businesses b ON b.id = l.business_id LEFT JOIN subscriptions s ON s.business = l.business_id
+       WHERE l.source = 'start' ORDER BY l.created DESC LIMIT 300`,
+    )
+    .all<{ created: string; updated: string | null; business: string; contact: string; phone: string; lang: string; business_id: string | null; biz_name: string | null; sub: string | null }>()).results;
+  const stage = (r: (typeof started)[number]) =>
+    !r.business_id ? { text: "רק פרטים, לא סיים", tone: "late" } : r.sub === "active" || r.sub === "trialing" ? { text: "פתח עסק ושילם", tone: "ok" } : { text: "פתח עסק, בלי תשלום", tone: "mid" };
   const week = daysAgo(7);
 
   return (
     <div className="admin" dir="rtl">
       <AdminHeader active="/admin/leads" />
       <main id="main" tabIndex={-1}>
-        <h1>פניות &quot;דברו איתנו&quot;</h1>
+        <h1>פניות והרשמות</h1>
         <p className="muted">
           {rows.length} פניות מהטופס ב־perkly.shop/contact, {rows.filter((l) => l.created >= week).length} מהן בשבוע האחרון.
           אחרי השיחה, שלחו לעסק את הקישור לפתיחת חשבון: perkly.shop/start.
         </p>
+        <h2>התחילו הרשמה</h2>
+        <p className="muted">
+          כל מי שהתחיל לפתוח חשבון ב־perkly.shop/start. הצעד הראשון הוא שם, טלפון ושם העסק, ולכן אפשר לחזור גם למי שלא סיים.
+          {" "}{started.filter((r) => !r.business_id).length} לא סיימו.
+        </p>
+        <div className="panel table-wrap">
+          {started.length === 0 ? <p className="muted">עוד אין הרשמות.</p> : (
+            <table>
+              <thead><tr><th>התחיל</th><th>שם</th><th>טלפון</th><th>עסק</th><th>איפה עצר</th></tr></thead>
+              <tbody>
+                {started.map((r, i) => {
+                  const st = stage(r);
+                  return (
+                    <tr key={i}>
+                      <td>{shortDateTime(r.created)}</td>
+                      <td dir="auto"><strong>{r.contact}</strong></td>
+                      <td><a href={`https://wa.me/${r.phone.replace("+", "")}`} target="_blank" rel="noopener noreferrer" dir="ltr">{formatPhone(r.phone)}</a></td>
+                      <td dir="auto">{r.business_id ? <a href={`/admin/b/${r.business_id}`}>{r.biz_name ?? r.business}</a> : r.business}</td>
+                      <td><span className={"chip lead-" + st.tone}>{st.text}</span></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <h2>פניות &quot;דברו איתנו&quot;</h2>
         <div className="panel table-wrap">
           {rows.length === 0 ? (
             <p className="muted">אין פניות עדיין.</p>

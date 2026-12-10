@@ -411,6 +411,10 @@ export async function POST(request: Request) {
       // Every business starts with its first branch: a name (the business name when none is given) and an address.
       db.prepare("INSERT INTO branches(id, business, name, address, created) VALUES(?, ?, ?, ?, ?)")
         .bind(crypto.randomUUID(), id, str(p.branchName, 60) || name, str(p.branchAddress, 160) || null, now),
+      // Opened from sign-up: its lead (the contact details given first) now points at the business.
+      ...(!forClient && typeof p.lead === "string" && /^[A-Za-z0-9-]{8,64}$/.test(p.lead)
+        ? [db.prepare("UPDATE leads SET business_id = ?, updated = ? WHERE id = ? AND source = 'start' AND business_id IS NULL").bind(id, now, p.lead)]
+        : []),
       // With "require subscription": a free trial, then a subscription is needed (status 'none' is not entitled).
       ...(sys.requireSubscription
         ? [

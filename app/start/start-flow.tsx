@@ -19,21 +19,36 @@ import { LAUNCH, withPrices, type Currency } from "../../lib/pricing";
 
 export type StartBusiness = { id: string; name: string; joinCode: string | null; paid: boolean; canWork: boolean; status: string };
 
-type Step = "business" | "account" | "pay" | "wait" | "done";
-const STEPS = ["business", "account", "pay"] as const;
+type Step = "contact" | "business" | "account" | "pay" | "wait" | "done";
+const STEPS = ["contact", "business", "account", "pay"] as const;
+/** The contact details from the first step, kept in this browser until the business exists. */
+type Lead = { id: string; name: string; phone: string; biz: string };
+const LEAD_KEY = "perkly-start-lead";
+function readLead(): Lead | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LEAD_KEY) ?? "null");
+    return v && typeof v.id === "string" && typeof v.name === "string" && typeof v.phone === "string" ? { id: v.id, name: v.name, phone: v.phone, biz: String(v.biz ?? "") } : null;
+  } catch { return null; }
+}
+function saveLead(l: Lead | null) {
+  try { if (l) localStorage.setItem(LEAD_KEY, JSON.stringify(l)); else localStorage.removeItem(LEAD_KEY); } catch {}
+}
 
 const KIND_ICON: Record<Kind, string> = { cafe: "coffee", barber: "scissors", pizza: "pizza", icecream: "icecream", studio: "star", bakery: "cake", other: "store" };
 
 const T = {
   he: {
-    steps: ["העסק", "החשבון", "הפעלה"],
+    steps: ["פרטים", "העסק", "החשבון", "הפעלה"],
+    contactTitle: "נעים להכיר", contactIntro: "מתחילים בשם ובטלפון, כדי שנוכל לעזור אם משהו ייתקע בדרך.", contactName: "השם שלך", phone: "טלפון (וואטסאפ)", phonePh: "050-1234567",
+    contactNote: "נשתמש בטלפון רק כדי לעזור לך לפתוח את החשבון.", hello: "{name}, ",
+    help: "נתקעת? כתבו לנו בוואטסאפ ונעזור", helpMsg: "היי, אני פותח/ת חשבון ב־Perkly וצריך/ה עזרה.",
     backBiz: "חזרה לפרטי העסק", showPw: "הצגה", hidePw: "הסתרה",
     login: "כבר יש לי חשבון", home: "לדף הבית",
     accountTitle: "פותחים חשבון", accountIntro: "כדי לשמור את הכרטיס של {biz} ולנהל אותו מכל מכשיר.", accountIntroPlain: "שלוש דקות, ואתם מוכנים לחותמת הראשונה.", createAccount: "פתיחת החשבון",
     name: "השם שלך", email: "אימייל", password: "סיסמה", passwordHint: "לפחות 8 תווים", code: "קוד הרשמה",
     agree: "בהמשך אני מאשר/ת את", terms: "תנאי השימוש", and: "ואת", privacy: "מדיניות הפרטיות",
     next: "המשך", working: "רגע…",
-    bizTitle: "מתחילים מהעסק", branchName: "שם הסניף", branchNamePh: "למשל: סניף מרכז", branchAddress: "כתובת הסניף", branchAddressPh: "רחוב, מספר ועיר", bizIntro: "בוחרים סוג עסק ושם, ואנחנו מכינים כרטיס מוכן. את העיצוב הסופי, עם הלוגו שלכם, נכין לכם אנחנו.",
+    bizTitle: "העסק שלך", branchName: "שם הסניף", branchNamePh: "למשל: סניף מרכז", branchAddress: "כתובת הסניף", branchAddressPh: "רחוב, מספר ועיר", bizIntro: "בוחרים סוג עסק, ואנחנו מכינים כרטיס מוכן. את העיצוב הסופי, עם הלוגו שלכם, נכין לכם אנחנו.",
     kind: "סוג העסק", bizName: "שם העסק", reward: "ההטבה", target: "חותמות להטבה", other: "אחר",
     preview: "כך הלקוחות יראו את הכרטיס", createBiz: "יצירת הכרטיס",
     payTitle: "14 ימים חינם", launchHint: "מבצע השקה ל־20 העסקים הראשונים: {$launch} לחודש, לתמיד. מקלידים בדף התשלום את הקוד", payIntro: "הכרטיס מוכן. מוסיפים אמצעי תשלום ומקבלים מיד את ה־QR לקופה.",
@@ -55,14 +70,17 @@ const T = {
     tip: "את העיצוב הסופי של הכרטיס, עם הלוגו שלכם, נכין לכם אנחנו. נחזור אליכם בוואטסאפ.", designNow: "לכתוב לנו עכשיו", designMsg: "היי, פתחתי את {name} ב־Perkly. הנה הלוגו שלנו לעיצוב הכרטיס:",
   },
   ar: {
-    steps: ["المشروع", "الحساب", "التفعيل"],
+    steps: ["التفاصيل", "المشروع", "الحساب", "التفعيل"],
+    contactTitle: "أهلاً بك", contactIntro: "نبدأ بالاسم والهاتف، لنتمكن من المساعدة إن تعثّر شيء في الطريق.", contactName: "اسمك", phone: "الهاتف (واتساب)", phonePh: "050-1234567",
+    contactNote: "نستخدم الهاتف فقط لمساعدتك في فتح الحساب.", hello: "{name}، ",
+    help: "تعثّرت؟ راسلنا على واتساب ونساعدك", helpMsg: "مرحباً، أفتح حساباً في Perkly وأحتاج مساعدة.",
     backBiz: "رجوع إلى تفاصيل المشروع", showPw: "إظهار", hidePw: "إخفاء",
     login: "لدي حساب", home: "الصفحة الرئيسية",
     accountTitle: "إنشاء حساب", accountIntro: "لحفظ بطاقة {biz} وإدارتها من أي جهاز.", accountIntroPlain: "ثلاث دقائق وتكونون جاهزين للختم الأول.", createAccount: "إنشاء الحساب",
     name: "اسمك", email: "البريد الإلكتروني", password: "كلمة المرور", passwordHint: "8 أحرف على الأقل", code: "رمز التسجيل",
     agree: "بالمتابعة أوافق على", terms: "شروط الاستخدام", and: "و", privacy: "سياسة الخصوصية",
     next: "متابعة", working: "لحظة…",
-    bizTitle: "نبدأ بالمشروع", branchName: "اسم الفرع", branchNamePh: "مثلاً: الفرع الرئيسي", branchAddress: "عنوان الفرع", branchAddressPh: "الشارع والرقم والمدينة", bizIntro: "اختاروا نوع المشروع واسمه ونجهّز لكم بطاقة جاهزة. التصميم النهائي مع شعاركم نجهّزه لكم نحن.",
+    bizTitle: "مشروعك", branchName: "اسم الفرع", branchNamePh: "مثلاً: الفرع الرئيسي", branchAddress: "عنوان الفرع", branchAddressPh: "الشارع والرقم والمدينة", bizIntro: "اختاروا نوع المشروع ونجهّز لكم بطاقة جاهزة. التصميم النهائي مع شعاركم نجهّزه لكم نحن.",
     kind: "نوع المشروع", bizName: "اسم المشروع", reward: "المكافأة", target: "أختام للمكافأة", other: "آخر",
     preview: "هكذا يرى الزبائن البطاقة", createBiz: "إنشاء البطاقة",
     payTitle: "14 يوماً مجاناً", launchHint: "عرض الإطلاق لأول 20 مشروعاً: {$launch} شهرياً للأبد. اكتبوا في صفحة الدفع الرمز", payIntro: "البطاقة جاهزة. أضيفوا وسيلة دفع واحصلوا فوراً على رمز QR للصندوق.",
@@ -84,14 +102,17 @@ const T = {
     tip: "سنجهّز لكم التصميم النهائي للبطاقة مع شعاركم. سنتواصل معكم عبر واتساب.", designNow: "راسلونا الآن", designMsg: "مرحباً، فتحت {name} في Perkly. هذا شعارنا لتصميم البطاقة:",
   },
   en: {
-    steps: ["Business", "Account", "Activate"],
+    steps: ["Details", "Business", "Account", "Activate"],
+    contactTitle: "Nice to meet you", contactIntro: "Your name and phone first, so we can help if anything gets stuck on the way.", contactName: "Your name", phone: "Phone (WhatsApp)", phonePh: "050-1234567",
+    contactNote: "We use your phone only to help you open the account.", hello: "{name}, ",
+    help: "Stuck? Message us on WhatsApp and we'll help", helpMsg: "Hi, I'm opening an account on Perkly and need help.",
     backBiz: "Back to business details", showPw: "Show", hidePw: "Hide",
     login: "I have an account", home: "Home",
     accountTitle: "Create your account", accountIntro: "To save the {biz} card and manage it from any device.", accountIntroPlain: "Three minutes and you're ready for the first stamp.", createAccount: "Create account",
     name: "Your name", email: "Email", password: "Password", passwordHint: "At least 8 characters", code: "Sign-up code",
     agree: "By continuing I accept the", terms: "terms of use", and: "and the", privacy: "privacy policy",
     next: "Continue", working: "One moment…",
-    bizTitle: "Start with your business", branchName: "Branch name", branchNamePh: "e.g. Main branch", branchAddress: "Branch address", branchAddressPh: "Street, number and city", bizIntro: "Pick your type of business and a name, and we'll prepare a ready card. We'll make the final design, with your logo, for you.",
+    bizTitle: "Your business", branchName: "Branch name", branchNamePh: "e.g. Main branch", branchAddress: "Branch address", branchAddressPh: "Street, number and city", bizIntro: "Pick your type of business, and we'll prepare a ready card. We'll make the final design, with your logo, for you.",
     kind: "Type of business", bizName: "Business name", reward: "Reward", target: "Stamps for a reward", other: "Other",
     preview: "What your customers will see", createBiz: "Create my card",
     payTitle: "14 days free", launchHint: "Launch offer for the first 20 businesses: {$launch} a month, for good. On the payment page, type the code", payIntro: "Your card is ready. Add a payment method and get your QR code for the counter right away.",
@@ -126,7 +147,9 @@ function readLang(): Lang {
 }
 
 function firstStep(signedIn: boolean, business: StartBusiness | null, billingOn: boolean, paidReturn: boolean): Step {
-  if (!signedIn || !business) return "business";
+  // A new visitor starts with their contact details (then the business); a signed-in owner without one, with the business.
+  if (!signedIn) return "contact";
+  if (!business) return "business";
   if (business.paid) return "done";
   if (paidReturn) return "wait";
   return billingOn || !business.canWork ? "pay" : "done";
@@ -173,9 +196,17 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
   const [kind, setKind] = useState<Kind>("cafe");
   const ex = kind === "other" ? null : examples.find((e) => e.key === kind)!;
   const [bizName, setBizName] = useState("");
-  // Every business works by branches: the first branch's name and address.
-  const [branchName, setBranchName] = useState("");
-  const [branchAddress, setBranchAddress] = useState("");
+  // The contact details given first (saved as a lead); a visitor who comes back continues from the business.
+  const [lead, setLead] = useState<Lead | null>(null);
+  useEffect(() => {
+    const l = readLead();
+    if (!l) return;
+    // Read from this browser after mount (not available on the server).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLead(l);
+    setBizName((b) => b || l.biz);
+    setStep((s) => (s === "contact" ? "business" : s));
+  }, []);
   const [reward, setReward] = useState("");
   const [rewardEdited, setRewardEdited] = useState(false);
   const [target, setTarget] = useState(10);
@@ -234,9 +265,11 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
     const name = bizName.trim();
     const rewardText = shownReward.trim();
     // The server builds the starting card for this type of business (later changes go through Perkly).
-    const created = await post<{ id: string }>("/api/loyalty", { action: "create_business", name, reward: rewardText, target, color: design.colors.bg, rewardMode: "bank", kind, lang, branchName: branchName.trim() || name, branchAddress: branchAddress.trim() });
+    // The first branch is named after the business; its address can be added later in the settings.
+    const created = await post<{ id: string }>("/api/loyalty", { action: "create_business", name, reward: rewardText, target, color: design.colors.bg, rewardMode: "bank", kind, lang, branchName: name, lead: lead?.id });
     if (!created.ok) { setError(errorText(lang, created.code)); return false; }
     const id = created.data.id;
+    saveLead(null);
     setBusiness({ id, name, joinCode: null, paid: false, canWork: false, status: "none" });
     setStep("pay");
     return true;
@@ -254,6 +287,26 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
     setBusy(false);
   }
 
+  /** The first step: name, phone and business name, saved right away (a sign-up that stops can still be followed up). */
+  async function submitContact(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const f = new FormData(e.currentTarget);
+    const name = String(f.get("contact") ?? "").trim();
+    const phone = String(f.get("phone") ?? "").trim();
+    const biz = String(f.get("business") ?? "").trim();
+    setBusy(true);
+    setError("");
+    const r = await post<{ id: string }>("/api/lead", { source: "start", id: lead?.id, contact: name, phone, business: biz, lang });
+    setBusy(false);
+    if (!r.ok) { setError(errorText(lang, r.code === "bad_details" && r.data?.fields?.phone ? "bad_phone" : r.code)); return; }
+    const l = { id: r.data.id, name, phone, biz };
+    saveLead(l);
+    setLead(l);
+    setBizName(biz);
+    setStep("business");
+  }
+
   async function submitAccount(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -263,6 +316,8 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
     const r = await post("/api/auth", { action: "signup", name: f.get("name"), email: f.get("email"), password: f.get("password"), signupCode: f.get("signupCode") || undefined });
     if (!r.ok) { setBusy(false); setError(errorText(lang, r.code)); return; }
     setAuthed(true);
+    // The phone from the first step becomes the account's contact phone.
+    if (lead?.phone) await post("/api/auth", { action: "set_phone", phone: lead.phone });
     // The account exists; if the business fails, the owner fixes it on the first step (still signed in).
     if (!(await createBusiness())) setStep("business");
     setBusy(false);
@@ -301,6 +356,20 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
             </li>
           ))}
         </ol>
+        {step === "contact" && (
+          <form className="su-card st-narrow" onSubmit={submitContact}>
+            <h1 ref={headingRef} tabIndex={-1} className="lp-h2">{t.contactTitle}</h1>
+            <p className="lp-body">{t.contactIntro}</p>
+            <label className="su-field">{t.contactName}<input name="contact" required maxLength={80} autoComplete="name" defaultValue={lead?.name} /></label>
+            <label className="su-field">{t.phone}<input name="phone" type="tel" required maxLength={20} autoComplete="tel" inputMode="tel" dir="ltr" placeholder={t.phonePh} defaultValue={lead?.phone} /></label>
+            <label className="su-field">{t.bizName}<input name="business" required maxLength={40} autoComplete="organization" defaultValue={lead?.biz} /></label>
+            <p className="su-opt">{t.contactNote} {t.agree} <a href="/terms" target="_blank" rel="noopener">{t.terms}</a> {t.and} <a href="/privacy" target="_blank" rel="noopener">{t.privacy}</a>.</p>
+            {error && <p className="su-summary" role="alert">{error}</p>}
+            <button className="lp-btn lp-btn-primary lp-btn-lg lp-btn-wide" disabled={busy} aria-busy={busy}>{busy ? t.working : t.next}</button>
+            <p className="su-opt st-center"><a href="/login?next=/start">{t.login}</a></p>
+          </form>
+        )}
+
         {step === "account" && (
           <form className="su-card st-narrow" onSubmit={submitAccount}>
             <h1 ref={headingRef} tabIndex={-1} className="lp-h2">{t.accountTitle}</h1>
@@ -312,7 +381,9 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
                 <button type="button" className="st-later" onClick={() => setStep("business")}>{t.backBiz}</button>
               </div>
             )}
-            <label className="su-field">{t.name}<input name="name" required maxLength={80} autoComplete="name" autoFocus /></label>
+            {lead?.name
+              ? <input type="hidden" name="name" value={lead.name} />
+              : <label className="su-field">{t.name}<input name="name" required maxLength={80} autoComplete="name" autoFocus /></label>}
             <label className="su-field">{t.email}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" inputMode="email" /></label>
             <label className="su-field">{t.password}
               <span className="st-pw">
@@ -334,8 +405,8 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
             <form className="su-card" onSubmit={submitBusiness}>
               <h1 ref={headingRef} tabIndex={-1} className="lp-h2">{t.bizTitle}</h1>
               {isStaffOnly && <p className="su-kit">{t.staffOnly}</p>}
-              {!isStaffOnly && userName && <p className="lp-body">{userName}, {t.bizIntro}</p>}
-              {(isStaffOnly || !userName) && <p className="lp-body">{t.bizIntro}</p>}
+              {!isStaffOnly && (userName || lead?.name) && <p className="lp-body">{userName || lead?.name}, {t.bizIntro}</p>}
+              {(isStaffOnly || !(userName || lead?.name)) && <p className="lp-body">{t.bizIntro}</p>}
               <fieldset className="st-kinds">
                 <legend className="su-field">{t.kind}</legend>
                 {[...examples.map((e) => ({ key: e.key as Kind, label: e.kind })), { key: "other" as Kind, label: t.other }].map((k) => (
@@ -349,10 +420,6 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
                 ))}
               </fieldset>
               <label className="su-field">{t.bizName}<input value={bizName} onChange={(e) => setBizName(e.target.value)} required maxLength={40} placeholder={ex?.name ?? ""} autoComplete="organization" /></label>
-              <div className="su-row">
-                <label className="su-field">{t.branchName}<input value={branchName} onChange={(e) => setBranchName(e.target.value)} maxLength={60} placeholder={t.branchNamePh} /></label>
-                <label className="su-field">{t.branchAddress}<input value={branchAddress} onChange={(e) => setBranchAddress(e.target.value)} required maxLength={160} placeholder={t.branchAddressPh} autoComplete="street-address" /></label>
-              </div>
               <div className="su-row">
                 <label className="su-field">{t.reward}<input value={shownReward} onChange={(e) => { setRewardEdited(true); setReward(e.target.value); }} required maxLength={80} /></label>
                 <label className="su-field">{t.target}
@@ -429,6 +496,11 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
               {liveDesign && <div className="lp-pcard"><LoyaltyCard design={liveDesign} lang={lang} stamps={0} target={liveTarget} t={tr} /></div>}
             </aside>
           </div>
+        )}
+
+        {/* Help on every step of the way: one tap to WhatsApp. */}
+        {step !== "done" && (
+          <p className="st-help st-noprint"><a href={waLink(t.helpMsg)} target="_blank" rel="noopener noreferrer"><Icon name="message" size={18} />{t.help}</a></p>
         )}
 
         {step === "done" && business && (
