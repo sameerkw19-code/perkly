@@ -90,7 +90,7 @@ export async function passUpdated(db: D1Database, customer: { id: string; busine
          UNION ALL SELECT MAX(published) FROM card_designs WHERE business = ?2
          UNION ALL SELECT MAX(located) FROM branches WHERE business = ?2
          UNION ALL SELECT MAX(COALESCE(near_updated, ''), COALESCE(news_at, ''), COALESCE(card_updated, '')) FROM businesses WHERE id = ?2
-         UNION ALL SELECT MAX(COALESCE(missyou_at, ''), COALESCE(appt_updated, ''), COALESCE(bday_at, ''), ?3, ?4) FROM customers WHERE id = ?1)`,
+         UNION ALL SELECT MAX(COALESCE(missyou_at, ''), COALESCE(appt_updated, ''), COALESCE(bday_at, ''), COALESCE(lib_msg_at, ''), COALESCE(gift_at, ''), ?3, ?4) FROM customers WHERE id = ?1)`,
     )
     .bind(customer.id, customer.business, customer.created, PASS_FORMAT)
     .first<{ t: string | null }>();
@@ -98,7 +98,7 @@ export async function passUpdated(db: D1Database, customer: { id: string; busine
 }
 
 /** When the pass itself last changed shape (say, the business's logo as the icon): iPhones fetch it again after a push. */
-const PASS_FORMAT = "2026-11-20T00:00:00.000Z";
+const PASS_FORMAT = "2026-12-10T09:00:00.000Z";
 
 /** Wallet picture sizes (pixels, @3x). The strip sits under the logo row; a store card shows it at 375×144 points. */
 const SPEC = {
@@ -210,7 +210,8 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
   }
   const stamps = { key: "stamps", label: L.stamps, value: `${Math.min(c.stamps, c.target)}/${c.target}`, changeMessage: L.changed };
   const ready = { key: "ready", label: L.ready, value: c.rewards, changeMessage: L.readyChanged, textAlignment: "PKTextAlignmentRight" };
-  const name = { key: "customer", label: L.customer, value: c.name.slice(0, 40), textAlignment: "PKTextAlignmentRight" };
+  // Wallet spaces out a field label's letters, which breaks Arabic after a non-joining letter ("ا لاسم"): no label in Arabic.
+  const name = { key: "customer", ...(lang === "ar" ? {} : { label: L.customer }), value: c.name.slice(0, 40), textAlignment: "PKTextAlignmentRight" };
   // Near a branch, the iPhone shows the card on the lock screen with what is waiting for the customer there.
   const N = NEAR[lang] ?? NEAR.en;
   const missing = average ? Math.max(0, c.target - Math.min(c.stamps, c.target)) : balance === undefined ? Math.max(0, c.target - c.stamps) : null;
