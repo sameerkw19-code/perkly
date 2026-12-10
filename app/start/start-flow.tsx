@@ -5,7 +5,7 @@
 // No QR to join until the business has paid: the server hides the join code until then.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import "../landing/landing.css";
-import { Logo } from "../landing/landing-client";
+import { Logo, PageLangs } from "../landing/landing-client";
 import { Icon } from "../landing/visuals";
 import { COPY, waLink, type Lang } from "../landing/content";
 import { LoyaltyCard } from "../../components/loyalty-card";
@@ -139,9 +139,9 @@ const noSubscribe = () => () => {};
 function readLang(): Lang {
   try {
     const q = new URLSearchParams(window.location.search).get("lang");
-    if (q === "he" || q === "en") return q;
+    if (q === "he" || q === "ar" || q === "en") return q;
     const saved = localStorage.getItem("perkly-language");
-    if (saved === "en") return saved;
+    if (saved === "ar" || saved === "en") return saved;
   } catch {}
   return "he";
 }
@@ -348,6 +348,8 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
         </div>
       </header>
       <main className="lp-main lp-wrap su-main">
+        {/* Before signing in: the language of the sign-up (Hebrew, Arabic, English). */}
+        {!authed && <p className="page-langs-row st-noprint"><PageLangs lang={lang} path="/start" label="Language / שפה / اللغة" /></p>}
         <ol className="st-steps st-noprint" aria-label="steps">
           {STEPS.map((s, i) => (
             <li key={s} className={i < current ? "is-done" : i === current ? "is-current" : ""} aria-current={i === current ? "step" : undefined}>

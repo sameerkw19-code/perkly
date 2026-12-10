@@ -703,3 +703,9 @@ details.st-glossary dl { margin: 10px 0 0; }
 .st-help{margin:18px auto 0;text-align:center}
 .st-help a{display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:999px;background:#e7f8ee;color:#0f6b3a;font-weight:700;text-decoration:none;font-size:15px}
 .st-help a:focus-visible{outline:3px solid #0f6b3a;outline-offset:2px}
+
+/* Sign-up and contact: the page's language (Hebrew, Arabic, English). */
+.page-langs-row{display:flex;justify-content:center;margin:0 0 14px}
+
+/* Legal pages in Arabic or English: the Hebrew text prevails. */
+.lg-note{margin:0 0 18px;padding:10px 14px;border-radius:12px;background:var(--p-soft);font-size:14px;line-height:1.6}

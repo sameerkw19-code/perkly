@@ -305,7 +305,7 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the business picked
     setExtraLangs(libraryArabic ? ["ar"] : []);
     // An Arabic card (an events club in Arabic): its staff start in Arabic, until someone picks another language.
-    setPreferLang(libraryArabic && cardFirstLang === "ar" ? "ar" : null);
+    setPreferLang(cardFirstLang === "ar" ? "ar" : null);
   }, [libraryArabic, cardFirstLang]);
   const isOwner = role === "owner";
   // Owners: reports, customers and the staff station. The card design, settings and team are managed by

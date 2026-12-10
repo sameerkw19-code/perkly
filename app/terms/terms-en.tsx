@@ -4,11 +4,14 @@ import { money, PRICES } from "../../lib/pricing";
 
 // English translation of the Hebrew terms, shown to visitors outside Israel. The Hebrew version is the one a lawyer reviewed;
 // keep the two in sync. Prices here are the USD plan.
-export default function TermsEn() {
-  const p = PRICES.USD;
-  const m = (n: number) => money(n, "USD", "en");
+/** `israel`: shown in Israel when English is picked (then with the language links and the Israeli prices). */
+export default function TermsEn({ israel = false }: { israel?: boolean }) {
+  // Abroad: the dollar plan. In Israel (English picked): the shekel plan, as in the Hebrew text.
+  const cur = israel ? "ILS" : "USD";
+  const p = PRICES[cur];
+  const m = (n: number) => money(n, cur, "en");
   return (
-    <LegalPage lang="en" title="Terms of Use" updated="November 9, 2026">
+    <LegalPage lang="en" path="/terms" israel={israel} title="Terms of Use" updated="November 9, 2026">
       <p>
         These terms apply to the use of perkly.shop and the Perkly service, operated by {OPERATOR_LINE_EN}. Using the service
         means you accept these terms and the <a href="/privacy">Privacy Policy</a>.

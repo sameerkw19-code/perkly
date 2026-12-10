@@ -1,19 +1,25 @@
 import type { Metadata } from "next";
-import LegalPage from "../legal/legal-page";
+import LegalPage, { legalLang } from "../legal/legal-page";
 import TermsEn from "./terms-en";
+import TermsAr from "./terms-ar";
 import { visitorRegion } from "../../lib/server/region";
 import { OPERATOR, OPERATOR_LINE } from "../legal/operator";
 
 export const dynamic = "force-dynamic";
 
-// Hebrew in Israel, English abroad (visitors outside Israel never see Hebrew).
-export async function generateMetadata(): Promise<Metadata> {
-  const { israel } = await visitorRegion();
-  return { title: israel ? "Perkly | תנאי שימוש" : "Perkly | Terms of Use", alternates: { canonical: "/terms" } };
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+// Hebrew in Israel (or Arabic/English when picked, ?lang=), English abroad (visitors outside Israel never see Hebrew).
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const lang = legalLang((await visitorRegion()).israel, (await searchParams).lang);
+  const title = lang === "ar" ? "Perkly | شروط الاستخدام" : lang === "en" ? "Perkly | Terms of Use" : "Perkly | תנאי שימוש";
+  return { title, alternates: { canonical: "/terms" } };
 }
 
-export default async function TermsPage() {
-  return (await visitorRegion()).israel ? <TermsPageHe /> : <TermsEn />;
+export default async function TermsPage({ searchParams }: Props) {
+  const israel = (await visitorRegion()).israel;
+  const lang = legalLang(israel, (await searchParams).lang);
+  return lang === "ar" ? <TermsAr /> : lang === "en" ? <TermsEn israel={israel} /> : <TermsPageHe />;
 }
 
 // Reviewed by a lawyer on 25 October 2026. Pending review: the trial, free-start and design-extras lines in section 5,
@@ -21,7 +27,7 @@ export default async function TermsPage() {
 // December 2026 (pending review): the counter kit left the commitment plan and is sold separately, outside Polar.
 function TermsPageHe() {
   return (
-    <LegalPage title="תנאי שימוש" updated="9 בנובמבר 2026">
+    <LegalPage path="/terms" title="תנאי שימוש" updated="9 בנובמבר 2026">
       <p>
         התנאים חלים על השימוש באתר perkly.shop ובשירות Perkly, המופעל על ידי {OPERATOR_LINE}. השימוש בשירות מהווה הסכמה
         לתנאים ול<a href="/privacy">מדיניות הפרטיות</a>.

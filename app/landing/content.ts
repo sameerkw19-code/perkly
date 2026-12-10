@@ -745,8 +745,8 @@ export function hrefs(lang: Lang) {
     signup: `/start${q}`,
     contact: `/contact${q}`,
     login: `/login${q}`,
-    terms: "/terms",
-    privacy: "/privacy",
-    accessibility: "/accessibility",
+    terms: `/terms${q}`,
+    privacy: `/privacy${q}`,
+    accessibility: `/accessibility${q}`,
   };
 }

@@ -74,8 +74,8 @@ export default function NewBusinessForm() {
   const [market, setMarket] = useState<"il" | "intl">("il");
   const [cardLang, setCardLang] = useState<"he" | "en" | "ar">("he");
   const [program, setProgram] = useState<Program>("stamps");
-  // Arabic cards: for the card types whose screens are in Arabic too (the library and the events club).
-  const arabicOk = program === "library" || program === "events";
+  // Every card type can be in Arabic.
+  const arabicOk = true;
   // Until the admin picks a card type, the business kind picks the suggested one.
   const [picked, setPicked] = useState(false);
   const [pct, setPct] = useState(2);
@@ -93,7 +93,6 @@ export default function NewBusinessForm() {
   function choose(p: Program) {
     if (p === program) return;
     setProgram(p);
-    if (cardLang === "ar" && p !== "library" && p !== "events") setCardLang("he");
     setTarget(p === "stamps" ? 9 : p === "average" ? 4 : 10);
     if (rewardAuto || !reward.trim()) {
       setReward(p === "cashback" ? cbLine(pct) : CARD[p].line);

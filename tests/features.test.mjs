@@ -241,7 +241,7 @@ test("card languages: languages not offered yet never reach a card, but their te
   d.langs = ["ar", "he", "ru"];
   d.texts.ar.reward = "مكافأة";
   const clean = sanitizeDesign(d);
-  assert.deepEqual(clean.langs, ["he"]);
+  assert.deepEqual(clean.langs, ["he", "ar"], "Arabic is offered for every card now; Russian isn't");
   assert.equal(clean.texts.ar.reward, "مكافأة");
 });
 
@@ -350,7 +350,9 @@ test("region: Israel (or unknown) gets Hebrew and shekels, everyone else English
 
 test("abroad: no Hebrew pages and no language switch", () => {
   const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-  for (const f of ["app/terms/page.tsx", "app/privacy/page.tsx", "app/accessibility/page.tsx"]) assert.match(read(f), /visitorRegion\(\)\)\.israel \?/, f);
+  // The legal pages: abroad always English (legalLang returns "en" outside Israel, whatever ?lang= asks).
+  for (const f of ["app/terms/page.tsx", "app/privacy/page.tsx", "app/accessibility/page.tsx"]) assert.match(read(f), /legalLang\(israel, \(await searchParams\)\.lang\)/, f);
+  assert.match(read("app/legal/legal-page.tsx"), /if \(!israel\) return "en";/);
   assert.match(read("components/lang-switch.tsx"), /useRegion\(\)\.intl\) return null/);
   assert.match(read("app/he/page.tsx"), /redirect\("\/en"\)/);
   assert.match(read("app/links/page.tsx"), /redirect\("\/en\/links"\)/);
@@ -1344,7 +1346,7 @@ test("events card: one of the card types, and its screens may be in Arabic", asy
   assert.equal(arabicProgram("events"), true);
   assert.equal(arabicProgram("club"), false);
   assert.deepEqual(sanitizeLangs(["ar"], true), ["ar"]);
-  assert.deepEqual(sanitizeLangs(["ar"], false), ["he"]);
+  assert.deepEqual(sanitizeLangs(["ar"], false), ["ar"], "every card type may be in Arabic");
 });
 
 test("events card: a new event's announcement, in Arabic, one detail per line", async () => {
@@ -1369,4 +1371,35 @@ test("iPhone passes notice a booking or a card message (their change time moves)
   assert.match(wallet, /lang === "ar" \? \{\} : \{ label: L\.customer \}/);
   const events = read("../lib/server/events.ts");
   assert.match(events, /export async function refreshCard[\s\S]{0,300}UPDATE customers SET appt_updated = \?/);
+});
+
+test("Arabic cards for everyone: the migration takes stale Arabic off old cards and drafts, not off library or events cards", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readdirSync } = await import("node:fs");
+  const db = new DatabaseSync(":memory:");
+  const dir = new URL("../drizzle/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const at = files.indexOf("0065_arabic_cards.sql");
+  assert.ok(at > 0);
+  const run = (f) => db.exec(readFileSync(new URL(f, dir), "utf8").replaceAll("--> statement-breakpoint", ""));
+  files.slice(0, at).forEach(run);
+  const now = "2026-12-10T10:00:00.000Z";
+  const biz = db.prepare("INSERT INTO businesses(id, owner, name, reward, target, color, created, program, design_draft) VALUES(?, 'u', ?, 'r', 5, '#000000', ?, ?, ?)");
+  biz.run("cafe", "cafe", now, "stamps", JSON.stringify({ langs: ["he", "ar", "en"], x: 1 }));
+  biz.run("lib", "lib", now, "library", JSON.stringify({ langs: ["ar", "he"] }));
+  biz.run("ev", "ev", now, "events", null);
+  const card = db.prepare("INSERT INTO card_designs(id, business, version, data, published, published_by) VALUES(?, ?, ?, ?, ?, 'u')");
+  card.run("d1", "cafe", 1, JSON.stringify({ langs: ["he", "ar", "en"], texts: { ar: { reward: "x" } } }), now);
+  card.run("d2", "lib", 1, JSON.stringify({ langs: ["ar", "he"] }), now);
+  card.run("d3", "ev", 1, JSON.stringify({ langs: ["ar"] }), now);
+  card.run("d4", "cafe", 2, JSON.stringify({ texts: {} }), now);
+  run(files[at]);
+  const langs = (id) => JSON.parse(db.prepare("SELECT data FROM card_designs WHERE id = ?").get(id).data).langs;
+  assert.deepEqual(langs("d1"), ["he", "en"]);
+  assert.equal(JSON.parse(db.prepare("SELECT data FROM card_designs WHERE id = 'd1'").get().data).texts.ar.reward, "x", "the Arabic texts stay stored");
+  assert.deepEqual(langs("d2"), ["ar", "he"]);
+  assert.deepEqual(langs("d3"), ["ar"]);
+  assert.equal(langs("d4"), undefined, "no list: untouched (shows Hebrew and English)");
+  assert.deepEqual(JSON.parse(db.prepare("SELECT design_draft FROM businesses WHERE id = 'cafe'").get().design_draft), { langs: ["he", "en"], x: 1 });
+  assert.deepEqual(JSON.parse(db.prepare("SELECT design_draft FROM businesses WHERE id = 'lib'").get().design_draft).langs, ["ar", "he"]);
 });

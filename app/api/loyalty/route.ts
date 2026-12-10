@@ -392,8 +392,8 @@ export async function POST(request: Request) {
     const currency = forClient ? (p.market === "intl" ? "USD" : "ILS") : region.currency;
     // The kind of card: stamps (default) or a balance card with a percentage back (Perkly picks it for a client).
     const program: Program = forClient && (p.program === "cashback" || p.program === "average" || p.program === "appointments" || p.program === "library" || isSimple(p.program)) ? p.program as Program : "stamps";
-    // An Arabic card only for the card types with Arabic screens (the library and the events club).
-    const cardLang = forClient && p.lang === "ar" && arabicProgram(program) ? "ar" : forClient || region.israel ? (p.lang === "en" ? "en" : "he") : "en";
+    // The card's language: Hebrew, Arabic or English in Israel (an Arabic sign-up gets an Arabic card); English abroad.
+    const cardLang = forClient || region.israel ? (p.lang === "en" ? "en" : p.lang === "ar" ? "ar" : "he") : "en";
     const avgCap = program === "average" && Number.isInteger(p.avgCap) && (p.avgCap as number) >= 0 && (p.avgCap as number) <= AMOUNT_MAX ? (p.avgCap as number) : 0;
     const bp = program === "cashback" && Number.isInteger(p.cashbackBp) && (p.cashbackBp as number) >= BP_MIN && (p.cashbackBp as number) <= BP_MAX ? (p.cashbackBp as number) : 200;
     const minUse = program === "cashback" && Number.isInteger(p.cashbackMin) && (p.cashbackMin as number) >= 0 && (p.cashbackMin as number) <= AMOUNT_MAX ? (p.cashbackMin as number) : 0;

@@ -12,3 +12,6 @@ export const OPERATOR_LINE = `${OPERATOR.name}, ${OPERATOR.kind} ${OPERATOR.numb
 
 /** The same line in English, for visitors abroad. */
 export const OPERATOR_LINE_EN = `${OPERATOR.name}, licensed dealer (Israel) no. ${OPERATOR.number}, 19 Salah al-Din St., Majd al-Krum 2019000, Israel`;
+
+/** The same line in Arabic (the Arabic pages are a translation of the Hebrew ones). */
+export const OPERATOR_LINE_AR = `${OPERATOR.name}، مشغّل مرخّص (إسرائيل) رقم ${OPERATOR.number}، شارع صلاح الدين 19، مجد الكروم، الرمز البريدي 2019000`;
