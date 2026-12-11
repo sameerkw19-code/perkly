@@ -76,7 +76,7 @@ test("forged identity headers are ignored; pages require sign-in", async () => {
   const page = await fetch(BASE + "/", { redirect: "manual" });
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.match(html, /הופכים לקוחות מזדמנים ללקוחות חוזרים/);
+  assert.match(html, /כרטיס דיגיטלי שמתאים לעסק שלכם/);
   assert.doesNotMatch(html, /oai-authenticated|join_code/);
   // Sign-up is the guided setup; the old address forwards there. "Talk to us" is a separate form.
   const signup = await fetch(BASE + "/signup", { redirect: "manual" });
@@ -89,10 +89,10 @@ test("forged identity headers are ignored; pages require sign-in", async () => {
   assert.equal(contact.status, 200);
   const arabic = await fetch(BASE + "/ar", { redirect: "manual" });
   assert.equal(arabic.status, 200);
-  assert.match(await arabic.text(), /نحوّل الزبائن العابرين إلى زبائن دائمين/);
+  assert.match(await arabic.text(), /بطاقة رقمية تناسب مشروعكم/);
   const english = await fetch(BASE + "/en", { redirect: "manual" });
   assert.equal(english.status, 200);
-  assert.match(await english.text(), /Turn one-time customers into regulars/);
+  assert.match(await english.text(), /A digital card that fits your business/);
   // The admin control center sends visitors to sign in and back.
   const admin = await anon.get("/admin");
   assert.ok([302, 303, 307, 308].includes(admin.status), `admin status ${admin.status}`);
@@ -1327,11 +1327,17 @@ test("phones: an owner's contact phone, a worker's counter phone, and a customer
 });
 
 test("balance card: purchases add the percentage, uses take from the balance, the owner's minimum applies, retries never count twice", async () => {
-  // Only Perkly picks the kind of card when building a business; an owner's own create ignores it.
+  // An owner signing up picks one of the card types that work by themselves; a library (a contract) or buy-X starts with a call.
   const own = new Client();
   await signup(own, "cbowner");
-  const plain = (await own.post("/api/loyalty", { action: "create_business", name: "Plain", reward: "x", target: 5, color: "#123456", program: "cashback" })).body.id;
-  assert.equal((await own.get(`/api/loyalty?business=${plain}`)).body.business.program, "stamps");
+  const plain = (await own.post("/api/loyalty", { action: "create_business", name: "Plain", reward: "x", target: 5, color: "#123456", program: "cashback", cashbackBp: 300 })).body.id;
+  const ownView = (await own.get(`/api/loyalty?business=${plain}`)).body.business;
+  assert.equal(ownView.program, "cashback");
+  assert.equal(ownView.cashback_bp, 300);
+  const own2 = new Client();
+  await signup(own2, "libowner");
+  const lib = (await own2.post("/api/loyalty", { action: "create_business", name: "Lib", reward: "x", target: 5, color: "#123456", program: "library" })).body.id;
+  assert.equal((await own2.get(`/api/loyalty?business=${lib}`)).body.business.program, "stamps");
 
   const built = await admin.post("/api/loyalty", { action: "create_business", forClient: true, name: "Cash", reward: "2% back", target: 9, color: "#123456", program: "cashback", cashbackBp: 250, cashbackMin: 1000, market: "il" });
   assert.equal(built.status, 200, JSON.stringify(built.body));
@@ -1343,7 +1349,7 @@ test("balance card: purchases add the percentage, uses take from the balance, th
 
   // Stamp actions do not apply to a balance card, and balance actions do not apply to a stamp card.
   assert.equal((await admin.act(biz, "stamp", { customer: cust, requestId: id() })).body.code, "wrong_program");
-  assert.equal((await own.act(plain, "purchase", { customer: "x", requestId: id(), amount: "10" })).body.code, "wrong_program");
+  assert.equal((await own2.act(lib, "purchase", { customer: "x", requestId: id(), amount: "10" })).body.code, "wrong_program");
 
   assert.equal((await admin.act(biz, "purchase", { customer: cust, requestId: id(), amount: "abc" })).body.code, "bad_amount");
   const rid = id();

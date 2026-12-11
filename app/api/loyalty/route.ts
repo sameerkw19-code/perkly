@@ -6,7 +6,7 @@ import { randomCode, randomToken, sha256 } from "../../../lib/server/crypto";
 import { fail, json, readJson, sameOrigin, str } from "../../../lib/server/http";
 import { allow } from "../../../lib/server/rate-limit";
 import { formatPhone, maskPhone, normalizePhone } from "../../../lib/phone";
-import { arabicProgram, assetIds, defaultDesign, designChecks, is3d, sanitizeDesign } from "../../../lib/design";
+import { arabicProgram, assetIds, defaultDesign, designChecks, is3d, sanitizeDesign, STAMP_ICONS, type PresetIcon } from "../../../lib/design";
 import { assetMeta, liveDesign, ownsAssets, passLook, publishedDesign } from "../../../lib/server/designs";
 import { originalPhone, releaseArchivedPhone } from "../../../lib/server/customers";
 import { AMOUNT_MAX, AVG_TARGET_MAX, BP_MAX, BP_MIN, type Program } from "../../../lib/cashback.ts";
@@ -29,6 +29,7 @@ import { getSettings } from "../../../lib/server/settings";
 import { normalizeSocial, parseSocial } from "../../../lib/social";
 import { regionFrom } from "../../../lib/server/region";
 import { isKind, startDesign } from "../../../lib/start-design";
+import { isSelfProgram } from "../../../lib/leads";
 import { activeBranches, cardAction, cardState, type Business, type Customer } from "../../../lib/server/card-actions";
 import { recentTitles } from "../../../lib/server/loans";
 import { libraryAction, markPassedReminders, readerDetails } from "../../../lib/server/library-admin";
@@ -391,7 +392,10 @@ export async function POST(request: Request) {
     const region = regionFrom(request.headers);
     const currency = forClient ? (p.market === "intl" ? "USD" : "ILS") : region.currency;
     // The kind of card: stamps (default) or a balance card with a percentage back (Perkly picks it for a client).
-    const program: Program = forClient && (p.program === "cashback" || p.program === "average" || p.program === "appointments" || p.program === "library" || isSimple(p.program)) ? p.program as Program : "stamps";
+    // Perkly picks any card type for a client; an owner signing up picks one of the types that work without a call.
+    const program: Program = forClient && (p.program === "cashback" || p.program === "average" || p.program === "appointments" || p.program === "library" || isSimple(p.program))
+      ? p.program as Program
+      : !forClient && isSelfProgram(p.program) ? p.program : "stamps";
     // The card's language: Hebrew, Arabic or English in Israel (an Arabic sign-up gets an Arabic card); English abroad.
     const cardLang = forClient || region.israel ? (p.lang === "en" ? "en" : p.lang === "ar" ? "ar" : "he") : "en";
     const avgCap = program === "average" && Number.isInteger(p.avgCap) && (p.avgCap as number) >= 0 && (p.avgCap as number) <= AMOUNT_MAX ? (p.avgCap as number) : 0;
@@ -405,7 +409,7 @@ export async function POST(request: Request) {
       // The starting card: the example look for the business type, in the sign-up language (English abroad).
       // After this the owner (and Perkly) edit it in the design screen.
       db.prepare("INSERT INTO card_designs(id, business, version, data, published, published_by) VALUES(?, ?, 1, ?, ?, ?)")
-        .bind(crypto.randomUUID(), id, JSON.stringify(isKind(p.kind) ? startDesign(p.kind, name, reward, cardLang) : defaultDesign({ name, reward, color: p.color }, cardLang)), now, user.id),
+        .bind(crypto.randomUUID(), id, JSON.stringify(isKind(p.kind) ? startDesign(p.kind, name, reward, cardLang, { palette: isKind(p.palette) ? p.palette : undefined, icon: (STAMP_ICONS as readonly string[]).includes(p.icon as string) ? p.icon as PresetIcon : undefined }) : defaultDesign({ name, reward, color: p.color }, cardLang)), now, user.id),
       db.prepare("INSERT INTO memberships(id, business, user, role, created) VALUES(?, ?, ?, 'owner', ?)")
         .bind(crypto.randomUUID(), id, user.id, now),
       // Every business starts with its first branch: a name (the business name when none is given) and an address.
@@ -413,7 +417,7 @@ export async function POST(request: Request) {
         .bind(crypto.randomUUID(), id, str(p.branchName, 60) || name, str(p.branchAddress, 160) || null, now),
       // Opened from sign-up: its lead (the contact details given first) now points at the business.
       ...(!forClient && typeof p.lead === "string" && /^[A-Za-z0-9-]{8,64}$/.test(p.lead)
-        ? [db.prepare("UPDATE leads SET business_id = ?, updated = ? WHERE id = ? AND source = 'start' AND business_id IS NULL").bind(id, now, p.lead)]
+        ? [db.prepare("UPDATE leads SET business_id = ?, stage = 'business', program = ?, updated = ? WHERE id = ? AND source = 'start' AND business_id IS NULL").bind(id, program, now, p.lead)]
         : []),
       // With "require subscription": a free trial, then a subscription is needed (status 'none' is not entitled).
       ...(sys.requireSubscription
