@@ -202,6 +202,9 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
     return json({ ok: true, card, ...extra });
   };
   const refuse = async (code: string) => {
+    // A retry of a request that already went through (its answer was lost on a bad connection): answer as the first
+    // time, not "already used" or "no entries left" because of its own first try.
+    if (await replayed()) return done({ replayed: true });
     const fresh = (await db.prepare("SELECT * FROM customers WHERE id = ?").bind(c!.id).first<Customer>())!;
     return json({ error: code, code, card: await cardState(db, fresh, business.reward_mode, business.program) }, 409);
   };
@@ -557,7 +560,7 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
       pushAppleCustomer(db, c!.id);
       return json({ ok: true, card, ...extra });
     };
-    const refuseBalance = async (code: string) => json({ error: code, code, card: await cardState(db, await fresh(), business.reward_mode) }, 409);
+    const refuseBalance = async (code: string) => (await replayed()) ? done({ replayed: true }) : json({ error: code, code, card: await cardState(db, await fresh(), business.reward_mode) }, 409);
 
     if (p.action === "purchase") {
       const amount = parseAmount(p.amount);
