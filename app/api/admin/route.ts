@@ -223,6 +223,19 @@ export async function POST(request: Request) {
         )));
         return json({ ok: true, url, expires, emailed });
       }
+      // An event organizer: Evently's words, and where it signs in from now on.
+      if (business.program === "evently") {
+        const origin = new URL(request.url).origin;
+        const emailed = mailReady(env) && (await sendMail(env, simpleMail(
+          email,
+          `Evently: בחירת סיסמה ל${business.name}`,
+          [`הממשק של ${business.name} ב־Evently מוכן: אירועים, מפת אולם ומקומות, דף מכירה, הזמנות, כרטיסים בארנק וסריקה בכניסה.`, "לוחצים על הכפתור ובוחרים סיסמה. הקישור אישי, לשימוש אחד, ותקף 14 יום.",
+            `מעכשיו נכנסים בכתובת ${origin}/evently/login עם האימייל הזה והסיסמה שבחרתם.`],
+          [`${business.name}'s Evently is ready. Tap the button and choose a password (personal link, one use, 14 days).`, `Then sign in at ${origin}/evently/login with this email.`],
+          { text: "בחירת סיסמה", href: url },
+        )));
+        return json({ ok: true, url, expires, emailed });
+      }
       // A library: My Library's words, and how it signs in from now on (its email, or its library code).
       if (business.program === "library") {
         const origin = new URL(request.url).origin;

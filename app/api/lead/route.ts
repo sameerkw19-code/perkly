@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   const db = getD1();
   // The first step of sign-up (/start): name, phone and business, saved before anything else.
   // The SMS campaign's page (/sms) saves its leads the same way, with their own source, and can continue into sign-up.
-  if (body.source === "start" || body.source === "sms" || body.source === "travel" || body.source === "workshops") return startLead(db, request, body);
+  if (body.source === "start" || body.source === "sms" || body.source === "travel" || body.source === "workshops" || body.source === "evently") return startLead(db, request, body);
   if (!(await allow(db, `lead-ip:${clientIp(request)}`, 5, 3600))) return fail("rate_limited", 429, "Too many requests");
 
   const business = str(body.business, 80);
@@ -96,13 +96,15 @@ async function startLead(db: D1Database, request: Request, body: Record<string, 
   const travel = body.source === "travel";
   // The Perkly Workshops page (/workshops): classes and workshops asking about it.
   const workshops = body.source === "workshops";
+  // The Evently page (/evently): event organizers asking about it.
+  const evently = body.source === "evently";
   // Marketing only with the separate box ticked; the time it was given is kept.
   const consent = body.marketing === true ? 1 : 0;
   const update = (id: string) =>
     db.prepare(
       `UPDATE leads SET business = ?, contact = ?, phone = ?, email = COALESCE(?, email), lang = ?, consent_marketing = ?,
          consent_at = CASE WHEN ? = 1 THEN COALESCE(consent_at, ?) ELSE NULL END, updated = ?
-       WHERE id = ? AND source IN ('start', 'sms', 'travel', 'workshops') AND business_id IS NULL`,
+       WHERE id = ? AND source IN ('start', 'sms', 'travel', 'workshops', 'evently') AND business_id IS NULL`,
     ).bind(business, contact, phone, email, lang, consent, consent, now, now, id).run();
   const own = typeof body.id === "string" && ID.test(body.id) ? body.id : null;
   if (own && (await update(own)).meta.changes) return json({ id: own });
@@ -111,7 +113,7 @@ async function startLead(db: D1Database, request: Request, body: Record<string, 
   // The same phone, an unfinished sign-up from the last 60 days: continue it.
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
   const earlier = await db
-    .prepare("SELECT id FROM leads WHERE phone = ? AND source IN ('start', 'sms', 'travel', 'workshops') AND business_id IS NULL AND created >= ? ORDER BY created DESC LIMIT 1")
+    .prepare("SELECT id FROM leads WHERE phone = ? AND source IN ('start', 'sms', 'travel', 'workshops', 'evently') AND business_id IS NULL AND created >= ? ORDER BY created DESC LIMIT 1")
     .bind(phone, since)
     .first<{ id: string }>();
   if (earlier && (await update(earlier.id)).meta.changes) return json({ id: earlier.id });
@@ -121,10 +123,10 @@ async function startLead(db: D1Database, request: Request, body: Record<string, 
       `INSERT OR IGNORE INTO leads(id, created, updated, business, contact, phone, email, lang, source, stage, status, consent_marketing, consent_at)
        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 'contact', 'new', ?, ?)`,
     )
-    .bind(newId, now, now, business, contact, phone, email, lang, travel ? "travel" : workshops ? "workshops" : sms ? "sms" : "start", consent, consent ? now : null)
+    .bind(newId, now, now, business, contact, phone, email, lang, travel ? "travel" : workshops ? "workshops" : evently ? "evently" : sms ? "sms" : "start", consent, consent ? now : null)
     .run();
   if (r.meta.changes) {
-    tellAdmins(request, travel ? `סוכנות נסיעות פנתה ל־Perkly Travel: ${business}` : workshops ? `חוג או סדנה פנו ל־Perkly Workshops: ${business}` : sms ? `ליד חדש מקמפיין SMS: ${business}` : `ליד חדש ב־Perkly: ${business}`,
+    tellAdmins(request, travel ? `סוכנות נסיעות פנתה ל־Perkly Travel: ${business}` : workshops ? `חוג או סדנה פנו ל־Perkly Workshops: ${business}` : evently ? `מארגן אירועים פנה ל־Evently: ${business}` : sms ? `ליד חדש מקמפיין SMS: ${business}` : `ליד חדש ב־Perkly: ${business}`,
       [travel ? `${contact} (${business}) השאיר/ה פרטים בדף Perkly Travel.` : sms ? `${contact} (${business}) השאיר/ה פרטים בדף קמפיין ה־SMS.` : `${contact} התחיל/ה לפתוח חשבון ל־${business}.`, `טלפון: ${phone}`, "אם ההרשמה לא תסתיים, אפשר לחזור אליו/ה. כל הפרטים והשלב שבו עצר/ה: במרכז הפניות."],
       [`${contact} started signing up ${business}.`, `Phone: ${phone}`]);
   }

@@ -1,5 +1,6 @@
 // Run: npm test
 import { test } from "node:test";
+import * as evt from "../lib/evently.ts";
 import assert from "node:assert/strict";
 import { validMonthDay, parseBirthday, birthdayFromParts, formatBirthday, upcomingKeys } from "../lib/birthday.ts";
 import { cleanLibraryCode, libraryAccess, libraryAlertDue } from "../lib/library-contract.ts";
@@ -1616,4 +1617,45 @@ test("messages: the welcome and miss-you wording follows the kind of card", asyn
       for (const l of ["he", "ar", "en"]) assert.notEqual(noticeDefault(l, k, false, p), noticeDefault(l, k, false, "stamps"), `${p} ${k} ${l}`);
     }
   }
+});
+
+test("Evently: events, sections, rows, prices and the ticket's words", () => {
+  const ok = evt.cleanEvent({ title: "  ערב  סטנדאפ ", date: "2026-12-24", time: "9:30", doors: "", hold_hours: "", max_per_order: 6 });
+  assert.ok(ok.ok);
+  assert.equal(ok.event.title, "ערב סטנדאפ");
+  assert.equal(ok.event.time, "09:30");
+  assert.equal(ok.event.doors, null);
+  assert.equal(ok.event.hold_hours, 48);
+  // 24.12.2026 09:30 in Israel is 07:30 UTC (winter time).
+  assert.equal(ok.starts_at, "2026-12-24T07:30:00.000Z");
+  for (const [p, code] of [[{ date: "2026-12-24", time: "21:00" }, "title_required"], [{ title: "x", time: "21:00" }, "date_required"], [{ title: "x", date: "2026-12-24", time: "24:00" }, "bad_time"],
+    [{ title: "x", date: "2026-12-24", time: "21:00", doors: "8pm" }, "bad_doors"], [{ title: "x", date: "2026-12-24", time: "21:00", hold_hours: 0 }, "bad_hold"], [{ title: "x", date: "2026-12-24", time: "21:00", max_per_order: 51 }, "bad_max"]]) {
+    assert.equal(evt.cleanEvent(p).error, code);
+  }
+  assert.equal(evt.parsePrice("120"), 12000);
+  assert.equal(evt.parsePrice("₪ 80.5"), 8050);
+  assert.equal(evt.parsePrice(""), 0);
+  assert.equal(evt.parsePrice("-5"), null);
+  assert.equal(evt.parsePrice("abc"), null);
+  const seats = evt.cleanSection({ name: "אולם", kind: "seats", rows: 3, per_row: 4, price: "99", x: 90, w: 50 });
+  assert.ok(seats.ok);
+  assert.equal(seats.section.capacity, 12);
+  assert.equal(seats.section.w, 10, "a section never runs off the map");
+  assert.equal(evt.cleanSection({ name: "x", kind: "seats", rows: 40, per_row: 60 }).error, "too_many_seats");
+  assert.equal(evt.cleanSection({ name: "x", kind: "ga", capacity: 0 }).error, "bad_capacity");
+  assert.equal(evt.cleanSection({ name: "x", kind: "vip" }).error, "bad_kind");
+  assert.deepEqual([0, 1, 25, 26, 27, 51, 52, 59].map((i) => evt.rowLabel(i, "A")), ["A", "B", "Z", "AA", "AB", "AZ", "BA", "BH"]);
+  assert.equal(evt.rowLabel(4, "1"), "5");
+  const grid = evt.seatGrid({ rows: 2, per_row: 3, row_start: "A" });
+  assert.equal(grid.length, 6);
+  assert.deepEqual(grid[4], { ri: 1, si: 1, row_label: "B", seat_no: 2 });
+  assert.equal(evt.money(0, "he"), "חינם");
+  assert.equal(evt.money(12050, "en"), "120.50 ₪");
+  assert.equal(evt.ticketNumber(1), "1001");
+  assert.equal(evt.whenText({ date: "2026-12-24", time: "21:00" }, "he"), "יום ה׳ 24.12.2026 · 21:00");
+  assert.equal(evt.seatText("en", "Hall", { row_label: "C", seat_no: 7 }), "Hall · Row C · Seat 7");
+  assert.equal(evt.seatText("he", "עמידה", null), "עמידה");
+  const face = evt.ticketFace({ title: "ערב", date: "2026-12-24", time: "21:00" }, "עמידה", "reserved", "he");
+  assert.equal(face.sub, "עמידה · ממתין לתשלום");
+  for (const l of ["he", "ar", "en"]) assert.equal(Object.keys(evt.evWords(l)).length, Object.keys(evt.evWords("he")).length);
 });

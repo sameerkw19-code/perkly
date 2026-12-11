@@ -194,6 +194,29 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
       }, files, config.signer);
     }
   }
+  // Evently: one ticket to an event, with its date, seat and holder, and the code the door scans once paid.
+  if (c.program === "evently") {
+    const ev = await (await import("./evently")).evApple(db, c.id, origin);
+    if (ev) {
+      return buildPkpass({
+        ...ev.top,
+        formatVersion: 1,
+        passTypeIdentifier: config.passTypeId,
+        teamIdentifier: config.teamId,
+        serialNumber: c.id,
+        authenticationToken: await passToken(config, c.id),
+        webServiceURL: `${origin}/api/wallet/apple-ws`,
+        organizationName: ev.organizer,
+        description: ev.description,
+        ...(logo ? {} : { logoText: ev.organizer }),
+        foregroundColor: rgb(design.colors.fg),
+        labelColor: rgb(design.colors.fg),
+        backgroundColor: rgb(design.colors.bg),
+        sharingProhibited: true,
+        eventTicket: ev.body,
+      }, files, config.signer);
+    }
+  }
   // The strip under the logo: the stamp grid for this many stamps (made by the editor when publishing).
   // Cards published before it existed: the Google Wallet stamp banner, the wallet banner or the background image.
   // The balance card has no stamp grid: its strip is the wallet banner or the background image.

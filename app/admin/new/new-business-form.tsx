@@ -7,8 +7,9 @@ import { useLang } from "../../../lib/i18n";
 import { startDesign, type Kind } from "../../../lib/start-design";
 import { formatMoney } from "../../../lib/cashback";
 import { isSimple, sampleFace, type SimpleProgram } from "../../../lib/programs";
+import { seatText, ticketFace } from "../../../lib/evently";
 
-type Program = "stamps" | "cashback" | "average" | "appointments" | "library" | "travel" | SimpleProgram;
+type Program = "stamps" | "cashback" | "average" | "appointments" | "library" | "travel" | "evently" | SimpleProgram;
 
 // Every card type: its name, who it is for, the line that starts the card, and what it does.
 type CardType = { key: Program; icon: LucideIcon; name: string; fits: string; line: string; hint: string };
@@ -39,6 +40,8 @@ const CARD: Record<Program, CardType> = {
     hint: "החברה מפרסמת אירועים עם תאריך, שעה, מקום, מספר מקומות ומחיר. החבר נרשם מהכרטיס (או הצוות רושם אותו), משלם לחברה, והכרטיס מראה את האירוע. הקוד בכרטיס הוא אישור הכניסה: סורקים בכניסה. אירוע מלא: רשימת המתנה. תזכורת יום לפני." },
   entry: { key: "entry", icon: DoorOpen, name: "כרטיס כניסה / מנוי", fits: "בריכות, חדרי כושר, קאנטרי", line: "מנוי לבריכה",
     hint: "מנוי עונתי עד תאריך (כניסות ללא הגבלה) או כניסות מראש, כניסות אורח, כמה בני משפחה בכרטיס אחד ותמונה בשער. בכניסה סורקים ורואים מיד אם בתוקף, ומי נכנס. אזהרה כשאותו כרטיס נכנס שוב תוך זמן קצר." },
+  evently: { key: "evently", icon: PartyPopper, name: "Evently", fits: "מסיבות, הופעות, סטנדאפ, כנסים", line: "כרטיס לאירוע בארנק",
+    hint: "מוצר נפרד בכתובת perkly.shop/evently: המארגן בונה אירוע עם אזורים (עמידה, או מקומות ממוספרים בשורות על מפת האולם, אפשר עם תמונה של האולם), ומקבל דף מכירה לקהל. הקהל שומר מקומות, המארגן מסמן 'שולם', וכל כרטיס נכנס לארנק עם האירוע, המקום וקוד לסריקה בכניסה. בגרסה הזו בלי סליקה ובלי עמלה." },
   workshops: { key: "workshops", icon: ClipboardCheck, name: "Perkly Workshops", fits: "חוגים, סדנאות, צהרונים", line: "המפגש הבא, נוכחות ותשלום",
     hint: "מוצר נפרד בכתובת perkly.shop/workshops: העסק בונה קבוצות עם לוח מפגשים ורושם משתתפים. בכרטיס של כל משתתף: המפגש הבא, נוכחות, כמה מפגשים נשארו ותאריך התשלום הבא, עם תזכורת לפני כל מפגש ויום לפני התשלום. נוכחות מסמנים ברשימה לכל מפגש, והודעות שולחים לקבוצה." },
   attendance: { key: "attendance", icon: ClipboardCheck, name: "נוכחות בחוגים", fits: "חוגים ושיעורים קבועים", line: "נוכחות ותזכורת תשלום",
@@ -49,7 +52,7 @@ const CARD: Record<Program, CardType> = {
 const GROUPS: { id: string; title: string; keys: Program[] }[] = [
   { id: "loyal", title: "נאמנות", keys: ["stamps", "cashback", "average", "club"] },
   { id: "prepaid", title: "תשלום מראש ומתנות", keys: ["pass", "entry", "gift", "coupon"] },
-  { id: "remind", title: "תזכורות ואירועים", keys: ["appointments", "service", "library", "workshops", "events", "travel"] },
+  { id: "remind", title: "תזכורות ואירועים", keys: ["appointments", "service", "library", "workshops", "evently", "events", "travel"] },
 ];
 
 // The business kind sets the starting design and suggests a card.
@@ -69,7 +72,7 @@ const ERRORS: Record<string, string> = {
 };
 
 /** The details of a business Perkly builds for a client, with a live preview of the starting card. */
-export default function NewBusinessForm({ startProgram }: { startProgram?: "library" | "travel" | "workshops" | "events" } = {}) {
+export default function NewBusinessForm({ startProgram }: { startProgram?: "library" | "travel" | "workshops" | "evently" | "events" } = {}) {
   const { t } = useLang();
   const [kind, setKind] = useState<Kind>("cafe");
   const [name, setName] = useState("");
@@ -231,7 +234,8 @@ export default function NewBusinessForm({ startProgram }: { startProgram?: "libr
           average={program === "average" ? { soFar: formatMoney(3800, currency, cardLang) } : undefined}
           appointment={program === "appointments" ? { text: null } : undefined}
           library={program === "library" ? { next: null, count: 0 } : undefined}
-          face={isSimple(program) ? sampleFace(program, cardLang, (m) => formatMoney(m, currency, cardLang), { club_pct: 10, reward }) : undefined} />
+          face={isSimple(program) ? sampleFace(program, cardLang, (m) => formatMoney(m, currency, cardLang), { club_pct: 10, reward })
+            : program === "evently" ? ticketFace({ title: cardLang === "en" ? "Stand-up night" : cardLang === "ar" ? "أمسية ستاند أب" : "ערב סטנדאפ", date: "2026-12-24", time: "21:00" }, seatText(cardLang, cardLang === "en" ? "Hall" : cardLang === "ar" ? "القاعة" : "אולם", { row_label: "C", seat_no: 7 }), "valid", cardLang) : undefined} />
       </div>
     </div>
   );

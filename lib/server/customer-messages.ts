@@ -374,6 +374,8 @@ export async function runScheduled(db: D1Database, env: Env, now = new Date()): 
     await w.runWsReminders(db, env as unknown as MailEnv, now);
     await w.extendSchedules(db, now);
   }).catch((e) => console.error("workshops reminders failed:", e));
+  // Evently: reservations whose time to pay ran out are released (their seats go back on sale).
+  await import("./evently").then((v) => v.runEventlyJobs(db, now)).catch((e) => console.error("evently holds failed:", e));
   // Perkly Travel: the agencies' reminders whose time came, and trip PDFs 30 days after the trip.
   await import("./travel").then(async (t) => {
     await t.runTravelReminders(db, env as unknown as MailEnv, now);
