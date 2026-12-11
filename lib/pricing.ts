@@ -18,13 +18,16 @@ export const PRICES: Record<Currency, { monthly: number; was: number; commit: nu
 export const COMMIT_MONTHS = 12;
 
 /**
- * Plans that used to include the counter kit (2 posters and a QR stand): yearly and the one-year commitment.
- * No plan includes it any more (Polar, the seller of the plans, sells digital products only); the kit is sold separately,
- * outside Polar. Only businesses marked `kit_promised` (signed up before the change, drizzle/0062) are still owed one.
+ * The counter kit (2 posters and a QR stand) is a gift from Perkly to every paying subscriber in Israel (shekels), on any
+ * plan. It is not part of what Polar sells (Polar sells digital products only): Perkly ships it itself, once per
+ * business, after the first payment. Businesses abroad don't get one (it ships from Israel); `kit_promised`
+ * (drizzle/0062) still covers the few promised one before.
  */
 export function kitIncluded(plan: string | null | undefined): boolean {
-  return plan === "yearly" || plan === "commit";
+  return plan === "monthly" || plan === "yearly" || plan === "commit";
 }
+/** The businesses that get the kit: in shekels, or promised one before. Used in the SQL that marks a kit as owed. */
+export const KIT_ELIGIBLE_SQL = "(kit_promised = 1 OR currency = 'ILS')";
 export function commitOffered(currency: Currency): boolean {
   return currency === "ILS";
 }

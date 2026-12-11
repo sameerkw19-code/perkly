@@ -319,6 +319,7 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
                 <div className="lp-kit-body">
                   <span className="lp-chip lp-chip-yellow lp-kit-tag">{c.pricing.kit.tag}</span>
                   <h3 id="plan-kit" className="lp-price-name">{c.pricing.kit.name}</h3>
+                  <p className="lp-was-line"><span className="sr-only">{c.pricing.kit.wasLabel} </span><s>{c.pricing.kit.was}</s></p>
                   <p className="lp-price"><strong>{c.pricing.kit.price}</strong><span>{c.pricing.kit.per}</span></p>
                   <ul className="lp-list">
                     {c.pricing.kit.items.map((f) => (

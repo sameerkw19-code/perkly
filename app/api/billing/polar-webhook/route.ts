@@ -4,7 +4,7 @@ import { tellAboutKit, tellAboutPayment } from "../../../../lib/server/billing-m
 import { getD1 } from "../../../../db";
 import { subscriptionRow, verifyWebhook } from "../../../../lib/server/polar";
 import { planOf } from "../../../../lib/server/billing";
-import { kitIncluded } from "../../../../lib/pricing";
+import { KIT_ELIGIBLE_SQL, kitIncluded } from "../../../../lib/pricing";
 import { applyCommitment } from "../../../../lib/server/commitment";
 
 export const dynamic = "force-dynamic";
@@ -60,13 +60,13 @@ export async function POST(request: Request) {
         // Only when this event actually changed the stored status (an old or out-of-order event does not).
         if (now?.status === row.status) waitUntil(tellAboutPayment(row.business, before.name, row.status, new URL(request.url).origin));
       }
-      // The counter kit promised before it left the plans (kit_promised): owed once the first payment went through
+      // The gift counter kit (Israel, any plan, shipped by Perkly): owed once the first payment went through
       // (active, not trialing). Set once per business, so renewals and repeated events never owe a second kit.
       const kitPlan = planOf(row.plan, env);
       if (before && row.status === "active" && kitIncluded(kitPlan)) {
         const owed = await getD1()
           .prepare(
-            `UPDATE businesses SET kit_due = ? WHERE id = ? AND kit_due IS NULL AND kit_promised = 1
+            `UPDATE businesses SET kit_due = ? WHERE id = ? AND kit_due IS NULL AND ${KIT_ELIGIBLE_SQL}
                AND EXISTS (SELECT 1 FROM subscriptions WHERE business = ? AND external_subscription = ? AND status = 'active')`,
           )
           .bind(new Date().toISOString(), row.business, row.business, row.externalSubscription)
