@@ -15,6 +15,7 @@ import SiteAnalytics from "../../components/site-analytics";
 const STEP_ICONS = ["palette", "qr", "stamp"];
 const FIT_ICONS: Record<string, string> = { cafe: "coffee", barber: "scissors", pizza: "pizza" };
 const JOURNEY_ICONS = ["qr", "smartphone", "stamp", "gift"];
+const START_ICONS = ["message", "ticket", "palette", "qr"];
 
 function Check() {
   return <Icon name="check" size={18} stroke={2.6} className="lp-check" />;
@@ -150,7 +151,7 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
               <p className="lp-lead">{c.hero.text}</p>
               <div className="lp-hero-ctas">
                 <a href={h.signup} className="lp-btn lp-btn-primary lp-btn-lg">{c.hero.cta}<Icon name={c.dir === "rtl" ? "arrowLeft" : "arrowRight"} size={20} stroke={2.4} /></a>
-                <a href="#demo" className="lp-btn lp-btn-ghost lp-btn-lg">{c.hero.demo}</a>
+                <a href="#how" className="lp-btn lp-btn-ghost lp-btn-lg">{c.hero.demo}</a>
               </div>
               <p className="lp-hero-price"><strong>{c.hero.price}</strong><span aria-hidden="true">·</span><span>{c.hero.priceNote}</span></p>
               <ul className="lp-hero-points">
@@ -160,6 +161,28 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
               </ul>
             </div>
             <HeroScene lang={lang} />
+          </div>
+        </section>
+
+        {/* How to start: the four steps of sign-up, one row on wide screens and one column on a phone */}
+        <section id="start" className="lp-section lp-section-tight" aria-labelledby="start-title">
+          <div className="lp-wrap">
+            <span className="lp-eyebrow">{c.start.eyebrow}</span>
+            <h2 id="start-title" className="lp-h2">{c.start.title}</h2>
+            <ol className="lp-journey lp-startsteps">
+              {c.start.steps.map((j, i) => (
+                <li key={j.title}>
+                  <span className="lp-journey-num" aria-hidden="true">{i + 1}</span>
+                  <span className="lp-step-icon" aria-hidden="true"><Icon name={START_ICONS[i]} size={22} /></span>
+                  <strong>{j.title}</strong>
+                  <span>{j.text}</span>
+                </li>
+              ))}
+            </ol>
+            <div className="lp-start-cta">
+              <a href={h.signup} className="lp-btn lp-btn-primary lp-btn-lg">{c.start.cta}<Icon name={c.dir === "rtl" ? "arrowLeft" : "arrowRight"} size={20} stroke={2.4} /></a>
+              <a href={waLink(c.trust.waText)} className="lp-start-help" target="_blank" rel="noopener noreferrer"><Icon name="message" size={18} />{c.start.help}</a>
+            </div>
           </div>
         </section>
 

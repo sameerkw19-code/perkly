@@ -1403,3 +1403,44 @@ test("Arabic cards for everyone: the migration takes stale Arabic off old cards 
   assert.deepEqual(JSON.parse(db.prepare("SELECT design_draft FROM businesses WHERE id = 'cafe'").get().design_draft), { langs: ["he", "en"], x: 1 });
   assert.deepEqual(JSON.parse(db.prepare("SELECT design_draft FROM businesses WHERE id = 'lib'").get().design_draft).langs, ["ar", "he"]);
 });
+
+test("Leads: a stage only moves forward, every type of business suits card types that exist, CSV cells are safe", async () => {
+  const L = await import("../lib/leads.ts");
+  assert.equal(L.laterStage(null, "kind"), "kind");
+  assert.equal(L.laterStage("design", "kind"), "design", "going back does not undo a later step");
+  assert.equal(L.laterStage("card", "account"), "account");
+  assert.equal(L.laterStage("nonsense", "contact"), "contact");
+  for (const t of L.TILES) {
+    assert.ok(L.TILE[t].cards.length >= 1);
+    for (const c of L.TILE[t].cards) assert.ok(L.isAnyProgram(c), `${t}: ${c}`);
+  }
+  assert.ok(!L.isSelfProgram("library") && L.isAnyProgram("library"), "a library starts with a call, not by itself");
+  assert.ok(L.isSelfProgram("stamps") && !L.isSelfProgram("nope"));
+  assert.equal(L.csvCell("=HYPERLINK(1)"), `"'=HYPERLINK(1)"`);
+  assert.equal(L.csvCell('a "b"'), '"a ""b"""');
+  assert.equal(L.csvCell(null), '""');
+  assert.ok(L.toCsv(["a"], [["ב"]]).startsWith("﻿"));
+});
+
+test("Lead center migration: earlier sign-ups get their stage, nothing is lost", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readdirSync } = await import("node:fs");
+  const db = new DatabaseSync(":memory:");
+  const dir = new URL("../drizzle/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const at = files.indexOf("0066_lead_center.sql");
+  assert.ok(at > 0);
+  const run = (f) => db.exec(readFileSync(new URL(f, dir), "utf8").replaceAll("--> statement-breakpoint", ""));
+  files.slice(0, at).forEach(run);
+  const add = db.prepare("INSERT INTO leads(id, created, business, contact, phone, lang, source, business_id) VALUES(?, '2026-12-01', 'b', 'c', '+972501234567', 'he', ?, ?)");
+  add.run("s1", "start", null);
+  add.run("s2", "start", "biz1");
+  add.run("c1", "contact", null);
+  run(files[at]);
+  const row = (id) => db.prepare("SELECT stage, status, notes, business FROM leads WHERE id = ?").get(id);
+  assert.equal(row("s1").stage, "contact");
+  assert.equal(row("s2").stage, "business");
+  assert.equal(row("c1").stage, null, "a 'talk to us' request has no sign-up stage");
+  assert.equal(row("c1").status, "new");
+  assert.equal(row("s1").business, "b");
+});

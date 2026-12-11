@@ -280,6 +280,16 @@ export const leads = sqliteTable(
     // Separate, opt-in consent to receive marketing messages (never pre-ticked).
     consentMarketing: integer("consent_marketing").notNull().default(0),
     status: text("status").notNull().default("new"),
+    // Sign-up (/start) and the lead center (0064, 0066).
+    source: text("source").notNull().default("contact"),
+    updated: text("updated"),
+    businessId: text("business_id"),
+    stage: text("stage"),
+    program: text("program"),
+    card: text("card"),
+    notes: text("notes"),
+    helpAt: text("help_at"),
+    consentAt: text("consent_at"),
   },
   (t) => [index("leads_created").on(t.created)],
 );

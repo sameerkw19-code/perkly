@@ -709,3 +709,54 @@ details.st-glossary dl { margin: 10px 0 0; }
 
 /* Legal pages in Arabic or English: the Hebrew text prevails. */
 .lg-note{margin:0 0 18px;padding:10px 14px;border-radius:12px;background:var(--p-soft);font-size:14px;line-height:1.6}
+
+/* ---------- Guided sign-up: type of business, card type, colors ---------- */
+.st-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 4px; background: none; border: 0; font: inherit; font-weight: 700; font-size: 15px; color: var(--muted); cursor: pointer; }
+.st-back:hover { color: var(--ink); }
+.st-tiles { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.st-tile { width: 100%; height: 100%; min-height: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px 10px; border-radius: 18px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-weight: 700; font-size: 15.5px; text-align: center; cursor: pointer; position: relative; transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.st-tile:hover { transform: translateY(-2px); border-color: #CFC4F6; box-shadow: var(--shadow-sm); }
+.st-tile-icon { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: #F3F0FD; color: var(--p-strong); }
+.st-tile[aria-pressed="true"] { border-color: var(--p); box-shadow: 0 0 0 3px #EEE9FF; }
+.st-tile[aria-pressed="true"] .st-tile-icon { background: var(--p); color: #fff; }
+.st-tile > svg:last-child { position: absolute; inset-block-start: 10px; inset-inline-end: 10px; color: var(--p); }
+.st-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.st-cardopt { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1.5px solid var(--line); border-radius: 20px; background: #FCFBFF; min-width: 0; height: 100%; }
+.st-cardopt.is-on { border-color: var(--p); box-shadow: 0 0 0 3px #EEE9FF; }
+.st-cardopt .lp-pass { margin-bottom: 4px; }
+.st-cardopt .lp-pass-code { display: none; }
+.st-cardopt h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
+.st-cardopt p { margin: 0; }
+.st-cardopt .lp-btn { margin-top: auto; }
+.st-rec { font-family: var(--font-body, inherit); font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #E9F9D2; color: #355010; }
+.st-showall { margin-top: 4px; }
+.st-swatches { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.st-swatches legend { margin-bottom: 8px; padding: 0; }
+.st-swatches button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgba(0,0,0,.08); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.st-swatches button span { width: 14px; height: 14px; border-radius: 50%; }
+.st-swatches button[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--p); }
+.st-helped { display: flex; gap: 8px; align-items: flex-start; }
+@media (max-width: 860px) {
+  .st-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-cards { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .st-tile { transition: none; } .st-tile:hover { transform: none; } }
+
+/* ---------- Home: how to start ---------- */
+.lp-start-cta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-top: var(--space-5); }
+.lp-start-help { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--ink) !important; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px) { .lp-startsteps { grid-template-columns: minmax(0, 1fr); } .lp-start-cta .lp-btn { width: 100%; justify-content: center; } }
+/* Six steps on one line on a phone: only the current step keeps its pill and label. */
+@media (max-width: 860px) {
+  .st-steps { flex-wrap: nowrap; gap: 6px; align-items: center; justify-content: center; }
+  .st-steps li:not(.is-current) { padding: 0; border: 0; background: none; box-shadow: none; }
+  .st-steps li.is-current { padding: 6px 12px 6px 8px; }
+}
+@media (max-width: 760px) {
+  .lp-startsteps { gap: var(--space-3); }
+  .lp-startsteps li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; row-gap: 2px; padding: 14px 16px; align-items: start; }
+  .lp-startsteps .lp-step-icon { grid-row: span 2; }
+  .lp-startsteps .lp-journey-num { inset-block-start: 10px; inset-inline-end: 10px; width: 24px; height: 24px; font-size: 13px; }
+  .lp-startsteps strong { font-size: 17px; padding-inline-end: 30px; }
+  .lp-startsteps li > span:last-child { font-size: 15px; }
+}
