@@ -197,6 +197,19 @@ export async function POST(request: Request) {
         log("owner_invite", `${email} until ${expires.slice(0, 10)}`),
       ]);
       const url = `${new URL(request.url).origin}/invite/${token}`;
+      // A travel agency: Perkly Travel's words, and where it signs in from now on.
+      if (business.program === "travel") {
+        const origin = new URL(request.url).origin;
+        const emailed = mailReady(env) && (await sendMail(env, simpleMail(
+          email,
+          `Perkly Travel: בחירת סיסמה ל${business.name}`,
+          [`הממשק של ${business.name} ב־Perkly Travel מוכן: נסיעות, נוסעים, כרטיסים בארנק, תזכורות והודעות.`, "לוחצים על הכפתור ובוחרים סיסמה. הקישור אישי, לשימוש אחד, ותקף 14 יום.",
+            `מעכשיו נכנסים בכתובת ${origin}/travel/login עם האימייל הזה והסיסמה שבחרתם.`],
+          [`${business.name}'s Perkly Travel is ready. Tap the button and choose a password (personal link, one use, 14 days).`, `Then sign in at ${origin}/travel/login with this email.`],
+          { text: "בחירת סיסמה", href: url },
+        )));
+        return json({ ok: true, url, expires, emailed });
+      }
       // A library: My Library's words, and how it signs in from now on (its email, or its library code).
       if (business.program === "library") {
         const origin = new URL(request.url).origin;

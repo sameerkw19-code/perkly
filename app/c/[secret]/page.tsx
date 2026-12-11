@@ -15,6 +15,7 @@ import { simpleFaceFor } from "../../../lib/server/simple-face";
 import { isSimple } from "../../../lib/programs";
 import { entryMembers } from "../../../lib/server/entry";
 import { cardLang } from "../../../lib/design";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 // "Add to home screen" opens this card directly.
@@ -52,6 +53,8 @@ export default async function CardPage({ params }: { params: Promise<{ secret: s
           .first<{ id: string; photo: string | null; phone: string; wa_off: string | null; wa_on: number | null; loan_key: string | null; pet_key: string | null; booking_on: number; booking_key: string | null; vet_on: number; loan_ext_days: number; loan_max_ext: number; appt_at: string | null; appt_extra: string | null; referral_stamps: number; join_code: string | null; name: string; stamps: number; target: number; scan_code: string; balance: number; round_total: number; avg_cap: number; next_value: number | null; program: string; cashback_bp: number; cashback_min: number; currency: string; business_id: string; business: string; reward: string; color: string; reward_mode: string; social: string | null; saved: number; next_expiry: string | null }>()
       : null;
   if (!row) return <CardView card={null} secret={secret} googleWallet={false} appleWallet={false} isIOS={false} />;
+  // A Perkly Travel passenger: the card's key is its secret, and the trip page shows the card.
+  if (row.program === "travel") redirect(`/t/${encodeURIComponent(secret)}`);
   const design = await liveDesign(db, { id: row.business_id, name: row.business, reward: row.reward, color: row.color });
   const rewards = row.saved + (row.reward_mode === "block" && row.stamps >= row.target ? 1 : 0);
   // Google Wallet does not run on iPhone, so the Google button is shown only to non-iOS devices.

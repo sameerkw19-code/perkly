@@ -73,7 +73,7 @@ export default async function AdminLeadsPage({ searchParams }: { searchParams: P
           </label>
           <label>מקור
             <select name="source" defaultValue={f.source}>
-              <option value="">הכל</option><option value="start">הרשמה</option><option value="sms">קמפיין SMS</option><option value="contact">דברו איתנו</option>
+              <option value="">הכל</option><option value="start">הרשמה</option><option value="sms">קמפיין SMS</option><option value="travel">Perkly Travel</option><option value="contact">דברו איתנו</option>
             </select>
           </label>
           <label>שלב
@@ -131,6 +131,7 @@ export default async function AdminLeadsPage({ searchParams }: { searchParams: P
                         <strong>{r.contact}</strong>
                         {fresh && <span className="chip lead-new">חדש</span>}
                         {r.source === "sms" && <span className="chip lead-sms">SMS</span>}
+                        {r.source === "travel" && <span className="chip lead-sms">Travel</span>}
                         <small className="lead-sub">{r.business_id ? <a href={`/admin/b/${r.business_id}`}>{r.biz_name ?? r.business}</a> : r.business}</small>
                         {r.email && <small className="lead-sub" dir="ltr">{r.email}</small>}
                       </td>

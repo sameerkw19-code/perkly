@@ -369,6 +369,11 @@ export async function runScheduled(db: D1Database, env: Env, now = new Date()): 
   await eventReminders(db, now).catch((e) => console.error("event reminders failed:", e));
   await sendDueReminders(db, nowIso).catch((e) => console.error("dated reminders failed:", e));
   await sendVetReminders(db, nowIso).catch((e) => console.error("vet reminders failed:", e));
+  // Perkly Travel: the agencies' reminders whose time came, and trip PDFs 30 days after the trip.
+  await import("./travel").then(async (t) => {
+    await t.runTravelReminders(db, env as unknown as MailEnv, now);
+    await t.purgeTravelFiles(db, now);
+  }).catch((e) => console.error("travel reminders failed:", e));
   await drainWhatsApp(db, waConfig(env as unknown as Record<string, string | undefined>), nowIso).catch((e) => console.error("whatsapp failed:", e));
   await sendLibraryContractAlerts(db, env as unknown as Parameters<typeof sendLibraryContractAlerts>[1], now).catch((e) => console.error("library contract alerts failed:", e));
   await sendMonthlyReports(db, env as unknown as MailEnv & { REPORT_EMAILS?: string; PUBLIC_ORIGIN?: string }, now).catch((e) => console.error("monthly report failed:", e));

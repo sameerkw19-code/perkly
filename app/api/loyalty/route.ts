@@ -106,6 +106,11 @@ export async function GET(request: Request) {
     if (own >= 0) memberships.splice(own, 1);
     memberships.push(managed);
   }
+  // Perkly Travel (/travel) has its own screens: a travel agency never opens in the dashboards here.
+  if (memberships.some((m) => m.business === wanted && m.program === "travel") || (memberships.length > 0 && memberships.every((m) => m.program === "travel"))) {
+    return json({ redirect: `/travel${wanted ? `?business=${encodeURIComponent(wanted)}` : ""}` });
+  }
+  for (let i = memberships.length - 1; i >= 0; i--) if (memberships[i].program === "travel") memberships.splice(i, 1);
   // My Library (/library) shows only libraries; the main dashboard shows the rest (a library there opens in My Library).
   const libraryMode = url.searchParams.get("mode") === "library";
   // A library asked for (or only libraries here) on the main dashboard: it opens in My Library.
@@ -394,7 +399,7 @@ export async function POST(request: Request) {
     const currency = forClient ? (p.market === "intl" ? "USD" : "ILS") : region.currency;
     // The kind of card: stamps (default) or a balance card with a percentage back (Perkly picks it for a client).
     // Perkly picks any card type for a client; an owner signing up picks one of the types that work without a call.
-    const program: Program = forClient && (p.program === "cashback" || p.program === "average" || p.program === "appointments" || p.program === "library" || isSimple(p.program))
+    const program: Program = forClient && (p.program === "cashback" || p.program === "average" || p.program === "appointments" || p.program === "library" || p.program === "travel" || isSimple(p.program))
       ? p.program as Program
       : !forClient && isSelfProgram(p.program) ? p.program : "stamps";
     // The card's language: Hebrew, Arabic or English in Israel (an Arabic sign-up gets an Arabic card); English abroad.
@@ -406,7 +411,7 @@ export async function POST(request: Request) {
       // The currency follows where the owner signs up: shekels in Israel, dollars abroad.
       // Owners design their own card (owner_designs = 1); Perkly can switch that off per business.
       db.prepare("INSERT INTO businesses(id, owner, name, reward, target, color, created, join_code, reward_mode, currency, program, cashback_bp, cashback_min, avg_cap, owner_designs) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)")
-        .bind(id, user.id, name, reward, p.target, p.color, now, randomCode(10), program === "average" || program === "appointments" || program === "library" || isSimple(program) ? "bank" : mode, currency, program, bp, minUse, avgCap),
+        .bind(id, user.id, name, reward, p.target, p.color, now, randomCode(10), program === "average" || program === "appointments" || program === "library" || program === "travel" || isSimple(program) ? "bank" : mode, currency, program, bp, minUse, avgCap),
       // The starting card: the example look for the business type, in the sign-up language (English abroad).
       // After this the owner (and Perkly) edit it in the design screen.
       db.prepare("INSERT INTO card_designs(id, business, version, data, published, published_by) VALUES(?, ?, 1, ?, ?, ?)")

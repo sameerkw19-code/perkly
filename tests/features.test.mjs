@@ -1483,3 +1483,70 @@ test("Entry card migration: photos are kept apart from the public images, family
   assert.match(priv, /getRole/);
   assert.match(priv, /private/);
 });
+
+// ---- Perkly Travel ----
+import * as travel from "../lib/travel.ts";
+
+test("travel: a trip from the agency's form, and its problems", () => {
+  const ok = travel.cleanTrip({ dest: " רומא ", out_date: "2026-12-20", out_time: "6:15", out_flight: "ly 385", out_from: "tlv", out_to: "FCO", ret_date: "2026-12-27", ret_time: "18:40", ret_flight: "LY386" });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.trip.dest, "רומא");
+  assert.equal(ok.trip.out_time, "06:15");
+  assert.equal(ok.trip.out_flight, "LY 385");
+  assert.equal(ok.trip.out_from, "TLV");
+  assert.equal(ok.trip.ret_flight, "LY386");
+  assert.deepEqual(travel.cleanTrip({ out_date: "2026-12-20" }), { ok: false, error: "dest_required" });
+  assert.deepEqual(travel.cleanTrip({ dest: "x" }), { ok: false, error: "out_date_required" });
+  assert.deepEqual(travel.cleanTrip({ dest: "x", out_date: "2026-12-20", ret_date: "2026-12-19" }), { ok: false, error: "ret_before_out" });
+  assert.deepEqual(travel.cleanTrip({ dest: "x", out_date: "2026-12-20", out_from: "TLVX" }), { ok: false, error: "bad_out_from" });
+  assert.deepEqual(travel.cleanTrip({ dest: "x", out_date: "2026-12-20", out_flight: "rome!" }), { ok: false, error: "bad_out_flight" });
+  assert.deepEqual(travel.cleanTrip({ dest: "x", out_date: "2026-12-20", out_time: "25:00" }), { ok: false, error: "bad_out_time" });
+  // No return date: the return fields are dropped.
+  assert.equal(travel.cleanTrip({ dest: "x", out_date: "2026-12-20", ret_flight: "LY 1" }).trip.ret_flight, null);
+});
+
+test("travel: passengers need a name, an email is optional, at most 12", () => {
+  assert.deepEqual(travel.cleanPassengers([{ name: "נועה לוי", email: " Noa@Ex.com " }, { name: "", email: "" }]), { ok: true, list: [{ name: "נועה לוי", email: "noa@ex.com" }] });
+  assert.equal(travel.cleanPassengers([]).error, "passengers_required");
+  assert.equal(travel.cleanPassengers([{ name: "", email: "a@b.co" }]).error, "passenger_name_required");
+  assert.equal(travel.cleanPassengers([{ name: "a", email: "not-an-email" }]).error, "bad_email");
+  assert.equal(travel.cleanPassengers(Array.from({ length: 13 }, (_, i) => ({ name: `p${i}` }))).error, "too_many_passengers");
+});
+
+const TRIP = { id: "t", ref: null, dest: "רומא", out_flight: "LY 385", out_from: "TLV", out_to: "FCO", out_date: "2026-12-20", out_time: "06:15",
+  ret_flight: "LY 386", ret_from: "FCO", ret_to: "TLV", ret_date: "2026-12-27", ret_time: "18:40", hotel: null, notes: null, file: null };
+
+test("travel: the card shows the outbound flight, then the flight back 3 hours after takeoff", () => {
+  assert.equal(travel.currentLeg(TRIP, new Date("2026-12-19T10:00:00Z")).kind, "out");
+  // 06:15 in Israel (winter, UTC+2) = 04:15Z; 3 hours later the card turns to the flight back.
+  assert.equal(travel.currentLeg(TRIP, new Date("2026-12-20T07:00:00Z")).kind, "out");
+  assert.equal(travel.currentLeg(TRIP, new Date("2026-12-20T07:20:00Z")).kind, "ret");
+  const face = travel.travelFace(TRIP, "he", new Date("2026-12-19T10:00:00Z"));
+  assert.deepEqual(face, { label: "טיסה הלוך", value: "20.12.2026 · 06:15", sub: "LY 385 · TLV → FCO" });
+  assert.equal(travel.tripEnd(TRIP), "2026-12-27");
+});
+
+test("travel: when reminders go out", () => {
+  const weekBefore = travel.reminderTime({ anchor: "out", days: -7, at: "10:00", hours: null }, TRIP);
+  assert.equal(weekBefore.toISOString(), "2026-12-13T08:00:00.000Z");
+  const threeHours = travel.reminderTime({ anchor: "out", days: null, at: null, hours: 3 }, TRIP);
+  assert.equal(threeHours.toISOString(), "2026-12-20T01:15:00.000Z");
+  const beforeReturn = travel.reminderTime({ anchor: "ret", days: -1, at: "10:00", hours: null }, TRIP);
+  assert.equal(beforeReturn.toISOString(), "2026-12-26T08:00:00.000Z");
+  assert.equal(travel.reminderTime({ anchor: "ret", days: -1, at: "10:00", hours: null }, { ...TRIP, ret_date: null }), null);
+  assert.equal(travel.defaultReminders("he").length, 4);
+  assert.equal(travel.cleanReminder({ anchor: "out", hours: 100, text: "x" }).error, "bad_hours");
+  assert.equal(travel.cleanReminder({ anchor: "out", days: -1, at: "25:00", text: "x" }).error, "bad_at");
+  assert.deepEqual(travel.cleanReminder({ anchor: "ret", days: 2, at: "9:30", text: " שלום ", email: true }), { ok: true, r: { anchor: "ret", days: 2, at: "09:30", hours: null, text: "שלום", email: 1, active: 1 } });
+});
+
+test("travel: a message's words for each passenger, and who is in a group", () => {
+  const text = travel.fillTravelText("{name}, מחר טסים ל{dest}: טיסה {flight} ב־{time} ({date}). {agency}", { name: "נועה לוי", agency: "סוכנות שמש", t: TRIP });
+  assert.equal(text, "נועה, מחר טסים לרומא: טיסה LY 385 ב־06:15 (20.12.2026). סוכנות שמש");
+  assert.equal(travel.tripMatches(TRIP, {}), true);
+  assert.equal(travel.tripMatches(TRIP, travel.cleanFilter({ flight: "ly386" })), true);
+  assert.equal(travel.tripMatches(TRIP, travel.cleanFilter({ flight: "LY 999" })), false);
+  assert.equal(travel.tripMatches(TRIP, travel.cleanFilter({ out_date: "2026-12-20", dest: " רומא" })), true);
+  assert.equal(travel.tripMatches(TRIP, travel.cleanFilter({ ret_date: "2026-12-28" })), false);
+  assert.deepEqual(travel.cleanFilter({ flight: "", out_date: "bad", dest: "  " }), {});
+});
