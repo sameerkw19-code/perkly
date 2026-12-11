@@ -760,3 +760,4 @@ details.st-glossary dl { margin: 10px 0 0; }
   .lp-startsteps strong { font-size: 17px; padding-inline-end: 30px; }
   .lp-startsteps li > span:last-child { font-size: 15px; }
 }
+.lp-pass-entry { --pb: #0E6E8C; --ps: #CDEFF7; }

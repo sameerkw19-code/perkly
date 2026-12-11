@@ -45,6 +45,8 @@ type CustomerRow = {
   round_total: number; avg_cap: number; ready_value: number | null; missyou_at?: string | null; bday_at?: string | null; last_event?: string | null; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number | null; near_evening_from?: number | null; news_text?: string | null; news_at?: string | null;
   appt_at?: string | null; appt_msg?: string | null; lib_msg?: string | null; lib_msg_at?: string | null; gift_msg?: string | null; gift_at?: string | null; appt_extra?: string | null; social?: string | null; loan_key?: string | null;
   booking_on?: number | null; booking_key?: string | null; vet_on?: number | null; pet_key?: string | null;
+  /** The entry card: the member's photo (member_photos id), shown on the pass. */
+  photo?: string | null;
 };
 
 /** The vet's labels on the back of the pass. */
@@ -69,7 +71,7 @@ function bookLabel(lang: string): string {
 export async function customerForPass(db: D1Database, serial: string): Promise<CustomerRow | null> {
   return db
     .prepare(
-      `SELECT c.id, c.business, c.name, c.stamps, c.target, c.scan_code, c.created, c.balance, c.round_total, c.missyou_at, c.bday_at, c.appt_at, c.appt_msg, c.lib_msg, c.lib_msg_at, c.gift_msg, c.gift_at, c.loan_key, c.pet_key, (SELECT MAX(e.created) FROM events e WHERE e.customer = c.id) AS last_event, b.program, b.appt_extra, b.booking_on, b.booking_key, b.vet_on, b.currency, b.avg_cap, b.near_text, b.near_text_evening, b.near_morning_from, b.near_evening_from, b.news_text, b.news_at, b.social, b.name AS business_name, b.reward, b.color,
+      `SELECT c.id, c.business, c.name, c.photo, c.stamps, c.target, c.scan_code, c.created, c.balance, c.round_total, c.missyou_at, c.bday_at, c.appt_at, c.appt_msg, c.lib_msg, c.lib_msg_at, c.gift_msg, c.gift_at, c.loan_key, c.pet_key, (SELECT MAX(e.created) FROM events e WHERE e.customer = c.id) AS last_event, b.program, b.appt_extra, b.booking_on, b.booking_key, b.vet_on, b.currency, b.avg_cap, b.near_text, b.near_text_evening, b.near_morning_from, b.near_evening_from, b.news_text, b.news_at, b.social, b.name AS business_name, b.reward, b.color,
          (SELECT value FROM rewards r WHERE r.customer = c.id AND r.redeemed IS NULL AND (r.expires IS NULL OR r.expires > ?2) ORDER BY earned, id LIMIT 1) AS ready_value,
          (SELECT COUNT(*) FROM rewards r WHERE r.customer = c.id AND r.redeemed IS NULL AND (r.expires IS NULL OR r.expires > ?2))
            + (CASE WHEN b.reward_mode = 'block' AND c.stamps >= c.target THEN 1 ELSE 0 END) AS rewards
@@ -208,6 +210,17 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
     files["strip@2x.png"] = strip;
     files["strip@3x.png"] = strip;
   }
+  // The entry card: the member's photo on the pass (a generic pass shows it as the thumbnail), so the gate sees who it is.
+  const entry = c.program === "entry";
+  if (entry && c.photo) {
+    const pic = await db.prepare("SELECT data FROM member_photos WHERE id = ? AND customer = ? AND mime = 'image/png'").bind(c.photo, c.id).first<{ data: ArrayBuffer }>();
+    if (pic) {
+      const bytes = new Uint8Array(pic.data);
+      files["thumbnail.png"] = bytes;
+      files["thumbnail@2x.png"] = bytes;
+      files["thumbnail@3x.png"] = bytes;
+    }
+  }
   const stamps = { key: "stamps", label: L.stamps, value: `${Math.min(c.stamps, c.target)}/${c.target}`, changeMessage: L.changed };
   const ready = { key: "ready", label: L.ready, value: c.rewards, changeMessage: L.readyChanged, textAlignment: "PKTextAlignmentRight" };
   // Wallet spaces out a field label's letters, which breaks Arabic after a non-joining letter ("ا لاسم"): no label in Arabic.
@@ -278,7 +291,7 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
     backgroundColor: rgb(design.colors.bg),
     sharingProhibited: true,
     barcodes: [{ format: "PKBarcodeFormatQR", message: "perkly:" + c.scan_code, messageEncoding: "iso-8859-1", altText: "Powered by Perkly" }],
-    storeCard: {
+    [entry ? "generic" : "storeCard"]: {
       // Logo and the customer's name on top, the stamps as a picture, then the stamp count and the rewards ready.
       headerFields: appointments || library || face
         ? []

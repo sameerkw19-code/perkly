@@ -7,11 +7,13 @@
 //   coupon     — a one-time coupon: everyone who joins from the campaign link gets it once, until a date
 //   attendance — classes: lessons attended this month, and the next payment date with a reminder the day before
 //   events     — a club for events: the member's next event (date, time, places), the card's code is the entry (lib/events.ts)
+//   entry      — a membership for pools, gyms and clubs: a season until a date (due_date, unlimited entries) and/or
+//                prepaid entries (pass_left/pass_until), guest entries (guests_left), a family on one card, a photo at the gate
 import { israelTime } from "./appointment.ts";
 import { eventFace, type NextBooking } from "./events.ts";
 import { addDays, israelDate } from "./library.ts";
 
-export const SIMPLE_PROGRAMS = ["pass", "gift", "club", "service", "coupon", "attendance", "events"] as const;
+export const SIMPLE_PROGRAMS = ["pass", "gift", "club", "service", "coupon", "attendance", "events", "entry"] as const;
 export type SimpleProgram = (typeof SIMPLE_PROGRAMS)[number];
 export const isSimple = (p: unknown): p is SimpleProgram => (SIMPLE_PROGRAMS as readonly string[]).includes(p as string);
 
@@ -22,10 +24,16 @@ export const CLUB_PCT_MAX = 90;
 export const SERVICE_MONTHS_MAX = 60;
 /** The pass card says "N left" as a phone notification when this many entries are left. */
 export const PASS_LOW = 2;
+/** The entry card: guests per card at most, family members per card, minutes for the "came in already" warning. */
+export const GUESTS_MAX = 50;
+export const MEMBERS_MAX = 12;
+export const REPASS_MAX = 240;
 
 export type SimpleState = {
   pass_left?: number; pass_until?: string | null; balance?: number; due_date?: string | null; due_label?: string | null;
   coupon_used?: string | null; month_count?: number;
+  /** The entry card: prepaid guest entries left. */
+  guests_left?: number;
   /** The events card: the member's next booking (read by simpleFaceFor). */
   ev?: NextBooking | null;
 };
@@ -56,6 +64,8 @@ const W = {
     serviceLabel: "הטיפול הבא", serviceNone: "לא נקבע", serviceSub: "תזכורת חודש ושבוע לפני", serviceLate: "עבר המועד",
     couponLabel: "השובר שלך", couponUntil: "בתוקף עד {d}", couponUsed: "השובר מומש ✓", couponExpired: "השובר פג תוקף", couponOnce: "מראים בקופה, פעם אחת",
     attendLabel: "שיעורים החודש", attendPay: "התשלום הבא: {d}", attendNoPay: "תאריך התשלום ייקבע בעסק",
+    entryUntil: "מנוי בתוקף עד", entryCard: "מנוי", entryNone: "לא בתוקף", entryEnded: "המנוי הסתיים {d}", entryRenew: "מחדשים בקופה",
+    entryShow: "מציגים את הכרטיס בכניסה", entryGuests: "{n} כניסות אורח", entryMore: "ועוד {n} כניסות",
   },
   ar: {
     passLabel: "الدخولات المتبقية", passNone: "لا دخولات", passUntil: "صالحة حتى {d}", passExpired: "انتهت في {d}", passBuy: "اشترِ بطاقة دخولات في المتجر",
@@ -64,6 +74,8 @@ const W = {
     serviceLabel: "الخدمة القادمة", serviceNone: "لم تُحدد", serviceSub: "تذكير قبل شهر وقبل أسبوع", serviceLate: "فات الموعد",
     couponLabel: "قسيمتك", couponUntil: "صالحة حتى {d}", couponUsed: "تم استخدام القسيمة ✓", couponExpired: "انتهت القسيمة", couponOnce: "أظهرها عند الصندوق، مرة واحدة",
     attendLabel: "دروس هذا الشهر", attendPay: "الدفعة القادمة: {d}", attendNoPay: "يحدد المشروع موعد الدفع",
+    entryUntil: "الاشتراك ساري حتى", entryCard: "اشتراك", entryNone: "غير ساري", entryEnded: "انتهى الاشتراك {d}", entryRenew: "التجديد عند الصندوق",
+    entryShow: "أظهروا البطاقة عند الدخول", entryGuests: "{n} دخولات ضيوف", entryMore: "و{n} دخولات إضافية",
   },
   en: {
     passLabel: "Entries left", passNone: "No entries", passUntil: "Valid until {d}", passExpired: "Expired {d}", passBuy: "Buy a pass at the counter",
@@ -72,6 +84,8 @@ const W = {
     serviceLabel: "Next service", serviceNone: "Not set", serviceSub: "Reminders a month and a week before", serviceLate: "Overdue",
     couponLabel: "Your coupon", couponUntil: "Valid until {d}", couponUsed: "Coupon used ✓", couponExpired: "Coupon expired", couponOnce: "Show it at the counter, once",
     attendLabel: "Lessons this month", attendPay: "Next payment: {d}", attendNoPay: "The business sets the payment date",
+    entryUntil: "Member until", entryCard: "Membership", entryNone: "Not valid", entryEnded: "Ended {d}", entryRenew: "Renew at the desk",
+    entryShow: "Show the card at the entrance", entryGuests: "{n} guest entries", entryMore: "plus {n} entries",
   },
 };
 export const simpleWords = (lang: string) => W[langOf(lang)];
@@ -89,6 +103,35 @@ export function passUsable(s: SimpleState, today: string): boolean {
 }
 
 export type Face = { label: string; value: string; sub: string };
+
+/** The entry card today: a season still running (unlimited), and prepaid entries that can be used. */
+export function entryState(s: SimpleState, today: string): { season: boolean; entries: number; guests: number } {
+  return {
+    season: !!s.due_date && s.due_date >= today,
+    entries: passUsable(s, today) ? s.pass_left ?? 0 : 0,
+    guests: Math.max(0, s.guests_left ?? 0),
+  };
+}
+
+export type EntryVerdict =
+  | { ok: true; by: "season" | "entries"; useEntries: number; useGuests: number; payGuests: number }
+  | { ok: false; reason: "nobody" | "not_valid" | "not_enough"; entries: number };
+
+/**
+ * May these people come in: `people` on the card (the holder and family members) and `guests`.
+ * A running season lets the card's people in without counting; otherwise each one uses a prepaid entry.
+ * Guests use guest entries first; the rest pay at the desk (recorded, not refused).
+ */
+export function entryVerdict(s: SimpleState, today: string, people: number, guests: number): EntryVerdict {
+  const st = entryState(s, today);
+  if (people < 1 && guests < 1) return { ok: false, reason: "nobody", entries: st.entries };
+  if (people > 0 && !st.season && st.entries === 0) return { ok: false, reason: "not_valid", entries: 0 };
+  if (people > 0 && !st.season && st.entries < people) return { ok: false, reason: "not_enough", entries: st.entries };
+  // Guests alone on a card that isn't valid: they still come in only as the member's guests.
+  if (people === 0 && !st.season && st.entries === 0) return { ok: false, reason: "not_valid", entries: 0 };
+  const useGuests = Math.min(guests, st.guests);
+  return { ok: true, by: st.season ? "season" : "entries", useEntries: st.season ? 0 : people, useGuests, payGuests: guests - useGuests };
+}
 
 /**
  * What a card shows for one customer. `money` formats a balance in agorot/cents in the card's currency.
@@ -135,6 +178,17 @@ export function simpleFace(program: SimpleProgram, s: SimpleState, set: SimpleSe
       };
     case "events":
       return eventFace(s.ev ?? null, lang);
+    case "entry": {
+      const st = entryState(s, today);
+      const guests = st.guests ? fill(w.entryGuests, { n: st.guests }) : "";
+      if (st.season) {
+        return { label: w.entryUntil, value: shortDate(s.due_date!, today), sub: [st.entries ? fill(w.entryMore, { n: st.entries }) : "", guests].filter(Boolean).join(" · ") || w.entryShow };
+      }
+      if (st.entries) {
+        return { label: w.passLabel, value: String(st.entries), sub: [s.pass_until ? fill(w.passUntil, { d: shortDate(s.pass_until, today) }) : "", guests].filter(Boolean).join(" · ") || w.entryShow };
+      }
+      return { label: w.entryCard, value: w.entryNone, sub: s.due_date ? fill(w.entryEnded, { d: shortDate(s.due_date, today) }) : w.entryRenew };
+    }
   }
 }
 
@@ -144,6 +198,7 @@ export const DUE_STAGES: Partial<Record<SimpleProgram, DueStage[]>> = {
   service: [{ key: "m30", days: -30, time: "10:00" }, { key: "d7", days: -7, time: "10:00" }],
   attendance: [{ key: "d1", days: -1, time: "10:00" }],
   pass: [{ key: "d7", days: -7, time: "10:00" }],
+  entry: [{ key: "d7", days: -7, time: "10:00" }],
 };
 
 export function parseDueSent(v: string | null | undefined): string[] {
@@ -178,6 +233,11 @@ export function simpleReminder(program: SimpleProgram, stage: string, lang: stri
     if (l === "ar") return `${business}: تذكير، غداً (${d}) موعد الدفعة القادمة.`;
     return `${business}: a reminder, the next payment is due tomorrow (${d}).`;
   }
+  if (program === "entry" && stage !== "low") {
+    if (l === "he") return `${business}: המנוי בתוקף עד ${d}. אפשר לחדש בקופה.`;
+    if (l === "ar") return `${business}: الاشتراك ساري حتى ${d}. يمكن التجديد عند الصندوق.`;
+    return `${business}: your membership is valid until ${d}. You can renew at the desk.`;
+  }
   // The pass: a week before it expires, or few entries left.
   if (stage === "low") {
     const n = x.left ?? 0;
@@ -194,7 +254,8 @@ export function simpleReminder(program: SimpleProgram, stage: string, lang: stri
 export function sampleFace(program: SimpleProgram, lang: string, money: (cents: number) => string, set: SimpleSettings, now = new Date()): Face {
   const today = israelDate(now);
   const state: SimpleState = {
-    pass_left: 7, pass_until: addDays(today, 60), balance: 15000, due_date: program === "attendance" ? addDays(today, 12) : addMonths(today, 3),
+    pass_left: program === "entry" ? 0 : 7, pass_until: addDays(today, 60), balance: 15000, due_date: program === "attendance" ? addDays(today, 12) : addMonths(today, 3),
+    guests_left: program === "entry" ? 2 : 0,
     due_label: null, coupon_used: null, month_count: 6,
     ev: program === "events" ? { title: lang === "ar" ? "أمسية موسيقية" : lang === "he" ? "ערב מוזיקה" : "Music night", at: new Date(Date.parse(addDays(today, 9) + "T18:00:00Z")).toISOString(), seats: 2, status: "confirmed" } : null,
   };

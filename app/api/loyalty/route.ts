@@ -34,8 +34,9 @@ import { activeBranches, cardAction, cardState, type Business, type Customer } f
 import { recentTitles } from "../../../lib/server/loans";
 import { libraryAction, markPassedReminders, readerDetails } from "../../../lib/server/library-admin";
 import { EVENT_ACTIONS, eventsAction } from "../../../lib/server/events-admin";
+import { ENTRY_ACTIONS, entryAction } from "../../../lib/server/entry";
 import { LOAN_DAYS_MAX, LOAN_EXT_DAYS_MAX, LOAN_MAX_EXT_MAX, israelDate, validDate, validRemind } from "../../../lib/library";
-import { CLUB_PCT_MAX, PASS_DAYS_MAX, PASS_SIZE_MAX, SERVICE_MONTHS_MAX, isSimple } from "../../../lib/programs";
+import { CLUB_PCT_MAX, PASS_DAYS_MAX, PASS_SIZE_MAX, REPASS_MAX, SERVICE_MONTHS_MAX, isSimple } from "../../../lib/programs";
 import { cameBackSql } from "../../../lib/server/returning";
 import { greetBirthday } from "../../../lib/server/customer-messages";
 import { validOpenHours } from "../../../lib/open-hours.ts";
@@ -53,7 +54,7 @@ function validTarget(v: unknown, program?: string): v is number {
 
 async function loadBusiness(db: D1Database, id: string) {
   const row = await db
-    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, loan_remind, loan_max_books, loan_block_late, hold_days, lib_until, lib_after, lib_frozen, pass_size, pass_days, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours, gift_text FROM businesses WHERE id = ?")
+    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, loan_remind, loan_max_books, loan_block_late, hold_days, lib_until, lib_after, lib_frozen, pass_size, pass_days, entry_repass, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours, gift_text FROM businesses WHERE id = ?")
     .bind(id)
     .first<Omit<Business, "social"> & { social: string | null }>();
   return row ? { ...row, social: parseSocial(row.social) } : null;
@@ -479,6 +480,12 @@ const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_impo
     }
   }
 
+  // The entry card: family members on a card, and today's count at the gate (lib/server/entry.ts).
+  if ((ENTRY_ACTIONS as readonly string[]).includes(action)) {
+    if (business.program !== "entry") return fail("wrong_program", 409, "Only for the entry card");
+    const branch = role === "staff" && membership.branch ? membership.branch : typeof p.branch === "string" && p.branch ? p.branch : null;
+    return entryAction({ db, p, business, branch });
+  }
   // The events card: events, bookings, payment and the door (lib/server/events-admin.ts).
   if ((EVENT_ACTIONS as readonly string[]).includes(action)) {
     if (business.program !== "events") return fail("wrong_program", 409, "Only for the events card");
@@ -650,6 +657,10 @@ const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_impo
       } else if (prog === "service") {
         if (!int(p.serviceMonths, 1, SERVICE_MONTHS_MAX)) return fail("bad_details", 400, `1-${SERVICE_MONTHS_MAX} months`);
         await db.prepare("UPDATE businesses SET service_months = ? WHERE id = ?").bind(p.serviceMonths, business.id).run();
+      } else if (prog === "entry") {
+        // Prepaid entries (size and days, as on the pass card) and the "came in already" warning.
+        if (!int(p.passSize, 1, PASS_SIZE_MAX) || !int(p.passDays, 0, PASS_DAYS_MAX) || !int(p.entryRepass, 0, REPASS_MAX)) return fail("bad_details", 400, `Entries 1-${PASS_SIZE_MAX}, days 0-${PASS_DAYS_MAX}, minutes 0-${REPASS_MAX}`);
+        await db.prepare("UPDATE businesses SET pass_size = ?, pass_days = ?, entry_repass = ? WHERE id = ?").bind(p.passSize, p.passDays, p.entryRepass, business.id).run();
       } else if (prog === "coupon") {
         const until = p.couponUntil === null || p.couponUntil === "" ? null : p.couponUntil;
         if (until !== null && !validDate(until)) return fail("bad_details", 400, "Invalid date");
@@ -751,6 +762,8 @@ const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_impo
     case "due_set":
     case "due_clear":
     case "coupon_use":
+    case "guest_add":
+    case "enter":
       return cardAction({ db, p, business, actorId: user.id, role, memberBranch: membership.branch, now, origin });
 
     case "new_card_link": {
@@ -823,6 +836,14 @@ const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_impo
             .prepare("UPDATE customers SET archived = ?, card_hash = NULL WHERE id = ? AND business = ? AND archived IS NULL")
             .bind(now, p.customer ?? "", business.id).run();
       if (!r.meta.changes) return fail("unknown_card", 404, "Customer not found");
+      // Erased: the entry card's photos and family members go too (personal data).
+      if (p.erase === true) {
+        await db.batch([
+          db.prepare("DELETE FROM member_photos WHERE customer = ? AND business = ?").bind(p.customer, business.id),
+          db.prepare("DELETE FROM entry_members WHERE customer = ? AND business = ?").bind(p.customer, business.id),
+          db.prepare("UPDATE customers SET photo = NULL WHERE id = ?").bind(p.customer),
+        ]);
+      }
       return json({ ok: true });
     }
 

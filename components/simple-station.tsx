@@ -8,6 +8,7 @@
 //   coupon     — use the coupon (once, until its date)
 //   attendance — mark a lesson; the next payment date
 //   events     — the door: may the member come in (components/events-door.tsx)
+//   entry      — the gate: valid or not, photo, family and guests; the membership (components/entry-gate.tsx)
 
 import { useState } from "react";
 import { Check, CalendarClock, Gift, Minus, Plus, RotateCcw, Settings2, Ticket } from "lucide-react";
@@ -18,6 +19,7 @@ import { formatMoney } from "../lib/cashback";
 import { addDays, israelDate } from "../lib/library";
 import { addMonths, couponState, passUsable, shortDate, simpleFace, type SimpleProgram } from "../lib/programs";
 import { EventsDoor } from "./events-door";
+import { EntryGate } from "./entry-gate";
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each action answers with its own shape
@@ -28,6 +30,7 @@ type Card = Record<string, any> & { id: string };
 export type SimpleBusiness = {
   id: string; program?: string; reward: string; currency?: string;
   pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null;
+  entry_repass?: number;
 };
 
 function todayIL(): string {
@@ -78,6 +81,8 @@ export function SimpleStation({ business, customer, t, lang, branch, notify, onC
   const sure = (key: string, run: () => void) => () => { if (confirm !== key) { setConfirm(key); return; } run(); };
   const label2 = (key: string, normal: string) => (busy === key ? t("sending") : confirm === key ? t("smpSure") : normal);
 
+  // The entry card: the gate and the membership have their own screen.
+  if (program === "entry") return <EntryGate business={business} customer={customer} t={t} lang={lang} branch={branch} notify={notify} onCard={onCard} />;
   return (
     <div className="smp">
       {/* The events card: the door check says it all (the event, the places, paid or not). */}
@@ -187,12 +192,13 @@ export function SimpleSettingsPanel({ business, t, call, reload }: { business: S
   const [clubPct, setClubPct] = useState(String(business.club_pct ?? 10));
   const [months, setMonths] = useState(String(business.service_months ?? 6));
   const [until, setUntil] = useState(business.coupon_until ?? "");
+  const [repass, setRepass] = useState(String(business.entry_repass ?? 30));
   const [saved, setSaved] = useState(false);
-  if (program !== "pass" && program !== "club" && program !== "service" && program !== "coupon") return null;
+  if (program !== "pass" && program !== "club" && program !== "service" && program !== "coupon" && program !== "entry") return null;
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const r = await call({
-      action: "set_program", passSize: Number(passSize), passDays: Number(passDays), clubPct: Number(clubPct), serviceMonths: Number(months), couponUntil: until || null,
+      action: "set_program", passSize: Number(passSize), passDays: Number(passDays), clubPct: Number(clubPct), serviceMonths: Number(months), couponUntil: until || null, entryRepass: Number(repass),
     });
     if (r) { setSaved(true); reload(); }
   }
@@ -204,6 +210,7 @@ export function SimpleSettingsPanel({ business, t, call, reload }: { business: S
       <h2><Settings2 size={18} /> {t("smpSettings")}</h2>
       <form className="lib-settings" onSubmit={save}>
         {program === "pass" && <>{field("smpSetPassSize", passSize, setPassSize, 100)}{field("smpSetPassDays", passDays, setPassDays, 730, 0)}<small className="form-hint">{t("smpSetPassHint")}</small></>}
+        {program === "entry" && <>{field("smpSetPassSize", passSize, setPassSize, 100)}{field("smpSetPassDays", passDays, setPassDays, 730, 0)}{field("enSetRepass", repass, setRepass, 240, 0)}<small className="form-hint">{t("enSetHint")}</small></>}
         {program === "club" && <>{field("smpSetClubPct", clubPct, setClubPct, 90)}<small className="form-hint">{t("smpSetClubHint")}</small></>}
         {program === "service" && <>{field("smpSetMonths", months, setMonths, 60)}<small className="form-hint">{t("smpSetMonthsHint")}</small></>}
         {program === "coupon" && (

@@ -21,7 +21,9 @@ import { Brand } from "../../../components/brand";
 import { kindName, SPECIES_ICON } from "../../../lib/vet";
 import { shortDate } from "../../../lib/programs";
 
-type Card = { /** The events card: the member books events from the card. */ events?: boolean; face?: Face | null; library?: { key: string | null; loans: Loan[]; extDays: number; maxExt: number } | null; name: string; stamps: number; target: number; scan_code: string; design: Design; rewards: number; nextExpiry: string | null; business: string; links: { key: SocialKey; label: string; url: string }[];
+type Card = { /** The events card: the member books events from the card. */ events?: boolean;
+  /** The entry card: the member's photo and the family on the card. */
+  entry?: { photo: string | null; members: { name: string; photo: string | null }[] } | null; face?: Face | null; library?: { key: string | null; loans: Loan[]; extDays: number; maxExt: number } | null; name: string; stamps: number; target: number; scan_code: string; design: Design; rewards: number; nextExpiry: string | null; business: string; links: { key: SocialKey; label: string; url: string }[];
   /** The balance card: balance and minimum in minor units, basis points back. */
   cashback?: { balance: number; bp: number; min: number; currency: "ILS" | "USD" } | null;
   /** The appointments card: the next appointment (ISO), or null. */
@@ -113,6 +115,20 @@ export default function CardView({ card, secret, googleWallet, appleWallet = fal
             qr={<QrImage text={"perkly:" + card.scan_code} size={336} label={t("showQr")} />}
           />
           {card.events && <MemberEvents secret={secret} t={t} lang={lang} onChange={setEvNext} />}
+          {card.entry && (card.entry.photo || card.entry.members.length > 0) && (
+            <section className="panel card-entry" aria-label={t("enFamily")}>
+              <ul>
+                {[{ name: card.name, photo: card.entry.photo }, ...card.entry.members].map((m, i) => (
+                  <li key={i}>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a private photo, opened with this card's secret */}
+                    {m.photo ? <img src={m.photo} alt={m.name} width={52} height={52} /> : <span aria-hidden="true">{m.name.trim().charAt(0)}</span>}
+                    <b dir="auto">{m.name}</b>
+                  </li>
+                ))}
+              </ul>
+              <p className="muted">{t("enShowAtGate")}</p>
+            </section>
+          )}
           {card.library && <ReaderLoans loanKey={card.library.key} loans={card.library.loans} maxExt={card.library.maxExt} extDays={card.library.extDays} t={t} lang={lang} />}
           {card.vet && (
             <section className="panel card-pets" aria-label={t("vet_booklet")}>

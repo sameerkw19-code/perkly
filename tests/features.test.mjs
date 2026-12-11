@@ -1444,3 +1444,40 @@ test("Lead center migration: earlier sign-ups get their stage, nothing is lost",
   assert.equal(row("c1").status, "new");
   assert.equal(row("s1").business, "b");
 });
+
+test("Entry card: a season lets the card's people in, prepaid entries count per person, guests use guest entries or pay", async () => {
+  const P = await import("../lib/programs.ts");
+  const today = "2026-07-01";
+  const season = { due_date: "2026-09-30", pass_left: 0, guests_left: 1 };
+  assert.deepEqual(P.entryVerdict(season, today, 3, 2), { ok: true, by: "season", useEntries: 0, useGuests: 1, payGuests: 1 });
+  const ended = { due_date: "2026-06-30", pass_left: 0 };
+  assert.equal(P.entryVerdict(ended, today, 1, 0).ok, false);
+  assert.equal(P.entryVerdict(ended, today, 1, 0).reason, "not_valid");
+  const punch = { pass_left: 2, pass_until: "2026-08-01" };
+  assert.deepEqual(P.entryVerdict(punch, today, 2, 0), { ok: true, by: "entries", useEntries: 2, useGuests: 0, payGuests: 0 });
+  assert.equal(P.entryVerdict(punch, today, 3, 0).reason, "not_enough");
+  assert.equal(P.entryVerdict({ pass_left: 5, pass_until: "2026-06-01" }, today, 1, 0).reason, "not_valid", "expired entries don't count");
+  assert.equal(P.entryVerdict(season, today, 0, 0).reason, "nobody");
+  assert.equal(P.entryVerdict(ended, today, 0, 2).reason, "not_valid", "guests come in only with a valid card");
+  const money = (m) => String(m);
+  const now = new Date("2026-07-01T09:00:00Z");
+  assert.deepEqual(P.simpleFace("entry", season, {}, "he", money, now), { label: "מנוי בתוקף עד", value: "30.9", sub: "1 כניסות אורח" });
+  assert.equal(P.simpleFace("entry", punch, {}, "en", money, now).value, "2");
+  assert.equal(P.simpleFace("entry", ended, {}, "he", money, now).sub, "המנוי הסתיים 30.6");
+  assert.match(P.simpleReminder("entry", "d7", "he", "בריכת הכפר", "2026-09-30"), /המנוי בתוקף עד 30\.9\.2026/);
+  assert.ok(P.isSimple("entry"));
+});
+
+test("Entry card migration: photos are kept apart from the public images, family members and guests on the card", () => {
+  const sql = readFileSync(new URL("../drizzle/0067_entry_card.sql", import.meta.url), "utf8");
+  assert.match(sql, /CREATE TABLE member_photos/);
+  assert.match(sql, /CREATE TABLE entry_members/);
+  assert.match(sql, /guests_left INTEGER NOT NULL DEFAULT 0/);
+  // The public image route never serves member photos; the private one checks the team or the card's secret.
+  const pub = readFileSync(new URL("../app/api/asset/[id]/route.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(pub, /member_photos/);
+  const priv = readFileSync(new URL("../app/api/entry/photo/[id]/route.ts", import.meta.url), "utf8");
+  assert.match(priv, /card_hash/);
+  assert.match(priv, /getRole/);
+  assert.match(priv, /private/);
+});
