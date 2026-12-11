@@ -173,7 +173,7 @@ export default function SmsLanding() {
           <div className="sms-wrap sms-hero-grid">
             <div className="sms-hero-text">
               <span className="sms-pill">מועדון לקוחות וכרטיסים דיגיטליים לעסקים</span>
-              <h1 id="sms-title">הקשר עם הלקוחות.<br /><span>חכם יותר, קרוב יותר.</span></h1>
+              <h1 id="sms-title">הקשר עם הלקוחות.<br /><span><span className="sms-nw">חכם יותר,</span> <span className="sms-nw">קרוב יותר.</span></span></h1>
               <p className="sms-lead">Perkly מחברת בין העסק ללקוחות: כרטיסים דיגיטליים, מועדון לקוחות וניהול במקום אחד, בעיצוב של העסק שלכם.</p>
               <div className="sms-acts">
                 <a href="#contact" className="sms-btn" onClick={toForm}>השאירו פרטים ונחזור אליכם<Icon name="arrowLeft" size={20} stroke={2.4} /></a>
