@@ -42,6 +42,14 @@ const SAMPLES: Sample[] = [
 // The price and terms as they are in the code today (the same text as on the home page).
 const PRICE = withPrices({ line: "המנוי החודשי {$m}, עם 14 ימי ניסיון חינם ובלי דמי הקמה." }, "ILS", "he");
 
+// What Perkly helps with besides the software. Each one exists: the printable QR sign (/poster) and the counter kit;
+// reminders, birthday, "we miss you" and special-day messages on the card; Perkly's own design of the card.
+const HELP = [
+  { key: "sign", icon: "printer", title: "שילוט לקופה", text: "שלט QR להדפסה מוכן מלוח הבקרה, וערכת קופה מאיתנו: 2 פוסטרים עם הלוגו שלכם וסטנד QR לדלפק." },
+  { key: "msg", icon: "message", title: "הודעות ללקוחות", text: "תזכורות, ברכה ביום ההולדת, \"מתגעגעים אליך\" והודעות לימים מיוחדים, ישר לכרטיס בטלפון של הלקוח. נעזור לבחור מה לשלוח ומתי." },
+  { key: "content", icon: "palette", title: "תוכן ועיצוב", text: "נעזור לנסח את ההטבה, את טקסט ההצטרפות ואת ההודעות, ונעצב את הכרטיס עם הלוגו והצבעים של העסק." },
+];
+
 const STEPS = [
   { icon: "palette", title: "בוחרים ומעצבים כרטיס", text: "סוג הכרטיס, השם, ההטבה והצבעים של העסק." },
   { icon: "qr", title: "הלקוחות מצטרפים", text: "סורקים QR בקופה ומקבלים כרטיס אישי לטלפון, בלי אפליקציה." },
@@ -51,6 +59,7 @@ const STEPS = [
 const FAQ = [
   { q: "הלקוחות צריכים להוריד אפליקציה?", a: "לא. הלקוח סורק QR, ממלא שם וטלפון ומקבל כרטיס אישי. אפשר לשמור אותו ב־Apple Wallet או ב־Google Wallet." },
   { q: "זה מתאים לעסק שלי?", a: "יש סוגי כרטיסים לבתי קפה, מספרות, קליניקות, חנויות, סטודיו, מוסכים וספריות. ספרו לנו על העסק ונראה יחד מה מתאים." },
+  { q: "במה תעזרו לי מעבר למערכת?", a: "בשילוט לקופה, בהודעות לחברי המועדון ובתוכן: נעזור לנסח את ההטבה וההודעות, ונעצב את הכרטיס עם הלוגו שלכם. בשיחה קצרה נבנה יחד מה מתאים לעסק." },
   { q: "מה צריך בקופה?", a: "טלפון או טאבלט עם דפדפן. העובד סורק את הקוד של הלקוח או מחפש לפי שם." },
   { q: "כמה זה עולה?", a: `${PRICE.line} לפרטים על כל המסלולים והתנאים, השאירו פרטים ונחזור אליכם.` },
 ];
@@ -172,9 +181,9 @@ export default function SmsLanding() {
         <section className="sms-hero" aria-labelledby="sms-title">
           <div className="sms-wrap sms-hero-grid">
             <div className="sms-hero-text">
-              <span className="sms-pill">מועדון לקוחות וכרטיסים דיגיטליים לעסקים</span>
+              <span className="sms-pill">ניהול מועדון לקוחות לעסקים</span>
               <h1 id="sms-title">הקשר עם הלקוחות.<br /><span><span className="sms-nw">חכם יותר,</span> <span className="sms-nw">קרוב יותר.</span></span></h1>
-              <p className="sms-lead">Perkly מחברת בין העסק ללקוחות: כרטיסים דיגיטליים, מועדון לקוחות וניהול במקום אחד, בעיצוב של העסק שלכם.</p>
+              <p className="sms-lead">Perkly מנהלת את מועדון הלקוחות שלכם: כרטיסים דיגיטליים, הודעות ללקוחות וניהול במקום אחד, בעיצוב של העסק. ואנחנו לצדכם גם בשילוט, בהודעות ובתוכן.</p>
               <div className="sms-acts">
                 <a href="#contact" className="sms-btn" onClick={toForm}>השאירו פרטים ונחזור אליכם<Icon name="arrowLeft" size={20} stroke={2.4} /></a>
                 <a href="#how" className="sms-minor">איך זה עובד?</a>
@@ -183,6 +192,7 @@ export default function SmsLanding() {
                 <li><Icon name="check" size={16} stroke={3} />הלקוח לא מוריד אפליקציה</li>
                 <li><Icon name="check" size={16} stroke={3} />Apple Wallet ו־Google Wallet</li>
                 <li><Icon name="check" size={16} stroke={3} />מספיק טלפון או טאבלט בקופה</li>
+                <li><Icon name="check" size={16} stroke={3} />עזרה בשילוט, בהודעות ובתוכן</li>
               </ul>
             </div>
             <div className="sms-visual" role="img" aria-label="המחשה: כרטיס מועדון לקוחות בטלפון של לקוחה">
@@ -244,6 +254,28 @@ export default function SmsLanding() {
           </div>
         </section>
 
+        <section id="help" className="sms-section sms-help" aria-labelledby="help-title">
+          <div className="sms-wrap">
+            <div className="sms-head sms-reveal">
+              <span className="sms-eyebrow">לא רק מערכת</span>
+              <h2 id="help-title">נעזור לכם גם בשילוט, בהודעות ובתוכן.</h2>
+              <p>מועדון לקוחות עובד כשהלקוחות רואים אותו ושומעים ממנו. אנחנו בונים אותו איתכם.</p>
+            </div>
+            <ul className="sms-help-grid">
+              {HELP.map((h) => (
+                <li key={h.key} className={`sms-help-card sms-help-${h.key} sms-reveal`}>
+                  <span className="sms-help-icon" aria-hidden="true"><Icon name={h.icon} size={24} /></span>
+                  <h3>{h.title}</h3>
+                  <p>{h.text}</p>
+                </li>
+              ))}
+            </ul>
+            <div className="sms-help-cta sms-reveal">
+              <a href="#contact" className="sms-btn" onClick={toForm}>השאירו פרטים ונתחיל<Icon name="arrowLeft" size={20} stroke={2.4} /></a>
+            </div>
+          </div>
+        </section>
+
         <section id="how" className="sms-section sms-how" aria-labelledby="how-title">
           <div className="sms-wrap">
             <div className="sms-head sms-reveal">
@@ -268,7 +300,7 @@ export default function SmsLanding() {
             <div className="sms-contact-text sms-reveal">
               <span className="sms-eyebrow">נעים להכיר</span>
               <h2 id="contact-title">בואו נראה איך זה ייראה אצלכם.</h2>
-              <p>השאירו שם, עסק וטלפון. נחזור אליכם, נעזור לבחור את הכרטיס המתאים ונענה על כל שאלה.</p>
+              <p>השאירו שם, עסק וטלפון. נחזור אליכם, נעזור לבחור את הכרטיס המתאים, את השילוט ואת ההודעות, ונענה על כל שאלה.</p>
               <p className="sms-wa">מעדיפים לכתוב? <a href={waHelp} target="_blank" rel="noopener noreferrer"><Icon name="message" size={18} />וואטסאפ <bdi>{WHATSAPP_DISPLAY}</bdi></a></p>
             </div>
             {saved ? (

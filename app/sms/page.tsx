@@ -3,8 +3,8 @@ import SmsLanding from "./sms-landing";
 import SiteAnalytics from "../../components/site-analytics";
 
 export const metadata: Metadata = {
-  title: "Perkly | מועדון לקוחות וכרטיסים דיגיטליים לעסק שלכם",
-  description: "כרטיסים דיגיטליים, מועדון לקוחות וניהול במקום אחד, בעיצוב שמתאים לעסק שלכם. השאירו פרטים ונחזור אליכם.",
+  title: "Perkly | ניהול מועדון לקוחות לעסק שלכם",
+  description: "ניהול מועדון לקוחות עם כרטיסים דיגיטליים, ועזרה בשילוט, בהודעות ובתוכן. השאירו פרטים ונחזור אליכם.",
   alternates: { canonical: "/sms" },
   // A campaign page, reached from a text message: kept out of search results (the home page is the one to find).
   robots: { index: false, follow: true },

@@ -199,3 +199,26 @@
 }
 .sms-screen .sms-pass-kind { display: none; }
 @media print { .sms-motion .sms-reveal { opacity: 1; transform: none; } }
+
+/* We help with signage, messages and content */
+.sms-help { background: linear-gradient(180deg, transparent, #FFF7EE 25%, #FFF7EE 75%, transparent); }
+.sms-help-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+.sms-help-card { display: grid; gap: 8px; padding: 22px; border-radius: 22px; background: #fff; border: 1px solid #F1E4D6; box-shadow: 0 12px 28px rgba(120,72,30,.07); }
+.sms-help-card h3 { font-size: 20px; margin: 4px 0 0; }
+.sms-help-card p { color: var(--s-muted); line-height: 1.65; font-size: 16px; }
+.sms-help-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; }
+.sms-help-sign .sms-help-icon { background: var(--s-gold-bg); color: var(--s-gold); }
+.sms-help-msg .sms-help-icon { background: var(--s-green-bg); color: var(--s-green); }
+.sms-help-content .sms-help-icon { background: var(--s-peach-bg); color: var(--s-peach); }
+.sms-help-cta { margin-top: 22px; }
+.sms-help-cta .sms-btn { width: 100%; }
+@media (min-width: 700px) {
+  .sms-help-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .sms-help-cta .sms-btn { width: auto; }
+}
+@media (max-width: 699px) {
+  .sms-help-card { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; row-gap: 4px; padding: 18px; align-items: start; }
+  .sms-help-icon { grid-row: span 2; width: 46px; height: 46px; }
+  .sms-help-card h3 { margin: 0; font-size: 18px; }
+  .sms-help-card p { font-size: 15.5px; }
+}
