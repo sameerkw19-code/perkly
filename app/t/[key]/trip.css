@@ -1,0 +1,47 @@
+/* The passenger's trip page (/t/<key>): a ticket in the agency's colours, then the wallet buttons. Phone first. */
+.trp {
+  --trp-ink: #121A3A; --trp-muted: #5E6480; --trp-line: #E3E6F2; --trp-purple: #6A2BC4; --trp-teal: #17A9A4;
+  min-height: 100vh; max-width: 520px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-left, 0px)) 40px;
+  display: flex; flex-direction: column; gap: 16px; color: var(--trp-ink); font-family: "Heebo", "Rubik", system-ui, sans-serif;
+  background: transparent;
+}
+body:has(.trp) { background: linear-gradient(180deg, #F4F1FF, #FFFFFF 40%, #EEF9F8); }
+.trp-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 15px; }
+.trp-top img { height: auto; width: 120px; }
+.trp-ticket { position: relative; border-radius: 24px; overflow: hidden; background: #fff; box-shadow: 0 22px 50px rgba(18, 26, 58, 0.16); }
+.trp-head { background: var(--trp-bg, #2A1452); color: var(--trp-fg, #fff); padding: 22px 22px 26px; display: grid; gap: 4px; }
+.trp-head span { font-size: 13px; font-weight: 700; opacity: .85; letter-spacing: .02em; }
+.trp-head h1 { margin: 0; font-family: "Rubik", system-ui, sans-serif; font-size: 34px; font-weight: 800; line-height: 1.1; }
+.trp-head p { margin: 4px 0 0; font-size: 15px; opacity: .92; }
+/* The tear line between the two parts of the ticket. */
+.trp-body { position: relative; padding: 22px; display: grid; gap: 16px; border-top: 2px dashed var(--trp-line); }
+.trp-body::before, .trp-body::after { content: ""; position: absolute; top: -13px; width: 24px; height: 24px; border-radius: 50%; background: #F4F1FF; }
+.trp-body::before { left: -12px; }
+.trp-body::after { right: -12px; }
+.trp-leg { display: grid; gap: 10px; }
+.trp-leg-kind { font-size: 13px; font-weight: 800; color: var(--trp-purple); }
+.trp-route { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.trp-route b { font-family: "Rubik", system-ui, sans-serif; font-size: 38px; font-weight: 800; letter-spacing: .02em; }
+.trp-plane { flex: 1; text-align: center; color: var(--trp-teal); font-size: 22px; border-bottom: 2px dotted var(--trp-line); line-height: 1.4; }
+.trp-facts { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.trp-facts div { min-width: 0; }
+.trp-facts dt { font-size: 12px; color: var(--trp-muted); font-weight: 700; }
+.trp-facts dd { margin: 2px 0 0; font-size: 17px; font-weight: 800; overflow-wrap: anywhere; }
+.trp-num { direction: ltr; unicode-bidi: isolate; }
+.trp-next { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--trp-line); font-size: 15px; }
+.trp-next span { color: var(--trp-muted); font-weight: 700; }
+.trp-next b { text-align: end; }
+.trp-msg { background: #FFF4D6; border-radius: 16px; padding: 14px 16px; display: grid; gap: 4px; }
+.trp-msg span { font-size: 13px; font-weight: 800; color: #7A5300; }
+.trp-msg p { margin: 0; line-height: 1.6; }
+.trp-acts { display: grid; gap: 10px; }
+.trp-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 12px 18px; border-radius: 14px; font-weight: 800; font-size: 16px; text-decoration: none;
+  background: linear-gradient(135deg, #7A3BD6, var(--trp-purple)); color: #fff; box-shadow: 0 5px 0 #4D1C95, 0 12px 22px rgba(106, 43, 196, .25); }
+.trp-btn-dark { background: #000; box-shadow: 0 10px 20px rgba(0, 0, 0, .2); }
+.trp-btn-ghost { background: #fff; color: var(--trp-ink); border: 1.5px solid var(--trp-line); box-shadow: none; }
+.trp-btn:focus-visible { outline: 3px solid #E9AE30; outline-offset: 3px; }
+.trp-hint { margin: 0; font-size: 14px; color: var(--trp-muted); text-align: center; line-height: 1.5; }
+.trp-notes { margin: 0; background: #fff; border: 1px solid var(--trp-line); border-radius: 16px; padding: 14px 16px; line-height: 1.6; white-space: pre-line; }
+.trp-small { margin: 0; font-size: 13px; color: var(--trp-muted); text-align: center; line-height: 1.6; }
+.trp-missing { align-items: center; justify-content: center; text-align: center; }
+.trp-missing h1 { font-family: "Rubik", system-ui, sans-serif; margin: 8px 0 0; }

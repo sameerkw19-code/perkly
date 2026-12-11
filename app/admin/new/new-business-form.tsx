@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { BookOpen, CalendarClock, Check, ClipboardCheck, Crown, DoorOpen, Gift, PartyPopper, ShoppingCart, Stamp, Ticket, TicketPercent, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarClock, Check, ClipboardCheck, Crown, DoorOpen, Gift, PartyPopper, Plane, ShoppingCart, Stamp, Ticket, TicketPercent, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { post } from "../../../lib/api";
 import { LoyaltyCard } from "../../../components/loyalty-card";
 import { useLang } from "../../../lib/i18n";
@@ -8,7 +8,7 @@ import { startDesign, type Kind } from "../../../lib/start-design";
 import { formatMoney } from "../../../lib/cashback";
 import { isSimple, sampleFace, type SimpleProgram } from "../../../lib/programs";
 
-type Program = "stamps" | "cashback" | "average" | "appointments" | "library" | SimpleProgram;
+type Program = "stamps" | "cashback" | "average" | "appointments" | "library" | "travel" | SimpleProgram;
 
 // Every card type: its name, who it is for, the line that starts the card, and what it does.
 type CardType = { key: Program; icon: LucideIcon; name: string; fits: string; line: string; hint: string };
@@ -33,6 +33,8 @@ const CARD: Record<Program, CardType> = {
     hint: "בכרטיס מופיע תאריך הטיפול הבא, עם תזכורת חודש ושבוע לפני. \"הטיפול בוצע\" בעמדה קובע את הבא לפי מספר החודשים בהגדרות." },
   library: { key: "library", icon: BookOpen, name: "כרטיס ספרייה", fits: "ספריות והשאלת ציוד", line: "תזכורת לפני החזרת כל ספר",
     hint: "בלי חותמות: בכרטיס של הקורא מופיעים הספרים שאצלו ותאריך ההחזרה. תזכורת שבוע לפני, יום לפני וביום ההחזרה, והקורא יכול להאריך מהכרטיס. את ההשאלה רושמים בעמדת העובד." },
+  travel: { key: "travel", icon: Plane, name: "Perkly Travel", fits: "סוכנויות תיירות", line: "כרטיס נסיעה לכל נוסע",
+    hint: "מוצר נפרד בכתובת perkly.shop/travel: הסוכנות מזינה נסיעה ונוסעים, וכל נוסע מקבל כרטיס בארנק (בסגנון כרטיס טיסה) עם הטיסה, התאריכים, המלון ו־PDF של הכרטיסייה. תזכורות מתוזמנות והודעות לפי טיסה, תאריך או יעד." },
   events: { key: "events", icon: PartyPopper, name: "מועדון אירועים", fits: "הפקות, תרבות, הרצאות", line: "האירועים הקרובים שלנו",
     hint: "החברה מפרסמת אירועים עם תאריך, שעה, מקום, מספר מקומות ומחיר. החבר נרשם מהכרטיס (או הצוות רושם אותו), משלם לחברה, והכרטיס מראה את האירוע. הקוד בכרטיס הוא אישור הכניסה: סורקים בכניסה. אירוע מלא: רשימת המתנה. תזכורת יום לפני." },
   entry: { key: "entry", icon: DoorOpen, name: "כרטיס כניסה / מנוי", fits: "בריכות, חדרי כושר, קאנטרי", line: "מנוי לבריכה",
@@ -45,7 +47,7 @@ const CARD: Record<Program, CardType> = {
 const GROUPS: { id: string; title: string; keys: Program[] }[] = [
   { id: "loyal", title: "נאמנות", keys: ["stamps", "cashback", "average", "club"] },
   { id: "prepaid", title: "תשלום מראש ומתנות", keys: ["pass", "entry", "gift", "coupon"] },
-  { id: "remind", title: "תזכורות ואירועים", keys: ["appointments", "service", "library", "attendance", "events"] },
+  { id: "remind", title: "תזכורות ואירועים", keys: ["appointments", "service", "library", "attendance", "events", "travel"] },
 ];
 
 // The business kind sets the starting design and suggests a card.

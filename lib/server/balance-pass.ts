@@ -82,6 +82,9 @@ async function extraLinksFor(db: D1Database, customerId: string, origin: string 
 
 export async function passProgram(db: D1Database, customerId: string, origin?: string | null): Promise<{ balance?: string; average?: PassAverage; appointment?: string; apptExtra?: PassApptExtra; library?: PassLibrary; face?: Face; extraLinks?: { id: string; uri: string; description: string }[] }> {
   // In the card's language: English for a business abroad, Hebrew in Israel (as the other pass texts).
+  // Perkly Travel: the current flight on the front, and the passenger's trip page as a link.
+  const travel = await db.prepare("SELECT 1 AS t FROM customers c JOIN businesses b ON b.id = c.business WHERE c.id = ? AND b.program = 'travel'").bind(customerId).first<{ t: number }>();
+  if (travel) return (await import("./travel")).travelGoogle(db, customerId, origin);
   return { ...(await passProgramFields(db, customerId, origin)), extraLinks: await extraLinksFor(db, customerId, origin, "he") };
 }
 
