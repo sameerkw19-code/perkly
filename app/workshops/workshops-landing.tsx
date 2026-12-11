@@ -217,8 +217,8 @@ export default function WorkshopsLanding({ signedIn }: { signedIn: boolean }) {
           <div className="sms-wrap">
             <div className="wsl-price sms-reveal">
               <span className="sms-eyebrow">מחיר</span>
-              <h2 id="price-title"><b>99 ₪</b> לחודש</h2>
-              <p>בהתחייבות לשנה. קבוצות, משתתפים, נוכחות, תזכורות והודעות, בלי הגבלה.</p>
+              <h2 id="price-title"><b>100 ₪</b> לחודש</h2>
+              <p>בשנה הראשונה, בהתחייבות לשנה. קבוצות, משתתפים, נוכחות, תזכורות והודעות, בלי הגבלה.</p>
               <a href="#contact" className="sms-btn" onClick={toForm}>רוצים להתחיל? השאירו פרטים</a>
             </div>
           </div>
