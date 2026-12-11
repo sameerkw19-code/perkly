@@ -77,7 +77,7 @@ export default async function CardPage({ params }: { params: Promise<{ secret: s
   const petKey = pets.length ? await ensurePetKey(db, row.id) : null;
   return (
     <CardView
-      card={{ name: row.name, stamps: row.stamps, target: row.target, scan_code: row.scan_code, design, rewards, nextExpiry: row.next_expiry, business: row.business, links: socialLinks(parseSocial(row.social)),
+      card={{ program: row.program, name: row.name, stamps: row.stamps, target: row.target, scan_code: row.scan_code, design, rewards, nextExpiry: row.next_expiry, business: row.business, links: socialLinks(parseSocial(row.social)),
         cashback: row.program === "cashback" || (row.program === "appointments" && row.appt_extra === "cashback") ? { balance: row.balance, bp: row.cashback_bp, min: row.cashback_min, currency: row.currency === "USD" ? "USD" : "ILS" } : null,
         // The six simpler cards: one line, in the card's language.
         face: isSimple(row.program) ? await simpleFaceFor(db, row.id, cardLang(design)) : null,

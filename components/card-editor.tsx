@@ -110,7 +110,9 @@ function PaidTag({ t }: { t: T }) {
 /** What the picture upload routes answer: the new picture (or pictures), or an error code. */
 type UploadReply = { id?: string; ids?: string[]; width?: number; height?: number; code?: string };
 
-export function CardEditor({ businessId, target, editor, t, lang, notify, reload, paid = true, upgradeHref, setup, specialDays = true, cashback, average = false, appointments = false, library = false, simple, currency = "ILS" }: {
+export function CardEditor({ businessId, target, editor, t, lang, notify, reload, paid = true, upgradeHref, setup, specialDays = true, cashback, average = false, appointments = false, library = false, simple, currency = "ILS", program }: {
+  /** The kind of card: the welcome and "we miss you" messages' default wording follows it. */
+  program?: string;
   businessId: string; target: number; editor: Editor; t: T; lang: Lang;
   /** The balance card: the preview shows a sample balance instead of stamps. */
   cashback?: { bp: number; currency: "ILS" | "USD" } | null;
@@ -133,6 +135,8 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
   setup?: { publishLabel: string };
 }) {
   const [design, setDesign] = useState<Design>(editor.draft);
+  // Stamp and reward messages go out only from cards that collect stamps (or points on the appointments card).
+  const stampMessages = !program || program === "stamps" || program === "average" || program === "appointments";
   const [saved, setSaved] = useState(JSON.stringify(editor.draft));
   const [images, setImages] = useState<Image[]>(editor.images);
   const [pickedLang, setTextLang] = useState<Lang>(() => cardLang(editor.draft, lang));
@@ -699,6 +703,8 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
               </div>
             )}
 
+            {/* The stamp and reward messages: only on the cards that collect stamps (the others have their own messages). */}
+            {stampMessages && <>
             <h4 className="notify-head">{t("edMsgStamp")}</h4>
             <label className="check-row clear-white">
               <input type="checkbox" checked={design.walletNotify} onChange={(e) => set({ walletNotify: e.target.checked })} />
@@ -711,6 +717,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
                 )}
               </div>
             )}
+            </>}
 
             <h4 className="notify-head">{t("edMsgWelcome")}</h4>
             <label className="check-row clear-white">
@@ -719,7 +726,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
             </label>
             {design.walletWelcome && (
               <div className="stack-form" dir={isRtl(textLang) ? "rtl" : "ltr"}>
-                {noticeField({ k: "welcome", label: t("fWelcome"), notice: { kind: "welcome", name: t("edNotifySampleName") }, placeholder: noticeDefault(textLang, "welcome") })}
+                {noticeField({ k: "welcome", label: t("fWelcome"), notice: { kind: "welcome", name: t("edNotifySampleName"), program }, placeholder: noticeDefault(textLang, "welcome", false, program) })}
               </div>
             )}
 
@@ -751,7 +758,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
             </label>
             {design.walletMissYou && (
               <div className="stack-form" dir={isRtl(textLang) ? "rtl" : "ltr"}>
-                {noticeField({ k: "missYou", label: t("fMissYou"), notice: { kind: "missyou", name: t("edNotifySampleName") }, placeholder: noticeDefault(textLang, "missyou") })}
+                {noticeField({ k: "missYou", label: t("fMissYou"), notice: { kind: "missyou", name: t("edNotifySampleName"), program }, placeholder: noticeDefault(textLang, "missyou", false, program) })}
               </div>
             )}
 

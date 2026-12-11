@@ -1596,3 +1596,24 @@ test("workshops: reminders and messages", () => {
     "נועם, תזכורת: מחר ג׳ודו ב־17:00 באולם.");
   assert.equal(ws.cancelText("he", { name: "נועם לוי", group: "ג׳ודו", date: "2026-12-16", time: "17:00", today: "2026-12-11" }), "נועם, המפגש של ג׳ודו (יום ד׳ 16.12 17:00) בוטל.");
 });
+
+test("messages: the welcome and miss-you wording follows the kind of card", async () => {
+  const { noticeText, noticeDefault, defaultDesign, textsFor } = await import("../lib/design.ts");
+  const he = { ...textsFor(defaultDesign({ id: "b", name: "ספריית העיר", reward: "", color: "#333333" }), "he"), title: "ספריית העיר" };
+  // A stamps card keeps the stamps wording; a library, an appointments card and a class get their own.
+  assert.match(noticeText(he, "he", { kind: "welcome", name: "דנה כהן" }), /כל קנייה מקרבת/);
+  assert.match(noticeText(he, "he", { kind: "welcome", name: "דנה כהן", program: "stamps" }), /כל קנייה מקרבת/);
+  assert.equal(noticeText(he, "he", { kind: "welcome", name: "דנה כהן", program: "library" }), "ברוכים הבאים לספריית העיר, דנה! 📚 הספרים שלך ותאריכי ההחזרה יופיעו בכרטיס");
+  assert.match(noticeText(he, "he", { kind: "missyou", name: "דנה", program: "appointments" }), /לקבוע תור/);
+  assert.match(noticeText(he, "he", { kind: "missyou", name: "דנה", program: "workshops" }), /במפגש הבא/);
+  assert.equal(noticeDefault("ar", "welcome", false, "attendance"), noticeDefault("ar", "welcome", false, "workshops"));
+  assert.match(noticeDefault("en", "missyou", false, "events"), /new events/);
+  // Russian has no own wording per card: the general one.
+  assert.match(noticeDefault("ru", "welcome", false, "library"), /Добро пожаловать/);
+  // Every kind of card has its own wording, except stamps and average.
+  for (const p of ["cashback", "appointments", "library", "pass", "entry", "gift", "club", "service", "coupon", "events", "workshops", "attendance", "travel"]) {
+    for (const k of ["welcome", "missyou"]) {
+      for (const l of ["he", "ar", "en"]) assert.notEqual(noticeDefault(l, k, false, p), noticeDefault(l, k, false, "stamps"), `${p} ${k} ${l}`);
+    }
+  }
+});

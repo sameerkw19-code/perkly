@@ -700,7 +700,7 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
               <div className="page-head"><div><h1>{t("design")}</h1><p className="muted">{t("designNoBalance")}</p></div></div>
               <CardEditor key={b.id + ":" + data.editor.publishedVersion} businessId={b.id} target={b.target} editor={data.editor} t={t} lang={lang} notify={notify} reload={load}
                 paid={!!data.access?.ok && !data.access.free} upgradeHref={`/start?b=${encodeURIComponent(b.id)}`} specialDays={isOwner || manage}
-                cashback={b.program === "cashback" ? { bp: b.cashback_bp ?? 200, currency: b.currency === "USD" ? "USD" : "ILS" } : null} average={b.program === "average"} appointments={b.program === "appointments"} library={b.program === "library"} simple={isSimple(b.program) ? { program: b.program, settings: { club_pct: b.club_pct, coupon_until: b.coupon_until, reward: b.reward } } : undefined} currency={b.currency === "USD" ? "USD" : "ILS"} />
+                cashback={b.program === "cashback" ? { bp: b.cashback_bp ?? 200, currency: b.currency === "USD" ? "USD" : "ILS" } : null} average={b.program === "average"} appointments={b.program === "appointments"} library={b.program === "library"} simple={isSimple(b.program) ? { program: b.program, settings: { club_pct: b.club_pct, coupon_until: b.coupon_until, reward: b.reward } } : undefined} currency={b.currency === "USD" ? "USD" : "ILS"} program={b.program} />
             </>
           )}
 

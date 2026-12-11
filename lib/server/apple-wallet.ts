@@ -277,7 +277,7 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
   // "We miss you": sent by the daily job to a customer who hasn't visited for a while; shown for a week, and the
   // iPhone notifies when it appears. A visit after it (an event newer than missyou_at) makes it go away.
   const missYou = c.missyou_at && Date.now() - Date.parse(c.missyou_at) < 7 * 86_400_000 && design.walletMissYou && !(c.last_event && c.last_event > c.missyou_at)
-    ? noticeText({ ...text, title, reward } as Texts, lang, { kind: "missyou", name: c.name })
+    ? noticeText({ ...text, title, reward } as Texts, lang, { kind: "missyou", name: c.name, program: c.program })
     : "";
   // The birthday greeting (sent by the daily job, or by the staff): shown for the day, and the iPhone notifies.
   const bday = c.bday_at && Date.now() - Date.parse(c.bday_at) < 86_400_000 && design.walletBirthday
