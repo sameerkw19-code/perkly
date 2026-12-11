@@ -21,7 +21,7 @@ import { Brand } from "../../../components/brand";
 import { kindName, SPECIES_ICON } from "../../../lib/vet";
 import { shortDate } from "../../../lib/programs";
 
-type Card = { /** The events card: the member books events from the card. */ events?: boolean;
+type Card = { /** The kind of card (the welcome message's default wording follows it). */ program?: string; /** The events card: the member books events from the card. */ events?: boolean;
   /** The entry card: the member's photo and the family on the card. */
   entry?: { photo: string | null; members: { name: string; photo: string | null }[] } | null; face?: Face | null; library?: { key: string | null; loans: Loan[]; extDays: number; maxExt: number } | null; name: string; stamps: number; target: number; scan_code: string; design: Design; rewards: number; nextExpiry: string | null; business: string; links: { key: SocialKey; label: string; url: string }[];
   /** The balance card: balance and minimum in minor units, basis points back. */
@@ -70,7 +70,7 @@ export default function CardView({ card, secret, googleWallet, appleWallet = fal
   const welcomeText = card && welcome && card.design.walletWelcome
     ? (() => {
         const tx = textsFor(card.design, lang);
-        return noticeText({ ...tx, title: tx.title || card.business }, lang, { kind: "welcome", name: card.name });
+        return noticeText({ ...tx, title: tx.title || card.business }, lang, { kind: "welcome", name: card.name, program: card.program });
       })()
     : "";
   return (

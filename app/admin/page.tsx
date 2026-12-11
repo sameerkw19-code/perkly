@@ -228,7 +228,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     <td>
                       <a href={`/admin/b/${r.id}`}><strong>{r.name}</strong></a>
                       {isProduct(r.program) && <a className={"admin-prod p-" + r.program} href={`/admin/p/${r.program}`}>{PRODUCTS[r.program].name}</a>}
-                      {!r.archived && <a className="admin-mini" href={deskHref(r.program, r.id, "#design")}>{isProduct(r.program) && r.program !== "events" ? "כניסה" : "עיצוב"}</a>}
+                      {!r.archived && <a className="admin-mini" href={deskHref(r.program, r.id, "#design")}>{r.program === "library" || r.program === "travel" ? "כניסה" : "עיצוב"}</a>}
                       <small dir="ltr" className="admin-email admin-sub">{r.owner_email ?? "—"}</small>
                     </td>
                     <td>

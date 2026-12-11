@@ -33,6 +33,13 @@ const NUMBERS: Record<ProductKey, { cols: [string, string, string]; sql: string 
           (SELECT COUNT(*) FROM customers c JOIN trips t ON t.id = c.trip WHERE c.business = b.id AND c.archived IS NULL AND t.archived IS NULL AND COALESCE(t.ret_date, t.out_date) >= (SELECT today FROM p)) AS c,
           (SELECT MAX(t.updated) FROM trips t WHERE t.business = b.id) AS last_activity`,
   },
+  workshops: {
+    cols: ["קבוצות", "מפגשים ב־30 יום", "תשלומים שעברו"],
+    sql: `(SELECT COUNT(*) FROM ws_groups g WHERE g.business = b.id AND g.archived IS NULL) AS a,
+          (SELECT COUNT(*) FROM ws_sessions s3 WHERE s3.business = b.id AND s3.canceled IS NULL AND s3.starts_at >= (SELECT since30 FROM p) AND s3.starts_at <= (SELECT now_iso FROM p)) AS b,
+          (SELECT COUNT(*) FROM customers c WHERE c.business = b.id AND c.archived IS NULL AND c.due_date IS NOT NULL AND c.due_date < (SELECT today FROM p)) AS c,
+          (SELECT MAX(a.created) FROM ws_attendance a WHERE a.business = b.id) AS last_activity`,
+  },
   events: {
     cols: ["אירועים קרובים", "הזמנות מאושרות ב־30 יום", "ממתינים לתשלום"],
     sql: `(SELECT COUNT(*) FROM ev_shows s2 WHERE s2.business = b.id AND s2.canceled IS NULL AND s2.starts_at >= (SELECT now_iso FROM p)) AS a,

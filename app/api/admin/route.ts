@@ -210,6 +210,19 @@ export async function POST(request: Request) {
         )));
         return json({ ok: true, url, expires, emailed });
       }
+      // Classes and workshops: Perkly Workshops' words, and where it signs in from now on.
+      if (business.program === "workshops") {
+        const origin = new URL(request.url).origin;
+        const emailed = mailReady(env) && (await sendMail(env, simpleMail(
+          email,
+          `Perkly Workshops: בחירת סיסמה ל${business.name}`,
+          [`הממשק של ${business.name} ב־Perkly Workshops מוכן: קבוצות, משתתפים, נוכחות, תשלומים, תזכורות והודעות.`, "לוחצים על הכפתור ובוחרים סיסמה. הקישור אישי, לשימוש אחד, ותקף 14 יום.",
+            `מעכשיו נכנסים בכתובת ${origin}/workshops/login עם האימייל הזה והסיסמה שבחרתם.`],
+          [`${business.name}'s Perkly Workshops is ready. Tap the button and choose a password (personal link, one use, 14 days).`, `Then sign in at ${origin}/workshops/login with this email.`],
+          { text: "בחירת סיסמה", href: url },
+        )));
+        return json({ ok: true, url, expires, emailed });
+      }
       // A library: My Library's words, and how it signs in from now on (its email, or its library code).
       if (business.program === "library") {
         const origin = new URL(request.url).origin;

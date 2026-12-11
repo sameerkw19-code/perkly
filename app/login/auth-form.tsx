@@ -8,12 +8,16 @@ import { LibraryBrand, LibraryLogo } from "../../components/library-brand";
 import { Brand } from "../../components/brand";
 import { rememberWorkerPhone, rememberedWorkerPhone } from "../../components/install-app";
 
-export default function AuthForm({ needsCode, mailReady = false, next = "/", initialMode = "login", library = false, travel = false }: { needsCode: boolean; mailReady?: boolean; next?: string; initialMode?: "login" | "signup"; /** My Library's sign-in: its own name, Arabic too, no sign-up. */ library?: boolean; /** Perkly Travel's sign-in: its logo, no sign-up. */ travel?: boolean }) {
+export default function AuthForm({ needsCode, mailReady = false, next = "/", initialMode = "login", library = false, travel = false, workshops = false }: { needsCode: boolean; mailReady?: boolean; next?: string; initialMode?: "login" | "signup"; /** My Library's sign-in: its own name, Arabic too, no sign-up. */ library?: boolean; /** Perkly Travel's sign-in: its logo, no sign-up. */ travel?: boolean; /** Perkly Workshops' sign-in: its logo, no sign-up. */ workshops?: boolean }) {
   const { lang, setLang, t, dir, langs } = useLang(library ? ["ar"] : []);
-  const brand = library ? <LibraryBrand t={t} /> : travel ? (
+  const brand = library ? <LibraryBrand t={t} /> : workshops ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a static logo
+    <a className="trv-brand" href="/workshops"><img src="/workshops/logo-960.png" alt="Perkly Workshops" width={86} height={26} /></a>
+  ) : travel ? (
     // eslint-disable-next-line @next/next/no-img-element -- a static logo
     <a className="trv-brand" href="/travel"><img src="/travel/logo-960.png" alt="Perkly Travel" width={180} height={26} /></a>
   ) : <Brand href="/" />;
+  const workshopsHint = lang === "en" ? "Perkly opens your account. Not with us yet? See perkly.shop/workshops" : lang === "ar" ? "تفتح Perkly حسابكم. لستم معنا بعد؟ perkly.shop/workshops" : "את החשבון פותחים ב־Perkly. עוד לא איתנו? perkly.shop/workshops";
   const travelHint = lang === "en" ? "Perkly opens your agency's account. Not with us yet? See perkly.shop/travel" : lang === "ar" ? "تفتح Perkly حساب الوكالة. لستم معنا بعد؟ perkly.shop/travel" : "את החשבון של הסוכנות פותחים ב־Perkly. עוד לא איתנו? perkly.shop/travel";
   const [mode, setMode] = useState<"login" | "signup" | "forgot" | "worker">(initialMode);
   // A worker's own phone remembers their number: the sign-in opens on phone + date of birth.
@@ -94,7 +98,7 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
     const result = await post("/api/auth", { action: "worker_login", phone, birthDate: form.get("birthDate") });
     if (result.ok) {
       rememberWorkerPhone(phone);
-      window.location.href = (library ? "/library" : travel ? "/travel" : "/") + "?business=" + encodeURIComponent(result.data.business);
+      window.location.href = (library ? "/library" : travel ? "/travel" : workshops ? "/workshops" : "/") + "?business=" + encodeURIComponent(result.data.business);
       return;
     }
     setError(errorText(lang, result.code));
@@ -198,7 +202,7 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
       <main id="main" className="page-main">
       <form className="auth-card panel" onSubmit={submit}>
         {/* eslint-disable-next-line @next/next/no-img-element -- a static logo */}
-        {library ? <LibraryLogo size={190} /> : travel ? <img className="trv-auth-logo" src="/travel/logo-960.png" alt="Perkly Travel" width={260} height={37} /> : <span className="modal-icon">{mode === "login" ? <LogIn /> : <UserPlus />}</span>}
+        {library ? <LibraryLogo size={190} /> : workshops ? <img className="trv-auth-logo" src="/workshops/logo-960.png" alt="Perkly Workshops" width={240} height={73} /> : travel ? <img className="trv-auth-logo" src="/travel/logo-960.png" alt="Perkly Travel" width={260} height={37} /> : <span className="modal-icon">{mode === "login" ? <LogIn /> : <UserPlus />}</span>}
         <h1>{mode === "login" ? (library ? t("libSignIn") : t("signIn")) : t("signUp")}</h1>
         {mode === "signup" && (
           <label>{t("yourName")}<input name="name" required maxLength={80} autoComplete="name" /></label>
@@ -221,7 +225,7 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="btn primary wide" disabled={busy}>{busy ? t("loading") : mode === "login" ? t("signIn") : t("signUp")}</button>
         {mode === "login" ? (
-          library ? <p className="form-hint">{t("libLoginHint")}</p> : travel ? <p className="form-hint">{travelHint}</p> : <a className="text-btn" href="/start">{t("noAccount")}</a>
+          library ? <p className="form-hint">{t("libLoginHint")}</p> : workshops ? <p className="form-hint">{workshopsHint}</p> : travel ? <p className="form-hint">{travelHint}</p> : <a className="text-btn" href="/start">{t("noAccount")}</a>
         ) : (
           <button type="button" className="text-btn" onClick={() => { setMode("login"); setError(""); }}>{t("haveAccount")}</button>
         )}

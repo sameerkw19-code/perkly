@@ -216,7 +216,7 @@ export async function queueBirthdays(db: D1Database, today: { md: string; year: 
 type OutboxRow = {
   id: string; business: string; customer: string; kind: "welcome" | "birthday" | "special" | "sync" | "missyou" | "appt" | "lib" | "gift"; campaign: string | null; attempts: number; origin: string | null;
   name: string; stamps: number; target: number; scan_code: string; google_wallet: string | null; archived: string | null;
-  b_name: string; b_reward: string; b_color: string; reward_mode: string; b_archived: string | null; suspended: string | null;
+  b_name: string; b_reward: string; b_color: string; b_program: string; reward_mode: string; b_archived: string | null; suspended: string | null;
   special_text: string | null; special_canceled: string | null; appt_msg: string | null; lib_msg: string | null; gift_msg: string | null;
 };
 
@@ -226,7 +226,7 @@ export async function drainOutbox(db: D1Database, config: WalletConfig, nowIso: 
     .prepare(
       `SELECT o.id, o.business, o.customer, o.kind, o.campaign, o.attempts, o.origin,
          c.name, c.stamps, c.target, c.scan_code, c.google_wallet, c.archived, c.appt_msg, c.lib_msg, c.gift_msg,
-         b.name AS b_name, b.reward AS b_reward, b.color AS b_color, b.reward_mode, b.archived AS b_archived, b.suspended,
+         b.name AS b_name, b.reward AS b_reward, b.color AS b_color, b.program AS b_program, b.reward_mode, b.archived AS b_archived, b.suspended,
          s.text AS special_text, s.canceled AS special_canceled
        FROM wallet_outbox o JOIN customers c ON c.id = o.customer JOIN businesses b ON b.id = o.business
        LEFT JOIN special_days s ON s.id = o.campaign
@@ -291,8 +291,8 @@ export async function drainOutbox(db: D1Database, config: WalletConfig, nowIso: 
       : o.kind === "gift" ? { kind: "special", name: o.name, text: o.gift_msg ?? "" }
       : o.kind === "special" ? { kind: "special", name: o.name, text: o.special_text ?? "" }
       : o.kind === "birthday" ? { kind: "birthday", name: o.name, gift: design.birthdayGift }
-      : o.kind === "missyou" ? { kind: "missyou", name: o.name }
-      : { kind: "welcome", name: o.name };
+      : o.kind === "missyou" ? { kind: "missyou", name: o.name, program: o.b_program }
+      : { kind: "welcome", name: o.name, program: o.b_program };
     // Turned off after it was queued (or a special day with no text): nothing to send.
     if (!noticeOn(design, notice.kind) || (notice.kind === "special" && !notice.text.trim())) { await finish(o.id, "off"); continue; }
     const look = await passLook(db, business, "", { stamps: o.stamps, target: o.target, notice });
@@ -369,6 +369,11 @@ export async function runScheduled(db: D1Database, env: Env, now = new Date()): 
   await eventReminders(db, now).catch((e) => console.error("event reminders failed:", e));
   await sendDueReminders(db, nowIso).catch((e) => console.error("dated reminders failed:", e));
   await sendVetReminders(db, nowIso).catch((e) => console.error("vet reminders failed:", e));
+  // Perkly Workshops: the reminders before sessions whose time came, and open-ended groups' next weeks of sessions.
+  await import("./workshops").then(async (w) => {
+    await w.runWsReminders(db, env as unknown as MailEnv, now);
+    await w.extendSchedules(db, now);
+  }).catch((e) => console.error("workshops reminders failed:", e));
   // Perkly Travel: the agencies' reminders whose time came, and trip PDFs 30 days after the trip.
   await import("./travel").then(async (t) => {
     await t.runTravelReminders(db, env as unknown as MailEnv, now);

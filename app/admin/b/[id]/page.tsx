@@ -8,7 +8,7 @@ import { AdminActions, LibraryContract, LibrarySignIn, ExportBusiness, PolarSync
 import { waConfig } from "../../../../lib/server/whatsapp";
 import { pctLabel } from "../../../../lib/cashback";
 
-const SIMPLE_NAMES: Record<string, string> = { entry: "כרטיס כניסה / מנוי", pass: "כרטיסייה מראש", gift: "כרטיס מתנה", club: "חבר מועדון", events: "מועדון אירועים", travel: "Perkly Travel", service: "טיפול תקופתי", coupon: "שובר חד־פעמי", attendance: "נוכחות בחוגים" };
+const SIMPLE_NAMES: Record<string, string> = { entry: "כרטיס כניסה / מנוי", pass: "כרטיסייה מראש", gift: "כרטיס מתנה", club: "חבר מועדון", events: "מועדון אירועים", travel: "Perkly Travel", workshops: "Perkly Workshops", service: "טיפול תקופתי", coupon: "שובר חד־פעמי", attendance: "נוכחות בחוגים" };
 import { env } from "cloudflare:workers";
 import { planOf, TRIAL_DAYS } from "../../../../lib/server/billing";
 import { commitConfigured, trialDaysFor } from "../../../../lib/server/polar";
@@ -164,8 +164,9 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
           </div>
           {!b.archived && (
             <div className="head-actions">
-              <a className="btn primary" href={dash()}>{b.program === "library" ? "כניסה להספרייה שלי" : b.program === "travel" ? "כניסה ל־Perkly Travel" : "לוח העסק"}</a>
-              {b.program !== "travel" && <a className="btn soft" href={dash("#station")}>עמדת עובד</a>}
+              <a className="btn primary" href={dash()}>{b.program === "library" ? "כניסה להספרייה שלי" : b.program === "travel" ? "כניסה ל־Perkly Travel" : b.program === "workshops" ? "כניסה ל־Perkly Workshops" : "לוח העסק"}</a>
+              {b.program === "workshops" && <a className="btn soft" href={dash("#design")}>עיצוב הכרטיס</a>}
+              {b.program !== "travel" && b.program !== "workshops" && <a className="btn soft" href={dash("#station")}>עמדת עובד</a>}
             </div>
           )}
         </div>

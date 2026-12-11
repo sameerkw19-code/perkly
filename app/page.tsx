@@ -42,5 +42,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   if (!managing && memberships.every((m) => m.program === "library")) redirect("/library");
   // A travel agency's people work in Perkly Travel (its own address and screens).
   if (!managing && memberships.length > 0 && memberships.every((m) => m.program === "travel")) redirect("/travel");
+  // Classes and workshops work in Perkly Workshops.
+  if (!managing && memberships.length > 0 && memberships.every((m) => m.program === "workshops")) redirect("/workshops");
   return <Dashboard />;
 }

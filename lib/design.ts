@@ -514,9 +514,10 @@ export function textsFor(d: Design, lang: Lang): Texts {
 export type StampNotice =
   | { kind: "stamp"; added: number; left: number; name: string }
   | { kind: "reward"; name: string }
-  | { kind: "welcome"; name: string }
+  /** `program`: the kind of card, so the default wording fits it (a library, an appointment, a class...). */
+  | { kind: "welcome"; name: string; program?: string }
   | { kind: "birthday"; name: string; gift: boolean }
-  | { kind: "missyou"; name: string }
+  | { kind: "missyou"; name: string; program?: string }
   /** A message the business scheduled for a special day; `text` is its own wording. */
   | { kind: "special"; name: string; text: string };
 
@@ -555,8 +556,71 @@ const MISS_YOU_DEFAULTS: Record<Lang, string> = {
   fr: "Vous nous manquez, {name} ! 💜 Revenez chez {business} : chaque visite vous rapproche de {reward}",
 };
 
-/** The default wording for welcome, birthday and "we miss you" messages (shown greyed out in the editor). */
-export function noticeDefault(lang: Lang, kind: "welcome" | "birthday" | "missyou", gift = false): string {
+/**
+ * The welcome and "we miss you" wording for each kind of card (Hebrew, Arabic, English), when it isn't a stamps card:
+ * a library speaks of books, an appointments card of the next appointment, a class of the next session. The stamps
+ * wording ("every purchase brings you closer to...") stays for the stamps and average cards, and the other languages.
+ */
+type ByLang = { he: string; ar: string; en: string };
+const PROGRAM_NOTICES: Record<string, { welcome: ByLang; missyou: ByLang }> = {
+  cashback: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! מכל קנייה חוזר לך חלק ליתרה בכרטיס", ar: "أهلاً بك في {business}، {name}! من كل شراء يعود لك جزء إلى رصيد البطاقة", en: "Welcome to {business}, {name}! Part of every purchase comes back to your card's balance" },
+    missyou: { he: "התגעגענו אליך {name}! 💜 היתרה שלך ב{business} מחכה לך", ar: "اشتقنا لك {name}! 💜 رصيدك في {business} بانتظارك", en: "We miss you, {name}! 💜 Your balance at {business} is waiting for you" },
+  },
+  appointments: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! התור הבא שלך יופיע בכרטיס, עם תזכורת לפני", ar: "أهلاً بك في {business}، {name}! سيظهر موعدك القادم في البطاقة، مع تذكير قبله", en: "Welcome to {business}, {name}! Your next appointment shows on the card, with a reminder before it" },
+    missyou: { he: "התגעגענו אליך {name}! 💜 אולי הגיע הזמן לקבוע תור ב{business}?", ar: "اشتقنا لك {name}! 💜 ربما حان وقت حجز موعد في {business}؟", en: "We miss you, {name}! 💜 Time to book your next appointment at {business}?" },
+  },
+  library: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! 📚 הספרים שלך ותאריכי ההחזרה יופיעו בכרטיס", ar: "أهلاً بك في {business}، {name}! 📚 ستظهر كتبك ومواعيد إرجاعها في البطاقة", en: "Welcome to {business}, {name}! 📚 Your books and their return dates show on the card" },
+    missyou: { he: "{name}, מזמן לא ביקרת ב{business} 📚 ספרים חדשים מחכים לך", ar: "{name}، لم تزرنا منذ مدة في {business} 📚 كتب جديدة بانتظارك", en: "{name}, it's been a while since your last visit to {business} 📚 New books are waiting for you" },
+  },
+  pass: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! הכניסות שנשארו לך בכרטיסייה יופיעו בכרטיס", ar: "أهلاً بك في {business}، {name}! ستظهر الدخولات المتبقية في البطاقة", en: "Welcome to {business}, {name}! The entries left on your pass show on the card" },
+    missyou: { he: "התגעגענו אליך {name}! 💜 עוד יש לך כניסות בכרטיסייה של {business}", ar: "اشتقنا لك {name}! 💜 ما زالت لديك دخولات في بطاقة {business}", en: "We miss you, {name}! 💜 You still have entries on your {business} pass" },
+  },
+  entry: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! המנוי והכניסות שלך בכרטיס. מציגים אותו בכניסה", ar: "أهلاً بك في {business}، {name}! اشتراكك ودخولاتك في البطاقة. اعرضها عند الدخول", en: "Welcome to {business}, {name}! Your membership and entries are on the card. Show it at the entrance" },
+    missyou: { he: "התגעגענו אליך {name}! 💜 מחכים לך ב{business}", ar: "اشتقنا لك {name}! 💜 ننتظرك في {business}", en: "We miss you, {name}! 💜 See you soon at {business}" },
+  },
+  gift: {
+    welcome: { he: "{name}, כרטיס המתנה של {business} בארנק שלך 🎁 היתרה מופיעה בכרטיס", ar: "{name}، بطاقة هدية {business} في محفظتك 🎁 الرصيد يظهر في البطاقة", en: "{name}, your {business} gift card is in your wallet 🎁 The balance shows on the card" },
+    missyou: { he: "{name}, כרטיס המתנה שלך ב{business} עוד מחכה לך 🎁", ar: "{name}، بطاقة هديتك في {business} ما زالت بانتظارك 🎁", en: "{name}, your {business} gift card is still waiting for you 🎁" },
+  },
+  club: {
+    welcome: { he: "ברוכים הבאים למועדון של {business}, {name}! ההטבה שלך: {reward}", ar: "أهلاً بك في نادي {business}، {name}! ميزتك: {reward}", en: "Welcome to the {business} club, {name}! Your benefit: {reward}" },
+    missyou: { he: "התגעגענו אליך {name}! 💜 ההטבה שלך ב{business} מחכה לך: {reward}", ar: "اشتقنا لك {name}! 💜 ميزتك في {business} بانتظارك: {reward}", en: "We miss you, {name}! 💜 Your benefit at {business} is waiting: {reward}" },
+  },
+  service: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! מועד הטיפול הבא יופיע בכרטיס, עם תזכורת לפני", ar: "أهلاً بك في {business}، {name}! سيظهر موعد الخدمة القادمة في البطاقة، مع تذكير قبله", en: "Welcome to {business}, {name}! Your next service date shows on the card, with a reminder before it" },
+    missyou: { he: "{name}, מזמן לא ראינו אותך ב{business}. אולי הגיע הזמן לטיפול?", ar: "{name}، لم نرك منذ مدة في {business}. ربما حان وقت الخدمة؟", en: "{name}, we haven't seen you at {business} for a while. Time for a service?" },
+  },
+  coupon: {
+    welcome: { he: "{name}, השובר של {business} בארנק שלך: {reward}", ar: "{name}، قسيمة {business} في محفظتك: {reward}", en: "{name}, your {business} coupon is in your wallet: {reward}" },
+    missyou: { he: "{name}, השובר שלך ב{business} עוד מחכה לך: {reward}", ar: "{name}، قسيمتك في {business} ما زالت بانتظارك: {reward}", en: "{name}, your {business} coupon is still waiting: {reward}" },
+  },
+  events: {
+    welcome: { he: "ברוכים הבאים למועדון האירועים של {business}, {name}! 🎉 האירועים הקרובים וההרשמה שלך בכרטיס", ar: "أهلاً بك في نادي فعاليات {business}، {name}! 🎉 الفعاليات القادمة وحجزك في البطاقة", en: "Welcome to the {business} events club, {name}! 🎉 Upcoming events and your booking are on the card" },
+    missyou: { he: "{name}, יש אירועים חדשים ב{business} 🎉 מוזמנים להירשם מהכרטיס", ar: "{name}، هناك فعاليات جديدة في {business} 🎉 يمكنك الحجز من البطاقة", en: "{name}, there are new events at {business} 🎉 Book from your card" },
+  },
+  workshops: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! המפגש הבא, הנוכחות ומועד התשלום יופיעו בכרטיס", ar: "أهلاً بك في {business}، {name}! اللقاء القادم والحضور وموعد الدفع في البطاقة", en: "Welcome to {business}, {name}! The next session, attendance and payment date show on the card" },
+    missyou: { he: "{name}, התגעגענו אליך ב{business}! 💜 נתראה במפגש הבא", ar: "{name}، اشتقنا لك في {business}! 💜 نراك في اللقاء القادم", en: "{name}, we miss you at {business}! 💜 See you at the next session" },
+  },
+  travel: {
+    welcome: { he: "{name}, כרטיס הנסיעה מ{business} בארנק שלך ✈️ הטיסה, התאריכים והפרטים בכרטיס", ar: "{name}، بطاقة رحلتك من {business} في محفظتك ✈️ الرحلة والتواريخ والتفاصيل في البطاقة", en: "{name}, your trip card from {business} is in your wallet ✈️ The flight, dates and details are on the card" },
+    missyou: { he: "{name}, נשמח לתכנן איתך את הנסיעה הבאה ב{business} ✈️", ar: "{name}، يسعدنا التخطيط لرحلتك القادمة مع {business} ✈️", en: "{name}, we'd love to plan your next trip at {business} ✈️" },
+  },
+};
+// The class attendance card (before Perkly Workshops) speaks as Workshops.
+PROGRAM_NOTICES.attendance = PROGRAM_NOTICES.workshops;
+
+/** The default wording for welcome, birthday and "we miss you" messages (shown greyed out in the editor), for the kind of card. */
+export function noticeDefault(lang: Lang, kind: "welcome" | "birthday" | "missyou", gift = false, program?: string | null): string {
+  if (kind !== "birthday") {
+    const own = program && (lang === "he" || lang === "ar" || lang === "en") ? PROGRAM_NOTICES[program]?.[kind] : undefined;
+    if (own) return own[lang as "he" | "ar" | "en"];
+  }
   if (kind === "missyou") return MISS_YOU_DEFAULTS[lang] ?? MISS_YOU_DEFAULTS.en;
   return kind === "welcome" ? (WELCOME_DEFAULTS[lang] ?? WELCOME_DEFAULTS.en) : (BIRTHDAY_DEFAULTS[lang] ?? BIRTHDAY_DEFAULTS.en)[gift ? "gift" : "plain"];
 }
@@ -576,9 +640,9 @@ export function noticeText(texts: Texts, lang: Lang, notice: StampNotice): strin
   const d = NOTICE_DEFAULTS[lang] ?? NOTICE_DEFAULTS.en;
   const template =
     notice.kind === "reward" ? texts.notifyReward || d.reward
-    : notice.kind === "welcome" ? texts.welcome || noticeDefault(lang, "welcome")
+    : notice.kind === "welcome" ? texts.welcome || noticeDefault(lang, "welcome", false, notice.program)
     : notice.kind === "birthday" ? texts.birthday || noticeDefault(lang, "birthday", notice.gift)
-    : notice.kind === "missyou" ? texts.missYou || noticeDefault(lang, "missyou")
+    : notice.kind === "missyou" ? texts.missYou || noticeDefault(lang, "missyou", false, notice.program)
     : notice.kind === "special" ? notice.text
     : texts.notify || (notice.added === 1 ? d.one : d.many);
   const name = notice.name.trim().split(/\s+/)[0] ?? "";

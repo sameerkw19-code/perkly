@@ -30,13 +30,13 @@ export const TILE: Record<Tile, { design: Kind; icon: PresetIcon; cards: Program
   beauty: { design: "studio", icon: "sparkle", cards: ["appointments", "pass", "club"] },
   library: { design: "other", icon: "feather", cards: ["library"] },
   shop: { design: "other", icon: "bag", cards: ["cashback", "club", "coupon"] },
-  studio: { design: "studio", icon: "zap", cards: ["entry", "pass", "attendance"] },
+  studio: { design: "studio", icon: "zap", cards: ["entry", "pass", "club"] },
   garage: { design: "other", icon: "star", cards: ["service", "stamps", "club"] },
   other: { design: "other", icon: "star", cards: ["stamps", "club", "gift"] },
 };
 
 /** Card types an owner can open by themselves; the others (a library's contract, buy-X-get-one) start with a call. */
-export const SELF_PROGRAMS: readonly Program[] = ["stamps", "cashback", "appointments", "pass", "club", "gift", "coupon", "service", "attendance", "events", "entry"];
+export const SELF_PROGRAMS: readonly Program[] = ["stamps", "cashback", "appointments", "pass", "club", "gift", "coupon", "service", "events", "entry"];
 export const TALK_PROGRAMS: readonly Program[] = ["library", "average"];
 export const isSelfProgram = (v: unknown): v is Program => typeof v === "string" && (SELF_PROGRAMS as readonly string[]).includes(v);
 export const isAnyProgram = (v: unknown): v is Program => isSelfProgram(v) || (typeof v === "string" && (TALK_PROGRAMS as readonly string[]).includes(v));
