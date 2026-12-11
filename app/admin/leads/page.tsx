@@ -1,7 +1,7 @@
 import { getD1 } from "../../../db";
 import { formatPhone } from "../../../lib/phone";
 import { requireAdminPage, shortDateTime } from "../../../lib/server/admin";
-import { funnel, leadFilters, listLeads, stageOf, type LeadRow } from "../../../lib/server/leads";
+import { SOURCE_LABEL, funnel, leadFilters, listLeads, stageOf, type LeadRow } from "../../../lib/server/leads";
 import { KIND_LABEL, PROGRAM_LABEL, STAGES, STAGE_LABEL, STATUSES, STATUS_LABEL, TILES, type LeadStatus } from "../../../lib/leads";
 import { AdminHeader } from "../admin-header";
 import { LeadNotes, LeadStatusSelect } from "./lead-row";
@@ -40,7 +40,7 @@ export default async function AdminLeadsPage({ searchParams }: { searchParams: P
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][]);
   const csvHref = `/api/admin/leads?format=csv${qs.toString() ? "&" + qs.toString() : ""}`;
   const day = daysAgo(1);
-  const open = rows.filter((r) => r.source === "start" && !r.business_id).length;
+  const open = rows.filter((r) => r.source !== "contact" && !r.business_id).length;
 
   return (
     <div className="admin" dir="rtl">
@@ -48,7 +48,7 @@ export default async function AdminLeadsPage({ searchParams }: { searchParams: P
       <main id="main" tabIndex={-1}>
         <h1>מרכז הפניות</h1>
         <p className="muted">
-          כל מי שהתחיל להירשם ב־perkly.shop/start נשמר כבר בצעד הראשון (שם, עסק וטלפון), ורואים כאן עד איפה הגיע.
+          כל מי שהתחיל להירשם ב־perkly.shop/start או השאיר פרטים בדף הקמפיין perkly.shop/sms נשמר כבר בצעד הראשון (שם, עסק וטלפון), ורואים כאן עד איפה הגיע.
           גם הפניות מהטופס &quot;דברו איתנו&quot; כאן. הסטטוס וההערות הם שלכם, למעקב.
         </p>
 
@@ -62,7 +62,7 @@ export default async function AdminLeadsPage({ searchParams }: { searchParams: P
             ))}
           </ol>
           <p className="muted">
-            {fun.total} התחילו הרשמה · <a href="/admin/leads?stage=help">{fun.help} ביקשו שנעזור</a> ·{" "}
+            {fun.total} לידים מההרשמה ומקמפיין ה־SMS · <a href="/admin/leads?stage=help">{fun.help} ביקשו שנעזור</a> ·{" "}
             <a href="/admin/leads?stage=open">כל מי שלא סיים</a>. מספר בכל שלב: מי שהגיע אליו או רחוק יותר.
           </p>
         </section>
@@ -73,7 +73,7 @@ export default async function AdminLeadsPage({ searchParams }: { searchParams: P
           </label>
           <label>מקור
             <select name="source" defaultValue={f.source}>
-              <option value="">הכל</option><option value="start">הרשמה</option><option value="contact">דברו איתנו</option>
+              <option value="">הכל</option><option value="start">הרשמה</option><option value="sms">קמפיין SMS</option><option value="contact">דברו איתנו</option>
             </select>
           </label>
           <label>שלב
@@ -130,6 +130,7 @@ export default async function AdminLeadsPage({ searchParams }: { searchParams: P
                       <td dir="auto">
                         <strong>{r.contact}</strong>
                         {fresh && <span className="chip lead-new">חדש</span>}
+                        {r.source === "sms" && <span className="chip lead-sms">SMS</span>}
                         <small className="lead-sub">{r.business_id ? <a href={`/admin/b/${r.business_id}`}>{r.biz_name ?? r.business}</a> : r.business}</small>
                         {r.email && <small className="lead-sub" dir="ltr">{r.email}</small>}
                       </td>
@@ -150,7 +151,7 @@ export default async function AdminLeadsPage({ searchParams }: { searchParams: P
                         <details>
                           <summary>{r.notes ? "הערות ופרטים" : "פרטים"}</summary>
                           <p className="muted">
-                            {r.source === "start" ? "הרשמה" : "דברו איתנו"} · {LANG[r.lang] ?? r.lang} · דיוור: {r.consent_marketing ? `מאשר/ת${r.consent_at ? " מ־" + shortDateTime(r.consent_at) : ""}` : "לא"}
+                            {SOURCE_LABEL[r.source] ?? r.source} · {LANG[r.lang] ?? r.lang} · דיוור: {r.consent_marketing ? `מאשר/ת${r.consent_at ? " מ־" + shortDateTime(r.consent_at) : ""}` : "לא"}
                             {r.help_at ? ` · ביקש עזרה ${shortDateTime(r.help_at)}` : ""}{r.kit ? " · רוצה ערכה" : ""}
                           </p>
                           <CardDetails r={r} />

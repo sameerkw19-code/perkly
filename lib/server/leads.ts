@@ -8,7 +8,7 @@ export type LeadRow = {
   card: string | null; notes: string | null; help_at: string | null; business_id: string | null; biz_name: string | null; sub: string | null;
 };
 
-export type LeadFilters = { q: string; source: "" | "start" | "contact"; status: string; stage: string; kind: string; from: string; to: string };
+export type LeadFilters = { q: string; source: "" | "start" | "contact" | "sms"; status: string; stage: string; kind: string; from: string; to: string };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -23,7 +23,7 @@ export function leadFilters(params: URLSearchParams | Record<string, string | st
   const status = get("status");
   return {
     q: get("q").slice(0, 80),
-    source: source === "start" || source === "contact" ? source : "",
+    source: source === "start" || source === "contact" || source === "sms" ? source : "",
     status: isStatus(status) ? status : "",
     stage: isStage(stage) || stage === "paid" || stage === "help" || stage === "open" ? stage : "",
     kind: /^[a-z_]{2,20}$/.test(get("kind")) ? get("kind") : "",
@@ -35,6 +35,8 @@ export function leadFilters(params: URLSearchParams | Record<string, string | st
 /** Paying: an active or trialing subscription on the business the sign-up created. */
 export const isPaid = (r: Pick<LeadRow, "sub">) => r.sub === "active" || r.sub === "trialing";
 /** Where the lead stopped, for people: paid, or the last finished step. */
+/** Where a lead came from, for people. */
+export const SOURCE_LABEL: Record<string, string> = { start: "הרשמה", contact: "דברו איתנו", sms: "קמפיין SMS" };
 export function stageOf(r: Pick<LeadRow, "source" | "stage" | "sub" | "business_id">): { key: Stage | "paid" | "contact_form"; text: string } {
   if (r.source === "contact") return { key: "contact_form", text: "פנייה מהטופס" };
   if (r.business_id && isPaid(r)) return { key: "paid", text: STAGE_LABEL.paid };
@@ -62,8 +64,8 @@ export async function listLeads(db: D1Database, f: LeadFilters, limit = 500): Pr
   if (f.stage === "paid") where.push(`l.business_id IS NOT NULL AND ${paid}`);
   else if (f.stage === "business") where.push(`l.business_id IS NOT NULL AND (s.status IS NULL OR NOT ${paid})`);
   else if (f.stage === "help") where.push("l.help_at IS NOT NULL");
-  else if (f.stage === "open") where.push("l.source = 'start' AND l.business_id IS NULL");
-  else if (f.stage) { where.push("l.source = 'start' AND l.business_id IS NULL AND COALESCE(l.stage, 'contact') = ?"); args.push(f.stage); }
+  else if (f.stage === "open") where.push("l.source IN ('start', 'sms') AND l.business_id IS NULL");
+  else if (f.stage) { where.push("l.source IN ('start', 'sms') AND l.business_id IS NULL AND COALESCE(l.stage, 'contact') = ?"); args.push(f.stage); }
   const sql = `SELECT l.id, l.created, l.updated, l.source, l.business, l.contact, l.phone, l.email, l.kind, l.city, l.kit, l.note, l.lang,
       l.consent_marketing, l.consent_at, l.status, l.stage, l.program, l.card, l.notes, l.help_at, l.business_id,
       b.name AS biz_name, s.status AS sub
@@ -78,7 +80,7 @@ export async function funnel(db: D1Database, since: string) {
   const rows = (await db
     .prepare(
       `SELECT COALESCE(l.stage, 'contact') AS stage, l.business_id IS NOT NULL AS has_biz, s.status AS sub, l.help_at IS NOT NULL AS help
-       FROM leads l LEFT JOIN subscriptions s ON s.business = l.business_id WHERE l.source = 'start' AND l.created >= ?`,
+       FROM leads l LEFT JOIN subscriptions s ON s.business = l.business_id WHERE l.source IN ('start', 'sms') AND l.created >= ?`,
     )
     .bind(since)
     .all<{ stage: string; has_biz: number; sub: string | null; help: number }>()).results;

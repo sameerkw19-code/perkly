@@ -1,6 +1,6 @@
 import { fail, json, str } from "../../../../lib/server/http";
 import { adminLog, adminRequest } from "../../../../lib/server/admin-api";
-import { leadFilters, listLeads, stageOf } from "../../../../lib/server/leads";
+import { SOURCE_LABEL, leadFilters, listLeads, stageOf } from "../../../../lib/server/leads";
 import { KIND_LABEL, PROGRAM_LABEL, STATUS_LABEL, isStatus, toCsv } from "../../../../lib/leads";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   const csv = toCsv(
     ["נוצר", "עודכן", "מקור", "שם", "עסק", "טלפון", "אימייל", "תחום", "כרטיס", "שלב", "סטטוס", "ביקש עזרה", "מאשר דיוור", "שפה", "הערות"],
     rows.map((r) => [
-      r.created, r.updated ?? "", r.source === "start" ? "הרשמה" : "דברו איתנו", r.contact, r.business, r.phone, r.email ?? "",
+      r.created, r.updated ?? "", SOURCE_LABEL[r.source] ?? r.source, r.contact, r.business, r.phone, r.email ?? "",
       r.kind ? KIND_LABEL[r.kind] ?? r.kind : "", r.program ? PROGRAM_LABEL[r.program] ?? r.program : "", stageOf(r).text,
       isStatus(r.status) ? STATUS_LABEL[r.status] : r.status, r.help_at ?? "", r.consent_marketing ? "כן" : "לא", r.lang,
       [r.notes, r.note].filter(Boolean).join(" | "),
