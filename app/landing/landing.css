@@ -785,3 +785,77 @@ details.st-glossary dl { margin: 10px 0 0; }
   .lp-hero-bigprice .lp-hero-price { flex-direction: column; align-items: flex-start; gap: 4px; }
   .lp-hero-bigprice .lp-hero-price > span[aria-hidden="true"] { display: none; }
 }
+
+/* ---------- Hero picture: the phone's wallet (balance card) and a gift card ---------- */
+.lp-wallet { background: #F2F2F5; padding: 48px 12px 14px; gap: 10px; color: #111; }
+.lp-wl-head { display: flex; justify-content: space-between; align-items: center; padding-inline: 4px; }
+.lp-wl-head b { font-family: var(--font-display); font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
+.lp-wl-head span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #E3E3E8; color: #3A3A40; font-size: 19px; font-weight: 600; line-height: 1; }
+.lp-wl-stack { display: flex; flex-direction: column; }
+.lp-wl-strip { display: flex; justify-content: space-between; align-items: flex-start; height: 58px; padding: 11px 14px 0; border-radius: 14px; color: #fff; font-size: 13px; box-shadow: 0 -1px 0 rgba(255,255,255,.25) inset, 0 -6px 14px rgba(0,0,0,.08); }
+.lp-wl-strip + .lp-wl-strip, .lp-wl-strip + .lp-wl-pass { margin-top: -18px; }
+.lp-wl-strip b { font-weight: 800; }
+.lp-wl-strip span { font-weight: 600; opacity: .92; }
+.lp-wl-strip-cafe { background: linear-gradient(135deg, #7A5BF0, #5638D0); }
+.lp-wl-strip-gift { background: linear-gradient(135deg, #F27A86, #D9466A); }
+.lp-wl-pass { position: relative; border-radius: 14px; padding: 13px 14px 12px; display: flex; flex-direction: column; gap: 10px; color: #F6EFD9;
+  background: radial-gradient(120% 80% at 100% 0%, #1F5A47 0%, rgba(31,90,71,0) 60%), linear-gradient(160deg, #12372C, #0B241D);
+  box-shadow: 0 -6px 16px rgba(0,0,0,.12), 0 14px 26px rgba(11, 36, 29, .28); }
+.lp-wl-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lp-wl-brand { display: flex; align-items: center; gap: 7px; }
+.lp-wl-brand i { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-style: normal; font-weight: 900; font-size: 15px; color: #12372C; background: linear-gradient(135deg, #F3D98B, #D9A94A); }
+.lp-wl-brand b { font-family: var(--font-display); font-weight: 900; letter-spacing: .14em; font-size: 15px; }
+.lp-wl-field { display: grid; gap: 1px; text-align: end; }
+.lp-wl-field small, .lp-wl-primary small { font-size: 10px; font-weight: 700; letter-spacing: .04em; color: #E9C46A; }
+.lp-wl-field b { font-size: 13px; font-weight: 700; }
+.lp-wl-primary { display: grid; gap: 0; }
+.lp-wl-primary b { font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: 1.05; justify-self: start; }
+.lp-wl-sub span { font-size: 12px; font-weight: 600; color: #D7E8E0; }
+.lp-wl-code { align-self: center; background: #fff; border-radius: 10px; padding: 8px 10px 6px; display: grid; justify-items: center; gap: 4px; color: #5E5873; font-size: 11px; font-weight: 600; }
+
+.lp-giftcard { position: relative; aspect-ratio: 1.586; border-radius: 18px; overflow: hidden; padding: 16px 18px; display: flex; flex-direction: column; justify-content: space-between; color: #fff;
+  background: radial-gradient(90% 90% at 0% 0%, rgba(255,255,255,.28), rgba(255,255,255,0) 55%), linear-gradient(135deg, #F48A93, #D9466A 60%, #B8325A);
+  box-shadow: 0 24px 40px rgba(23, 19, 41, 0.22); }
+.lp-gc-ribbon-v, .lp-gc-ribbon-h { position: absolute; background: linear-gradient(90deg, #E9B949, #F7DD8E, #E2AE3C); box-shadow: 0 0 0 1px rgba(150, 100, 20, .15); }
+.lp-gc-ribbon-v { top: 0; bottom: 0; inset-inline-end: 26%; width: 14px; }
+.lp-gc-ribbon-h { left: 0; right: 0; top: 38%; height: 14px; background: linear-gradient(180deg, #E9B949, #F7DD8E, #E2AE3C); }
+.lp-gc-bow { position: absolute; top: calc(38% - 15px); inset-inline-end: calc(26% - 22px); width: 58px; height: 44px; }
+.lp-gc-bow i { position: absolute; top: 6px; width: 28px; height: 20px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; border: 5px solid #F2CC66; background: rgba(233,185,73,.35); }
+.lp-gc-bow i:first-child { left: 0; transform: rotate(-22deg); }
+.lp-gc-bow i:last-child { right: 0; transform: rotate(22deg); }
+.lp-gc-bow::after { content: ""; position: absolute; left: 50%; top: 12px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 4px; background: #E2AE3C; }
+.lp-gc-top { position: relative; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; z-index: 1; }
+.lp-gc-top b { font-family: var(--font-display); font-weight: 900; letter-spacing: .16em; font-size: 17px; }
+.lp-gc-top span { font-size: 10.5px; font-weight: 800; letter-spacing: .22em; opacity: .9; }
+.lp-gc-amount { position: relative; z-index: 1; font-family: var(--font-display); font-size: 34px; font-weight: 900; line-height: 1; align-self: flex-start; text-shadow: 0 2px 10px rgba(120, 20, 50, .3); }
+.lp-gc-foot { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; opacity: .95; }
+
+@media (max-width: 760px) {
+  .lp-wallet { padding: 42px 9px 10px; gap: 8px; }
+  .lp-wl-head b { font-size: 22px; }
+  .lp-wl-strip { height: 50px; padding: 9px 12px 0; font-size: 12px; }
+  .lp-wl-pass { padding: 11px 12px 10px; gap: 8px; }
+  .lp-wl-primary b { font-size: 30px; }
+  .lp-wl-code svg { width: 62px; height: 62px; }
+  .lp-giftcard { padding: 12px 14px; border-radius: 15px; }
+  .lp-gc-amount { font-size: 26px; }
+  .lp-gc-foot { font-size: 9.5px; }
+  .lp-gc-top b { font-size: 14px; }
+  .lp-gc-bow { transform: scale(.8); }
+}
+
+.lp-front-gift { position: absolute; width: 220px; bottom: 34px; inset-inline-end: -96px; transform: translateZ(110px) rotateZ(-7deg); animation: lp-float-b 7s ease-in-out infinite alternate; }
+[dir="ltr"] .lp-front-gift { transform: translateZ(110px) rotateZ(7deg); }
+.lp-front-gift .lp-giftcard { box-shadow: 0 26px 44px rgba(120, 20, 50, 0.32), 0 6px 14px rgba(23, 19, 41, 0.16); }
+@media (max-width: 760px) {
+  .lp-front-gift { width: 168px; bottom: 26px; inset-inline-end: -46px; animation: none; }
+  .lp-back-1 { display: none; }
+}
+
+/* Ribbon on the card's far side only, so the text stays clear of it. */
+.lp-gc-ribbon-v { inset-inline-end: 15%; width: 13px; }
+.lp-gc-ribbon-h { top: 30%; left: auto; right: auto; inset-inline-end: 0; width: 34%; height: 13px; }
+.lp-gc-bow { top: calc(30% - 16px); inset-inline-end: calc(15% - 22px); }
+.lp-gc-top, .lp-gc-amount, .lp-gc-foot { max-width: 64%; }
+.lp-gc-foot { flex-direction: column; gap: 1px; justify-content: flex-end; }
+@media (max-width: 760px) { .lp-gc-foot span:first-child { display: none; } }

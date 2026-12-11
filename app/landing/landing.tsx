@@ -21,9 +21,16 @@ function Check() {
   return <Icon name="check" size={18} stroke={2.6} className="lp-check" />;
 }
 
-function HeroScene({ lang, price }: { lang: Lang; price?: { value: string; per: string; lead: string } }) {
+/** An amount in the visitor's currency, for the pictures (shekels in Israel, dollars abroad). */
+function money(n: number, currency: Currency) {
+  return currency === "ILS" ? `${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0 })} ₪` : `$${n}`;
+}
+
+function HeroScene({ lang, currency, price }: { lang: Lang; currency: Currency; price?: { value: string; per: string; lead: string } }) {
   const c = COPY[lang];
-  const [cafe, barber, , icecream] = c.examples.list;
+  const w = c.hero.wallet;
+  const [cafe, barber] = c.examples.list;
+  const ils = currency === "ILS";
   return (
     <div className="lp-hero-visual" role="img" aria-label={c.hero.sceneLabel}>
       <TiltStage className="lp-scene">
@@ -32,20 +39,33 @@ function HeroScene({ lang, price }: { lang: Lang; price?: { value: string; per: 
           <div className="lp-float lp-back lp-back-1">
             <ExampleCard k="barber" lang={lang} name={barber.name} rewardLine={c.examples.rewardLine(barber.target, barber.reward)} target={barber.target} filled={barber.filled} size="sm" showName={false} />
           </div>
-          <div className="lp-float lp-back lp-back-2">
-            <ExampleCard k="icecream" lang={lang} name={icecream.name} rewardLine={c.examples.rewardLine(icecream.target, icecream.reward)} target={icecream.target} filled={icecream.filled} size="sm" showName={false} />
-          </div>
+          {/* The phone's wallet: other passes stacked at the top, RAZI's balance card open in front. */}
           <div className="lp-phone">
-            <div className="lp-phone-screen">
-              <div className="lp-phone-bar">
-                <span>{c.hero.myCard}</span>
-                <span dir="ltr">perkly.shop</span>
+            <div className="lp-phone-screen lp-wallet">
+              <div className="lp-wl-head"><b>{w.title}</b><span>+</span></div>
+              <div className="lp-wl-stack">
+                <div className="lp-wl-strip lp-wl-strip-cafe"><b>{cafe.name}</b><span className="lp-num">{w.stamps}</span></div>
+                <div className="lp-wl-strip lp-wl-strip-gift"><b>{w.gift}</b><span className="lp-num" dir="ltr">{money(ils ? 200 : 50, currency)}</span></div>
+                <div className="lp-wl-pass">
+                  <div className="lp-wl-row">
+                    <span className="lp-wl-brand"><i>R</i><b dir="ltr">RAZI</b></span>
+                    <span className="lp-wl-field lp-wl-end"><small>{w.member}</small><b>{w.memberName}</b></span>
+                  </div>
+                  <div className="lp-wl-primary"><small>{w.balance}</small><b className="lp-num" dir="ltr">{money(ils ? 248.5 : 64.5, currency)}</b></div>
+                  <div className="lp-wl-row lp-wl-sub"><span>{w.back}</span></div>
+                  <div className="lp-wl-code"><QrArt size={78} /><span>{w.scan}</span></div>
+                </div>
               </div>
-              <ExampleCard k="cafe" lang={lang} name={cafe.name} rewardLine={c.examples.rewardLine(cafe.target, cafe.reward)} target={cafe.target} filled={cafe.filled} size="sm" />
-              <div className="lp-phone-qr">
-                <QrArt size={92} />
-                <span>{c.hero.qrCaption}</span>
-              </div>
+            </div>
+          </div>
+          {/* A gift card, as given to someone, in front of the phone. */}
+          <div className="lp-front-gift">
+            <div className="lp-giftcard">
+              <span className="lp-gc-ribbon-v" /><span className="lp-gc-ribbon-h" />
+              <span className="lp-gc-bow"><i /><i /></span>
+              <div className="lp-gc-top"><b dir="ltr">RAZI</b><span dir="ltr">GIFT CARD</span></div>
+              <div className="lp-gc-amount lp-num" dir="ltr">{money(ils ? 200 : 50, currency)}</div>
+              <div className="lp-gc-foot"><span>{w.giftTo}</span><span>{w.giftFrom}</span></div>
             </div>
           </div>
           <div className="lp-floor-shadow" />
@@ -177,7 +197,7 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
                 ))}
               </ul>
             </div>
-            <HeroScene lang={lang} price={commit ? { value: c.hero.bigPrice, per: c.hero.stickerPer, lead: c.hero.sticker } : undefined} />
+            <HeroScene lang={lang} currency={currency} price={commit ? { value: c.hero.bigPrice, per: c.hero.stickerPer, lead: c.hero.sticker } : undefined} />
           </div>
         </section>
 
