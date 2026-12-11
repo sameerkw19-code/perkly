@@ -3,7 +3,7 @@
 // Cloudflare secrets and never reach the browser. The rules are in lib/tranzila.ts.
 
 import { addMonthsIso, COMMIT_MONTHS, endsOn, holdUntil } from "../commitment.ts";
-import { kitIncluded } from "../pricing.ts";
+import { KIT_ELIGIBLE_SQL, kitIncluded } from "../pricing.ts";
 import { authHeaders, cardExpired, chargeAmount, chargeLabel, nextTry, type TzPlan } from "../tranzila.ts";
 
 export type TranzilaEnv = {
@@ -260,9 +260,9 @@ export async function chargeDue(db: D1Database, env: TranzilaEnv, now: Date, bat
   return news;
 }
 
-/** After the first paid charge, a counter kit promised before it left the plans is owed (once per business). */
+/** After the first paid charge, the gift counter kit is owed (once per business, in Israel). */
 export async function oweKit(db: D1Database, business: string, plan: string, nowIso: string): Promise<boolean> {
   if (!kitIncluded(plan)) return false;
-  const r = await db.prepare("UPDATE businesses SET kit_due = ? WHERE id = ? AND kit_due IS NULL AND kit_promised = 1").bind(nowIso, business).run();
+  const r = await db.prepare(`UPDATE businesses SET kit_due = ? WHERE id = ? AND kit_due IS NULL AND ${KIT_ELIGIBLE_SQL}`).bind(nowIso, business).run();
   return r.meta.changes === 1;
 }

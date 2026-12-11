@@ -27,7 +27,7 @@ export default async function BillingPage() {
   const memberships = (await getMemberships(db, user.id)).filter((m) => m.role === "owner" && m.program !== "library");
   const subs = await db
     .prepare(
-      `SELECT b.id, b.name, b.currency, s.status, s.plan, s.current_period_end AS periodEnd, s.external_subscription AS sub, b.comp_until AS compUntil, b.kit_due AS kitDue, b.kit_sent AS kitSent, b.kit_promised AS kitPromised,
+      `SELECT b.id, b.name, b.currency, s.status, s.plan, s.current_period_end AS periodEnd, s.external_subscription AS sub, b.comp_until AS compUntil, b.kit_due AS kitDue, b.kit_sent AS kitSent, (b.kit_promised = 1 OR b.currency = 'ILS') AS kitPromised,
          s.commit_hold AS commitHold, s.commit_ending AS commitEnding, s.provider, s.ends_at AS endsAt, c.last4, c.exp_month AS expMonth, c.exp_year AS expYear
        FROM businesses b LEFT JOIN subscriptions s ON s.business = b.id LEFT JOIN tz_cards c ON c.business = b.id
        WHERE b.id IN (${memberships.map(() => "?").join(",") || "''"})`,

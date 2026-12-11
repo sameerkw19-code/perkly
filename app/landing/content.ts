@@ -5,8 +5,9 @@ import { withPrices, type Currency } from "../../lib/pricing";
 // - One stamp rule everywhere: the business sets how many stamps fill a card; a full card
 //   means the reward is ready; redeeming the reward is not itself counted as a stamp.
 // - Prices (lib/pricing.ts): 199 ILS a month with no commitment, or 99 ILS a month with a one-year commitment (Israel), no setup
-//   fee, 14-day free trial (TRIAL_DAYS in lib/server/billing.ts). Counter kit: optional, 299 ILS one-time, sold
-//   separately by Perkly (WhatsApp), never through Polar and never part of a plan: Polar sells digital products only.
+//   fee, 14-day free trial (TRIAL_DAYS in lib/server/billing.ts). Counter kit: a gift from Perkly to every paying
+//   subscriber in Israel (instead of 299 ILS), shipped by Perkly after the first payment, never sold through Polar
+//   (Polar sells digital products only).
 // - Yearly plan: not sold at the moment (lib/pricing.ts YEARLY_SOLD). The counter kit ships from Israel only.
 // - No testimonials, customer counts or results until real, approved ones exist.
 
@@ -209,14 +210,16 @@ const he = {
     free: { name: "חינם", desc: "להתחלה קטנה", price: "{$0}", sub: "בלי כרטיס אשראי", features: ["עד 10 לקוחות", "עיצובים, צבעים ואייקונים מוכנים", "QR להצטרפות וחותמות בקופה"], cta: "מתחילים בחינם" },
     yearly: { badge: "מומלץ", price: "{$ym}", per: "לחודש", sub: "{$y} בחיוב שנתי" },
     kit: {
-      tag: "תוספת לבחירה",
+      tag: "מתנה למנויים",
       name: "ערכת קופה",
-      price: "{$k}",
-      per: "חד־פעמי",
+      was: "{$k}",
+      wasLabel: "במקום",
+      price: "מתנה",
+      per: "לכל מנוי משלם",
       items: ["2 פוסטרים עם הלוגו וה־QR של העסק", "סטנד QR לדלפק"],
-      noSub: "נמכרת בנפרד, ישירות מ־Perkly. לא כלולה באף מנוי, ואפשר להזמין גם בלי מנוי.",
-      cta: "הזמנת ערכה בוואטסאפ",
-      waText: "היי, אשמח להזמין ערכת קופה של Perkly ({$k})",
+      noSub: "מתנה מ־Perkly לכל עסק עם מנוי משלם, בכל מסלול. נשלחת אליכם אחרי החיוב הראשון.",
+      cta: "שאלות על הערכה בוואטסאפ",
+      waText: "היי, יש לי שאלה על ערכת הקופה של Perkly",
       sceneLabel: "המחשה של ערכת הקופה: שני פוסטרים וסטנד QR על דלפק",
       poster1: "אוספים חותמות. מקבלים הטבה.",
       poster2: "10 חותמות = קפה חינם",
@@ -229,10 +232,10 @@ const he = {
     title: "שאלות שבעלי עסקים שואלים",
     items: [
       { q: "הלקוחות צריכים להוריד אפליקציה?", a: "לא. הלקוח סורק QR, נרשם עם שם וטלפון ומקבל קישור אישי לכרטיס. אפשר להוסיף אותו למסך הבית." },
-      { q: "צריך לקנות ציוד?", a: "לא. עמדת העובד עובדת בדפדפן של טלפון או טאבלט עם מצלמה. את ה־QR אפשר להדפיס בעצמכם או להזמין ערכת קופה." },
+      { q: "צריך לקנות ציוד?", a: "לא. עמדת העובד עובדת בדפדפן של טלפון או טאבלט עם מצלמה. את ה־QR אפשר להדפיס בעצמכם, ולמנויים משלמים שולחים ערכת קופה במתנה." },
       { q: "איך מונעים חותמות לא מוצדקות?", a: "לכל עובד כניסה אישית, וכל פעולה נרשמת עם שמו. המערכת מתריעה על פעילות חריגה, ואפשר לבטל גישה של עובד מיד." },
       { q: "מה קורה כשהכרטיס מתמלא?", a: "ההטבה מוכנה. אתם בוחרים אם לממש אותה מיד, או לשמור אותה ולתת ללקוח להמשיך לצבור בכרטיס חדש. אפשר גם לקבוע תוקף להטבה." },
-      { q: "כמה זה עולה?", a: "{$m} לחודש, בלי דמי הקמה, עם 14 ימי ניסיון חינם. אפשר גם להתחיל בלי מנוי: עד 10 לקוחות, עם העיצובים, הצבעים והאייקונים המוכנים. לוגו, תמונת רקע וחותמת מתמונה משלכם נפתחים במנוי. ערכת קופה היא תוספת לבחירה ב־{$k} חד־פעמי." },
+      { q: "כמה זה עולה?", a: "{$m} לחודש, בלי דמי הקמה, עם 14 ימי ניסיון חינם. אפשר גם להתחיל בלי מנוי: עד 10 לקוחות, עם העיצובים, הצבעים והאייקונים המוכנים. לוגו, תמונת רקע וחותמת מתמונה משלכם נפתחים במנוי. ערכת קופה (2 פוסטרים וסטנד QR) נשלחת במתנה לכל מנוי משלם." },
       { q: "יש חיבור ל־Apple Wallet ול־Google Wallet?", a: "כן, לשניהם. הלקוח מוסיף את הכרטיס ל־Apple Wallet באייפון או ל־Google Wallet באנדרואיד, והוא מתעדכן לבד בכל פעולה. הודעות ותזכורות מהעסק מגיעות כהתראה בטלפון." },
       { q: "איך מתחילים?", a: "פותחים חשבון וממלאים את פרטי העסק וההטבה. מקבלים QR להדפסה ואפשר להתחיל בחינם, עד 10 לקוחות, בלי כרטיס אשראי. מנוי כולל 14 ימי ניסיון חינם, ואז {$m} לחודש. אפשר לבטל בכל עת." },
     ],
@@ -450,14 +453,16 @@ const ar: Copy = {
     free: { name: "مجاني", desc: "لبداية صغيرة", price: "{$0}", sub: "بدون بطاقة ائتمان", features: ["حتى 10 زبائن", "تصاميم وألوان وأيقونات جاهزة", "رمز QR للانضمام وأختام عند الصندوق"], cta: "ابدؤوا مجاناً" },
     yearly: { badge: "موصى به", price: "{$ym}", per: "شهرياً", sub: "{$y} بدفعة سنوية" },
     kit: {
-      tag: "إضافة اختيارية",
+      tag: "هدية للمشتركين",
       name: "طقم الصندوق",
-      price: "{$k}",
-      per: "لمرة واحدة",
+      was: "{$k}",
+      wasLabel: "بدلاً من",
+      price: "هدية",
+      per: "لكل اشتراك مدفوع",
       items: ["ملصقان (بوستر) بشعار ورمز QR المشروع", "حامل QR للكاونتر"],
-      noSub: "يُباع بشكل منفصل مباشرةً من Perkly. غير مشمول في أي اشتراك، ويمكن طلبه أيضاً بدون اشتراك.",
-      cta: "اطلبوا الطقم عبر واتساب",
-      waText: "مرحباً، أود طلب طقم الصندوق من Perkly ({$k})",
+      noSub: "هدية من Perkly لكل مشروع باشتراك مدفوع، في أي خطة. يُرسل إليكم بعد الدفعة الأولى.",
+      cta: "أسئلة عن الطقم عبر واتساب",
+      waText: "مرحباً، لدي سؤال عن طقم الصندوق من Perkly",
       sceneLabel: "توضيح لطقم الصندوق: ملصقان وحامل QR على الكاونتر",
       poster1: "اجمعوا الأختام. احصلوا على مكافأة.",
       poster2: "10 أختام = قهوة مجانية",
@@ -470,10 +475,10 @@ const ar: Copy = {
     title: "أسئلة يطرحها أصحاب المشاريع",
     items: [
       { q: "هل يحتاج الزبائن إلى تنزيل تطبيق؟", a: "لا. الزبون يمسح رمز QR، يسجّل باسمه وهاتفه ويحصل على رابط شخصي للبطاقة. يمكن إضافتها إلى الشاشة الرئيسية." },
-      { q: "هل يجب شراء معدات؟", a: "لا. واجهة الموظف تعمل في متصفح هاتف أو جهاز لوحي فيه كاميرا. يمكن طباعة رمز QR بأنفسكم أو طلب طقم الصندوق." },
+      { q: "هل يجب شراء معدات؟", a: "لا. واجهة الموظف تعمل في متصفح هاتف أو جهاز لوحي فيه كاميرا. يمكن طباعة رمز QR بأنفسكم، ونرسل طقم الصندوق هدية لكل اشتراك مدفوع." },
       { q: "كيف نمنع أختاماً غير مبررة؟", a: "لكل موظف دخول شخصي، وكل عملية تُسجّل باسمه. النظام ينبّه عند نشاط غير اعتيادي، وصاحب المشروع يستطيع إلغاء صلاحية موظف فوراً." },
       { q: "ماذا يحدث عندما تمتلئ البطاقة؟", a: "تكون المكافأة جاهزة. تختارون استبدالها فوراً، أو حفظها والسماح للزبون بالاستمرار في الجمع على بطاقة جديدة. يمكن أيضاً تحديد صلاحية للمكافأة." },
-      { q: "كم يكلّف؟", a: "{$m} شهرياً، بدون رسوم تأسيس، مع تجربة مجانية لمدة 14 يوماً. يمكن أيضاً البدء بدون اشتراك: حتى 10 زبائن، مع التصاميم والألوان والأيقونات الجاهزة. الشعار وصورة الخلفية والختم من صورتكم تُفتح بالاشتراك. طقم الصندوق إضافة اختيارية بسعر {$k} لمرة واحدة." },
+      { q: "كم يكلّف؟", a: "{$m} شهرياً، بدون رسوم تأسيس، مع تجربة مجانية لمدة 14 يوماً. يمكن أيضاً البدء بدون اشتراك: حتى 10 زبائن، مع التصاميم والألوان والأيقونات الجاهزة. الشعار وصورة الخلفية والختم من صورتكم تُفتح بالاشتراك. طقم الصندوق (ملصقان وحامل QR) يُرسل هدية لكل اشتراك مدفوع." },
       { q: "هل يوجد ربط مع Apple Wallet وGoogle Wallet؟", a: "نعم، للاثنين. الزبون يضيف البطاقة إلى Apple Wallet في الآيفون أو إلى Google Wallet في أندرويد، وتتحدث تلقائياً مع كل عملية. الرسائل والتذكيرات من المشروع تصل كإشعار في الهاتف." },
       { q: "كيف نبدأ؟", a: "تفتحون حساباً وتدخلون تفاصيل المشروع والمكافأة. تحصلون على رمز QR للطباعة ويمكن البدء مجاناً، حتى 10 زبائن، بدون بطاقة ائتمان. الاشتراك يشمل تجربة مجانية 14 يوماً، ثم {$m} شهرياً. يمكن الإلغاء في أي وقت." },
     ],
@@ -689,14 +694,16 @@ const en: Copy = {
     free: { name: "Free", desc: "For a small start", price: "{$0}", sub: "No credit card", features: ["Up to 10 customers", "Ready designs, colors and icons", "QR sign-up and stamps at the counter"], cta: "Start for free" },
     yearly: { badge: "Recommended", price: "{$ym}", per: "a month", sub: "{$y} billed yearly" },
     kit: {
-      tag: "Optional add-on",
+      tag: "Gift for subscribers",
       name: "Counter kit",
-      price: "{$k}",
-      per: "one-time",
+      was: "{$k}",
+      wasLabel: "Instead of",
+      price: "Free",
+      per: "with any paid plan",
       items: ["2 posters with your logo and QR code", "A QR stand for the counter"],
-      noSub: "Sold separately, directly by Perkly. Not part of any subscription, and you can order it without one.",
-      cta: "Order a kit on WhatsApp",
-      waText: "Hi, I'd like to order a Perkly counter kit ({$k})",
+      noSub: "A gift from Perkly to every business with a paid subscription, on any plan. We send it after the first charge.",
+      cta: "Questions about the kit on WhatsApp",
+      waText: "Hi, I have a question about the Perkly counter kit",
       sceneLabel: "Illustration of the counter kit: two posters and a QR stand on a counter",
       poster1: "Collect stamps. Get a reward.",
       poster2: "10 stamps = free coffee",
@@ -709,10 +716,10 @@ const en: Copy = {
     title: "Questions business owners ask",
     items: [
       { q: "Do customers need to download an app?", a: "No. Customers scan a QR code, sign up with a name and phone number, and get a personal link to their card. They can add it to their home screen." },
-      { q: "Do I need to buy equipment?", a: "No. The staff station runs in the browser of any phone or tablet with a camera. You can print the QR code yourself or order a counter kit." },
+      { q: "Do I need to buy equipment?", a: "No. The staff station runs in the browser of any phone or tablet with a camera. You can print the QR code yourself, and paid subscribers get a counter kit as a gift." },
       { q: "How do you prevent unearned stamps?", a: "Each staff member has a personal login, and every action is logged with their name. The system flags unusual activity, and a staff member's access can be removed immediately." },
       { q: "What happens when the card is full?", a: "The reward is ready. You choose whether it's redeemed right away, or saved while the customer keeps collecting on a new card. You can also set an expiry for rewards." },
-      { q: "How much does it cost?", a: "{$m} a month, no setup fee, with a 14-day free trial. You can also start without a subscription: up to 10 customers, with the ready designs, colors and icons. Your logo, a background image and a stamp from your own image come with a subscription. The counter kit is an optional one-time add-on for {$k}." },
+      { q: "How much does it cost?", a: "{$m} a month, no setup fee, with a 14-day free trial. You can also start without a subscription: up to 10 customers, with the ready designs, colors and icons. Your logo, a background image and a stamp from your own image come with a subscription. The counter kit (2 posters and a QR stand) is a gift with any paid subscription." },
       { q: "Does it work with Apple Wallet and Google Wallet?", a: "Yes, both. Customers add the card to Apple Wallet on iPhone or Google Wallet on Android, and it updates by itself with every action. Messages and reminders from the business arrive as phone notifications." },
       { q: "How do I get started?", a: "Open an account and enter your business and reward details. You get a QR code to print and can start free, up to 10 customers, with no payment card. A subscription starts with a 14-day free trial, then {$m} a month. Cancel anytime." },
     ],

@@ -976,15 +976,17 @@ test("the commitment product is set for production", () => {
   assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"POLAR_PRODUCT_ID_COMMIT": "ca2cd651-b4a6-4c77-b2ec-224da7606083"/);
 });
 
-test("the counter kit is owed only to businesses promised it before it left the plans", async () => {
-  const { kitIncluded } = await import("../lib/pricing.ts");
+test("the counter kit is a gift with any paid plan in Israel, owed once after the first payment", async () => {
+  const { kitIncluded, KIT_ELIGIBLE_SQL } = await import("../lib/pricing.ts");
   assert.equal(kitIncluded("commit"), true);
-  assert.equal(kitIncluded("monthly"), false);
+  assert.equal(kitIncluded("monthly"), true);
+  assert.equal(kitIncluded(null), false);
+  assert.equal(KIT_ELIGIBLE_SQL, "(kit_promised = 1 OR currency = 'ILS')", "in shekels (abroad: only if promised before)");
   const hook = readFileSync(new URL("../app/api/billing/polar-webhook/route.ts", import.meta.url), "utf8");
   assert.match(hook, /kitIncluded\(kitPlan\)/);
-  assert.match(hook, /kit_due IS NULL AND kit_promised = 1/);
+  assert.match(hook, /kit_due IS NULL AND \$\{KIT_ELIGIBLE_SQL\}/);
   const tz = readFileSync(new URL("../lib/server/tranzila.ts", import.meta.url), "utf8");
-  assert.match(tz, /kit_due IS NULL AND kit_promised = 1/);
+  assert.match(tz, /kit_due IS NULL AND \$\{KIT_ELIGIBLE_SQL\}/);
   // The migration, on a real database: a live commitment subscriber not yet owed a kit is marked; nobody else.
   const { DatabaseSync } = await import("node:sqlite");
   const { readdirSync } = await import("node:fs");
@@ -1009,21 +1011,21 @@ test("the counter kit is owed only to businesses promised it before it left the 
   assert.deepEqual(promised, ["paid", "trial"]);
 });
 
-test("Polar sells no physical items: no plan includes the counter kit, and the commitment's early cancellation is shown before checkout", () => {
+test("Polar sells no physical items: the counter kit is Perkly's own gift, not part of a plan sold through Polar; the commitment's early cancellation is shown before checkout", () => {
   const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
   const content = read("../app/landing/content.ts");
   const start = read("../app/start/start-flow.tsx");
   const billing = read("../app/billing/billing-view.tsx");
   const terms = read("../app/terms/page.tsx");
   for (const [name, text] of [["landing", content], ["sign-up", start], ["billing", billing], ["terms", terms]]) {
-    assert.doesNotMatch(text, /ערכת (ה)?קופה (כלולה|במתנה)|כלולה במנוי השנתי|counter kit (is )?included|free counter kit|طقم الصندوق (مشمول|هدية)/, name);
+    assert.doesNotMatch(text, /ערכת (ה)?קופה כלולה|כלולה במנוי השנתי|counter kit (is )?included|طقم الصندوق مشمول/, name);
   }
   // The landing page's plan card: the cancellation terms sit before its button, in every language.
   assert.equal((content.match(/cancel: "/g) || []).length, 3);
   assert.match(read("../app/landing/landing-client.tsx"), /committed && <p className="lp-plan-cancel">\{c\.commit\.cancel\}<\/p>\}\n\s*<a href=/);
   assert.match(start, /בביטול לפני תום השנה ממשיכים לשלם עוד חודשיים/);
   assert.match(terms, /בביטול לפני תום 12 החודשים, החיוב החודשי נמשך עוד חודשיים/);
-  assert.match(terms, /נמכרת בנפרד, ישירות על ידי Perkly ולא דרך Polar/);
+  assert.match(terms, /הערכה אינה חלק ממה שנמכר דרך Polar: Perkly נותנת ושולחת אותה ישירות/);
   assert.match(read("../app/terms/terms-en.tsx"), /keeps the monthly charge going for two more months/);
 });
 
