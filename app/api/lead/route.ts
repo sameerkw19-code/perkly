@@ -20,7 +20,8 @@ export async function POST(request: Request) {
   if (!body) return fail("bad_request", 400, "Invalid request");
   const db = getD1();
   // The first step of sign-up (/start): name, phone and business, saved before anything else.
-  if (body.source === "start") return startLead(db, request, body);
+  // The SMS campaign's page (/sms) saves its leads the same way, with their own source, and can continue into sign-up.
+  if (body.source === "start" || body.source === "sms") return startLead(db, request, body);
   if (!(await allow(db, `lead-ip:${clientIp(request)}`, 5, 3600))) return fail("rate_limited", 429, "Too many requests");
 
   const business = str(body.business, 80);
@@ -90,13 +91,14 @@ async function startLead(db: D1Database, request: Request, body: Record<string, 
   if (emailRaw && !email) fields.email = "email";
   if (Object.keys(fields).length) return json({ error: "Invalid details", code: "bad_details", fields }, 400);
   const now = new Date().toISOString();
+  const sms = body.source === "sms";
   // Marketing only with the separate box ticked; the time it was given is kept.
   const consent = body.marketing === true ? 1 : 0;
   const update = (id: string) =>
     db.prepare(
       `UPDATE leads SET business = ?, contact = ?, phone = ?, email = COALESCE(?, email), lang = ?, consent_marketing = ?,
          consent_at = CASE WHEN ? = 1 THEN COALESCE(consent_at, ?) ELSE NULL END, updated = ?
-       WHERE id = ? AND source = 'start' AND business_id IS NULL`,
+       WHERE id = ? AND source IN ('start', 'sms') AND business_id IS NULL`,
     ).bind(business, contact, phone, email, lang, consent, consent, now, now, id).run();
   const own = typeof body.id === "string" && ID.test(body.id) ? body.id : null;
   if (own && (await update(own)).meta.changes) return json({ id: own });
@@ -105,7 +107,7 @@ async function startLead(db: D1Database, request: Request, body: Record<string, 
   // The same phone, an unfinished sign-up from the last 60 days: continue it.
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
   const earlier = await db
-    .prepare("SELECT id FROM leads WHERE phone = ? AND source = 'start' AND business_id IS NULL AND created >= ? ORDER BY created DESC LIMIT 1")
+    .prepare("SELECT id FROM leads WHERE phone = ? AND source IN ('start', 'sms') AND business_id IS NULL AND created >= ? ORDER BY created DESC LIMIT 1")
     .bind(phone, since)
     .first<{ id: string }>();
   if (earlier && (await update(earlier.id)).meta.changes) return json({ id: earlier.id });
@@ -113,13 +115,13 @@ async function startLead(db: D1Database, request: Request, body: Record<string, 
   const r = await db
     .prepare(
       `INSERT OR IGNORE INTO leads(id, created, updated, business, contact, phone, email, lang, source, stage, status, consent_marketing, consent_at)
-       VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'start', 'contact', 'new', ?, ?)`,
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 'contact', 'new', ?, ?)`,
     )
-    .bind(newId, now, now, business, contact, phone, email, lang, consent, consent ? now : null)
+    .bind(newId, now, now, business, contact, phone, email, lang, sms ? "sms" : "start", consent, consent ? now : null)
     .run();
   if (r.meta.changes) {
-    tellAdmins(request, `ליד חדש ב־Perkly: ${business}`,
-      [`${contact} התחיל/ה לפתוח חשבון ל־${business}.`, `טלפון: ${phone}`, "אם ההרשמה לא תסתיים, אפשר לחזור אליו/ה. כל הפרטים והשלב שבו עצר/ה: במרכז הפניות."],
+    tellAdmins(request, sms ? `ליד חדש מקמפיין SMS: ${business}` : `ליד חדש ב־Perkly: ${business}`,
+      [sms ? `${contact} (${business}) השאיר/ה פרטים בדף קמפיין ה־SMS.` : `${contact} התחיל/ה לפתוח חשבון ל־${business}.`, `טלפון: ${phone}`, "אם ההרשמה לא תסתיים, אפשר לחזור אליו/ה. כל הפרטים והשלב שבו עצר/ה: במרכז הפניות."],
       [`${contact} started signing up ${business}.`, `Phone: ${phone}`]);
   }
   return json({ id: newId });
@@ -131,7 +133,7 @@ async function leadStep(db: D1Database, request: Request, body: Record<string, u
   const id = typeof body.id === "string" && ID.test(body.id) ? body.id : null;
   if (!id) return fail("bad_request", 400);
   const row = await db
-    .prepare("SELECT stage, kind, program, help_at, business, contact, phone FROM leads WHERE id = ? AND source = 'start'")
+    .prepare("SELECT stage, kind, program, help_at, business, contact, phone FROM leads WHERE id = ? AND source IN ('start', 'sms')")
     .bind(id)
     .first<{ stage: string | null; kind: string | null; program: string | null; help_at: string | null; business: string; contact: string; phone: string }>();
   if (!row) return fail("not_found", 404);

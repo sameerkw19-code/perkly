@@ -1777,3 +1777,4 @@ html,body{overflow-x:clip}
 .card-entry img,.card-entry li>span{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#eee9ff;display:grid;place-items:center;font-weight:700;color:#5b3fd6}
 .card-entry b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:72px}
 .card-entry p{margin:0;font-size:13px}
+.lead-sms{background:#fff3e2;color:#8a4b0c;border:1px solid #f6dfbd;margin-inline-start:6px}
