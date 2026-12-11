@@ -111,6 +111,11 @@ export async function GET(request: Request) {
     return json({ redirect: `/travel${wanted ? `?business=${encodeURIComponent(wanted)}` : ""}` });
   }
   for (let i = memberships.length - 1; i >= 0; i--) if (memberships[i].program === "travel") memberships.splice(i, 1);
+  // Perkly Workshops (/workshops) too, unless Perkly opens it from the control center (to design its card).
+  const designing = url.searchParams.get("from") === "admin" && isPlatformAdmin(user, env);
+  if (!designing && (memberships.some((m) => m.business === wanted && m.program === "workshops") || (memberships.length > 0 && memberships.every((m) => m.program === "workshops")))) {
+    return json({ redirect: `/workshops${wanted ? `?business=${encodeURIComponent(wanted)}` : ""}` });
+  }
   // My Library (/library) shows only libraries; the main dashboard shows the rest (a library there opens in My Library).
   const libraryMode = url.searchParams.get("mode") === "library";
   // A library asked for (or only libraries here) on the main dashboard: it opens in My Library.

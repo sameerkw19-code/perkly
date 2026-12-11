@@ -56,7 +56,7 @@ export async function cardState(db: D1Database, c: Customer, mode: Business["rew
   // And their reservations, and the family on the same phone (a parent and the children under it).
   const reader = program === "library" ? await readerExtras(db, c) : undefined;
   // Classes: lessons attended since the 1st of this month (Israel time).
-  const monthCount = program === "attendance" ? await monthAttendance(db, c.id) : undefined;
+  const monthCount = program === "attendance" || program === "workshops" ? await monthAttendance(db, c.id) : undefined;
   // The entry card: the family on the card (with photos) and the last time the card came in.
   const entry = program === "entry" ? await entryExtras(db, c) : undefined;
   const rewards = saved.n + (mode === "block" && c.stamps >= c.target ? 1 : 0);
@@ -136,8 +136,8 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
   const balanceAction = p.action === "purchase" || p.action === "spend" || p.action === "adjust_balance" || p.action === "load";
   // The six simpler cards: which actions each one has.
   const SIMPLE_ACTIONS: Record<string, SimpleProgram[]> = {
-    pass_sell: ["pass", "entry"], pass_use: ["pass"], checkin: ["club", "attendance"], service_done: ["service"],
-    due_set: ["service", "attendance", "entry"], due_clear: ["service", "attendance", "entry"], coupon_use: ["coupon"],
+    pass_sell: ["pass", "entry"], pass_use: ["pass"], checkin: ["club", "attendance", "workshops"], service_done: ["service"],
+    due_set: ["service", "attendance", "entry", "workshops"], due_clear: ["service", "attendance", "entry", "workshops"], coupon_use: ["coupon"],
     guest_add: ["entry"], enter: ["entry"],
   };
   const simpleAction = typeof p.action === "string" && p.action in SIMPLE_ACTIONS;
@@ -301,9 +301,17 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
     }
     if (p.action === "checkin") {
       // A visit (club card) or a lesson (classes): recorded for the history and the reports; attendance counts it this month.
+      // Perkly Workshops: the scan also marks them present at their group's session today (the nearest one).
+      const wsMark = program === "workshops"
+        ? [db.prepare(
+            `INSERT OR REPLACE INTO ws_attendance(session, customer, business, present, created, created_by)
+             SELECT s.id, c.id, c.business, 1, ?1, 'scan' FROM customers c JOIN ws_sessions s ON s.grp = c.ws_group
+             WHERE c.id = ?2 AND s.date = ?3 AND s.canceled IS NULL ORDER BY ABS(julianday(s.starts_at) - julianday(?1)) LIMIT 1`,
+          ).bind(new Date(now).toISOString(), c.id, today)]
+        : [];
       return apply(
         db.prepare(`UPDATE customers SET business = business WHERE id = ? AND business = ? ${unapplied}`).bind(c.id, business.id, requestId),
-        program === "attendance" ? "attend" : "visit", null, "busy_retry",
+        program === "attendance" || program === "workshops" ? "attend" : "visit", null, "busy_retry", wsMark,
       );
     }
     if (p.action === "coupon_use") {

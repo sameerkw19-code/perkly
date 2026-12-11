@@ -220,6 +220,8 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
       params.set("days", days);
       if (branchView) params.set("branch", branchView);
       if (libMode) params.set("mode", "library");
+      // Perkly opening a business from the control center (a workshops business opens here only that way).
+      if (new URLSearchParams(window.location.search).get("from") === "admin") params.set("from", "admin");
       const r = await fetch("/api/loyalty?" + params, { credentials: "same-origin" });
       if (r.status === 401) { window.location.href = libMode ? "/library/login" : "/login"; return; }
       if (!r.ok) throw new Error();

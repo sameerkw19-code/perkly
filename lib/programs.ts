@@ -7,13 +7,17 @@
 //   coupon     — a one-time coupon: everyone who joins from the campaign link gets it once, until a date
 //   attendance — classes: lessons attended this month, and the next payment date with a reminder the day before
 //   events     — a club for events: the member's next event (date, time, places), the card's code is the entry (lib/events.ts)
+//   workshops  — Perkly Workshops (classes and workshops, its own screens at /workshops): the participant's group, the next
+//                session, attendance and sessions left, and the next payment date (lib/workshops.ts). It took over the
+//                class attendance card ("attendance"), which stays here only for cards made before.
 //   entry      — a membership for pools, gyms and clubs: a season until a date (due_date, unlimited entries) and/or
 //                prepaid entries (pass_left/pass_until), guest entries (guests_left), a family on one card, a photo at the gate
 import { israelTime } from "./appointment.ts";
 import { eventFace, type NextBooking } from "./events.ts";
 import { addDays, israelDate } from "./library.ts";
+import { sampleWsState, wsFace, type WsState } from "./workshops.ts";
 
-export const SIMPLE_PROGRAMS = ["pass", "gift", "club", "service", "coupon", "attendance", "events", "entry"] as const;
+export const SIMPLE_PROGRAMS = ["pass", "gift", "club", "service", "coupon", "attendance", "events", "entry", "workshops"] as const;
 export type SimpleProgram = (typeof SIMPLE_PROGRAMS)[number];
 export const isSimple = (p: unknown): p is SimpleProgram => (SIMPLE_PROGRAMS as readonly string[]).includes(p as string);
 
@@ -36,6 +40,8 @@ export type SimpleState = {
   guests_left?: number;
   /** The events card: the member's next booking (read by simpleFaceFor). */
   ev?: NextBooking | null;
+  /** Perkly Workshops: the participant's group and sessions (read by simpleFaceFor). */
+  ws?: WsState | null;
 };
 export type SimpleSettings = { club_pct?: number; coupon_until?: string | null; reward?: string };
 
@@ -178,6 +184,8 @@ export function simpleFace(program: SimpleProgram, s: SimpleState, set: SimpleSe
       };
     case "events":
       return eventFace(s.ev ?? null, lang);
+    case "workshops":
+      return wsFace(s.ws ?? { group: null, next: null, held: 0, present: 0, left: null, month: s.month_count ?? 0, due: s.due_date ?? null }, lang, today);
     case "entry": {
       const st = entryState(s, today);
       const guests = st.guests ? fill(w.entryGuests, { n: st.guests }) : "";
@@ -197,6 +205,7 @@ export type DueStage = { key: string; days: number; time: string };
 export const DUE_STAGES: Partial<Record<SimpleProgram, DueStage[]>> = {
   service: [{ key: "m30", days: -30, time: "10:00" }, { key: "d7", days: -7, time: "10:00" }],
   attendance: [{ key: "d1", days: -1, time: "10:00" }],
+  workshops: [{ key: "d1", days: -1, time: "10:00" }],
   pass: [{ key: "d7", days: -7, time: "10:00" }],
   entry: [{ key: "d7", days: -7, time: "10:00" }],
 };
@@ -228,7 +237,7 @@ export function simpleReminder(program: SimpleProgram, stage: string, lang: stri
     if (l === "ar") return stage === "m30" ? `${business}: ${what} بعد شهر، ${d}. يمكن الحجز الآن.` : `${business}: ${what} بعد أسبوع، ${d}. نحجز؟`;
     return stage === "m30" ? `${business}: ${what} is due in a month, ${d}. You can book it now.` : `${business}: ${what} is due in a week, ${d}. Shall we book it?`;
   }
-  if (program === "attendance") {
+  if (program === "attendance" || program === "workshops") {
     if (l === "he") return `${business}: תזכורת, מחר (${d}) מועד התשלום הבא.`;
     if (l === "ar") return `${business}: تذكير، غداً (${d}) موعد الدفعة القادمة.`;
     return `${business}: a reminder, the next payment is due tomorrow (${d}).`;
@@ -257,6 +266,7 @@ export function sampleFace(program: SimpleProgram, lang: string, money: (cents: 
     pass_left: program === "entry" ? 0 : 7, pass_until: addDays(today, 60), balance: 15000, due_date: program === "attendance" ? addDays(today, 12) : addMonths(today, 3),
     guests_left: program === "entry" ? 2 : 0,
     due_label: null, coupon_used: null, month_count: 6,
+    ws: program === "workshops" ? sampleWsState(today, lang) : null,
     ev: program === "events" ? { title: lang === "ar" ? "أمسية موسيقية" : lang === "he" ? "ערב מוזיקה" : "Music night", at: new Date(Date.parse(addDays(today, 9) + "T18:00:00Z")).toISOString(), seats: 2, status: "confirmed" } : null,
   };
   return simpleFace(program, state, set, lang, money, now);

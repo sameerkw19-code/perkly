@@ -26,7 +26,7 @@ export async function sendDueReminders(db: D1Database, nowIso: string): Promise<
     .prepare(
       `SELECT c.id, c.business, b.program, c.due_date AS date, c.due_label, c.due_sent, c.pass_left, c.google_wallet, b.name AS b_name, b.reward, b.color
        FROM customers c JOIN businesses b ON b.id = c.business
-       WHERE b.program IN ('service', 'attendance', 'entry') AND c.due_date >= ?1 AND c.due_date <= ?2
+       WHERE b.program IN ('service', 'attendance', 'entry', 'workshops') AND c.due_date >= ?1 AND c.due_date <= ?2
          AND c.archived IS NULL AND b.archived IS NULL AND b.suspended IS NULL
        UNION ALL
        SELECT c.id, c.business, b.program, c.pass_until AS date, NULL, c.due_sent, c.pass_left, c.google_wallet, b.name, b.reward, b.color

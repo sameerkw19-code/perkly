@@ -5,6 +5,7 @@ const TABS = [
   { href: "/admin", label: "סקירה" },
   { href: "/admin/p/library", label: "ספריות" },
   { href: "/admin/p/travel", label: "Perkly Travel" },
+  { href: "/admin/p/workshops", label: "Workshops" },
   { href: "/admin/p/events", label: "Evently" },
   { href: "/admin/leads", label: "פניות" },
   { href: "/admin/users", label: "משתמשים" },

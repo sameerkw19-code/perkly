@@ -28,7 +28,9 @@ export async function simpleFaceFor(db: D1Database, customerId: string, lang: st
   const month_count = row.program === "attendance" ? await monthAttendance(db, customerId) : undefined;
   // Loaded only for the events card (it reaches the designs and the wallet push).
   const ev = row.program === "events" ? await (await import("./events")).nextBooking(db, customerId) : undefined;
-  return simpleFace(row.program, { ...row, month_count, ev }, { club_pct: row.club_pct, coupon_until: row.coupon_until, reward: row.reward }, lang, (m) => formatMoney(m, currency, lang));
+  // Perkly Workshops: the participant's group, next session and attendance.
+  const ws = row.program === "workshops" ? await (await import("./workshops")).wsState(db, customerId) : undefined;
+  return simpleFace(row.program, { ...row, month_count, ev, ws }, { club_pct: row.club_pct, coupon_until: row.coupon_until, reward: row.reward }, lang, (m) => formatMoney(m, currency, lang));
 }
 
 /** Lessons a customer attended this month (Israel time). */

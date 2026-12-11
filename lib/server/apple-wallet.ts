@@ -296,10 +296,18 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
         relevantDates: [{ startDate: w3c(Date.parse(apptNext) - 2 * 3_600_000), endDate: w3c(Date.parse(apptNext) + 3_600_000) }],
       }
     : {};
+  // Perkly Workshops: the group's details and coming sessions on the back, and the lock screen near the next session.
+  const ws = c.program === "workshops" ? await import("./workshops") : null;
+  const wsBackFields = ws ? await ws.wsBack(db, c.id, lang) : [];
+  const wsNext = ws ? await ws.nextStart(db, c.id) : null;
+  const wsRelevance = wsNext && !("relevantDate" in relevance)
+    ? { relevantDate: w3c(wsNext.getTime()), relevantDates: [{ startDate: w3c(wsNext.getTime() - 2 * 3_600_000), endDate: w3c(wsNext.getTime() + 3_600_000) }] }
+    : {};
   const links = passLinks(parseSocial(c.social), lang);
   const pass = {
     ...(locations.length ? { locations } : {}),
     ...relevance,
+    ...wsRelevance,
     formatVersion: 1,
     passTypeIdentifier: config.passTypeId,
     teamIdentifier: config.teamId,
@@ -368,9 +376,10 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
         // With online booking, also the booking's news (booked, moved, cancelled), even when no appointment is left.
         ...((apptNext || booking || vet) && c.appt_msg && !library && !face ? [{ key: "reminder", label: apptLabel(lang), value: c.appt_msg, changeMessage: "%@" }] : []),
         // The latest message to customers: when it changes, the iPhone shows it as a notification (changeMessage).
+        ...wsBackFields,
         ...(news ? [{ key: "news", label: L.news, value: news, changeMessage: "%@" }] : []),
         // The library: a reserved book is back. A notification, and on the back for a week.
-        ...(c.lib_msg && c.lib_msg_at && Date.now() - Date.parse(c.lib_msg_at) < 7 * 86_400_000 ? [{ key: "hold", label: c.program === "events" ? (lang === "en" ? "Your event" : lang === "ar" ? "فعاليتك" : "האירוע שלך") : lang === "en" ? "Reserved book" : lang === "ar" ? "كتاب محجوز" : "ספר ששמרת", value: c.lib_msg, changeMessage: "%@" }] : []),
+        ...(c.lib_msg && c.lib_msg_at && Date.now() - Date.parse(c.lib_msg_at) < 7 * 86_400_000 ? [{ key: "hold", label: c.program === "events" ? (lang === "en" ? "Your event" : lang === "ar" ? "فعاليتك" : "האירוע שלך") : c.program === "workshops" ? (lang === "en" ? "Message" : lang === "ar" ? "رسالة" : "הודעה") : lang === "en" ? "Reserved book" : lang === "ar" ? "كتاب محجوز" : "ספר ששמרת", value: c.lib_msg, changeMessage: "%@" }] : []),
         // A gift from the owner: its message shows as a notification, and stays on the back for a while.
         ...(c.gift_msg && c.gift_at && Date.now() - Date.parse(c.gift_at) < GIFT_SHOW_DAYS * 86_400_000 ? [{ key: "gift", label: giftLabel(lang), value: c.gift_msg, changeMessage: "%@" }] : []),
         ...(missYou ? [{ key: "missyou", label: L.news, value: missYou, changeMessage: "%@" }] : []),

@@ -1,7 +1,7 @@
 // The products that have their own screens and their own page in the control center: libraries, Perkly Travel and
 // Evently (for now, the events club card). Imports with .ts, so tests can load it.
 
-export type ProductKey = "library" | "travel" | "events";
+export type ProductKey = "library" | "travel" | "workshops" | "events";
 
 export type Product = {
   key: ProductKey;
@@ -23,6 +23,7 @@ export type Product = {
 export const PRODUCTS: Record<ProductKey, Product> = {
   library: { key: "library", name: "ספריות", line: "Perkly for Libraries: הספרייה שלי, השאלות, ספרים, קוראים ותזכורות. ספריות משלמות מחוץ לאתר, לפי חוזה.", unit: "ספרייה", plural: "ספריות", newLabel: "ספרייה חדשה", people: "קוראים", login: "/library/login" },
   travel: { key: "travel", name: "Perkly Travel", line: "סוכנויות תיירות: כרטיס נסיעה בארנק לכל נוסע, קבצי כרטיסייה, תזכורות והודעות לקבוצה.", unit: "סוכנות", plural: "סוכנויות", newLabel: "סוכנות חדשה", people: "נוסעים", login: "/travel/login" },
+  workshops: { key: "workshops", name: "Perkly Workshops", line: "חוגים, סדנאות וצהרונים: קבוצות עם לוח מפגשים, משתתפים, נוכחות, תשלומים, תזכורות והודעות לקבוצה.", unit: "עסק", plural: "עסקים", newLabel: "עסק חדש ב־Workshops", people: "משתתפים", login: "/workshops/login" },
   events: { key: "events", name: "Evently", line: "עסקים עם מועדון אירועים: אירועים, הזמנות מקומות ורשימות המתנה. Evently כמוצר נפרד עוד בפיתוח.", unit: "עסק", plural: "עסקים", newLabel: "עסק חדש עם אירועים", people: "חברים", login: null },
 };
 
@@ -40,5 +41,7 @@ export function deskHref(program: string, business: string, hash = ""): string {
   const b = encodeURIComponent(business);
   if (program === "library") return `/library?business=${b}${hash}`;
   if (program === "travel") return `/travel?business=${b}${hash}`;
+  // The card's design is in the dashboard, which a workshops business opens only from the control center.
+  if (program === "workshops") return hash === "#design" ? `/?business=${b}&from=admin${hash}` : `/workshops?business=${b}${hash}`;
   return `/?business=${b}&from=admin${hash}`;
 }

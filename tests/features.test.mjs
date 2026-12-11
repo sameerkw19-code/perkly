@@ -1486,6 +1486,7 @@ test("Entry card migration: photos are kept apart from the public images, family
 
 // ---- Perkly Travel ----
 import * as travel from "../lib/travel.ts";
+import * as ws from "../lib/workshops.ts";
 
 test("travel: a trip from the agency's form, and its problems", () => {
   const ok = travel.cleanTrip({ dest: " רומא ", out_date: "2026-12-20", out_time: "6:15", out_flight: "ly 385", out_from: "tlv", out_to: "FCO", ret_date: "2026-12-27", ret_time: "18:40", ret_flight: "LY386" });
@@ -1549,4 +1550,49 @@ test("travel: a message's words for each passenger, and who is in a group", () =
   assert.equal(travel.tripMatches(TRIP, travel.cleanFilter({ out_date: "2026-12-20", dest: " רומא" })), true);
   assert.equal(travel.tripMatches(TRIP, travel.cleanFilter({ ret_date: "2026-12-28" })), false);
   assert.deepEqual(travel.cleanFilter({ flight: "", out_date: "bad", dest: "  " }), {});
+});
+
+test("workshops: a group from the form, and its schedule", () => {
+  assert.equal(ws.cleanGroup({ name: "", time: "17:00", start_date: "2026-12-13" }).error, "name_required");
+  assert.equal(ws.cleanGroup({ name: "ג׳ודו", time: "7pm", start_date: "2026-12-13" }).error, "bad_time");
+  assert.equal(ws.cleanGroup({ name: "ג׳ודו", time: "17:00", start_date: "2026-12-13", end_date: "2026-12-01" }).error, "end_before_start");
+  const g = ws.cleanGroup({ name: " ג׳ודו  לילדים ", time: "9:30", start_date: "2026-12-13", days: [3, "0", 9, 3], sessions_total: "4" });
+  assert.equal(g.ok, true);
+  assert.equal(g.group.name, "ג׳ודו לילדים");
+  assert.equal(g.group.time, "09:30");
+  assert.equal(g.group.days, "0,3");
+  // 2026-12-13 is a Sunday: Sundays and Wednesdays, four sessions.
+  assert.deepEqual(ws.scheduleDates(g.group, "2027-02-01"), ["2026-12-13", "2026-12-16", "2026-12-20", "2026-12-23"]);
+  assert.deepEqual(ws.scheduleDates({ ...g.group, sessions_total: null, end_date: "2026-12-21" }, "2027-02-01"), ["2026-12-13", "2026-12-16", "2026-12-20"]);
+  assert.deepEqual(ws.scheduleDates({ ...g.group, days: "" }, "2027-02-01"), []);
+  assert.equal(ws.scheduleLine({ days: "0,3", time: "17:00" }, "he"), "א׳, ד׳ · 17:00");
+  assert.equal(ws.dayDate("2026-12-16", "he", "2026-12-11"), "יום ד׳ 16.12");
+});
+
+test("workshops: participants from the form", () => {
+  assert.deepEqual(ws.cleanParticipants([{ name: "נועם", contact: "רונית", phone: "052-123-4567", email: " A@B.co " }, { name: "", contact: "" }]),
+    { ok: true, list: [{ name: "נועם", contact: "רונית", phone: "0521234567", email: "a@b.co" }] });
+  assert.equal(ws.cleanParticipants([{ contact: "אמא" }]).error, "participant_name_required");
+  assert.equal(ws.cleanParticipants([{ name: "x", phone: "123" }]).error, "bad_phone");
+  assert.equal(ws.cleanParticipants([{ name: "x", email: "no" }]).error, "bad_email");
+});
+
+test("workshops: the card's face", () => {
+  const st = { group: "ג׳ודו לילדים", next: { date: "2026-12-16", time: "17:00", place: null }, held: 9, present: 8, left: 5, month: 3, due: "2027-01-01" };
+  assert.deepEqual(ws.wsFace(st, "he", "2026-12-11"), { label: "ג׳ודו לילדים", value: "יום ד׳ 16.12 · 17:00", sub: "נוכחות 8 מתוך 9 · נשארו 5 מפגשים · תשלום הבא: 1.1.2027" });
+  assert.equal(ws.wsFace({ ...st, left: 1, held: 0, due: null }, "he", "2026-12-11").sub, "נשאר מפגש אחד");
+  assert.equal(ws.wsFace({ ...st, next: null, left: 0, due: null }, "en", "2026-12-11").value, "No session coming up");
+  assert.deepEqual(ws.wsFace({ ...st, group: null }, "he", "2026-12-11"), { label: "שיעורים החודש", value: "3", sub: "תשלום הבא: 1.1.2027" });
+});
+
+test("workshops: reminders and messages", () => {
+  const s = { date: "2026-12-16", time: "17:00" };
+  assert.equal(ws.reminderTime({ days: -1, at: "18:00", hours: null }, s).toISOString(), "2026-12-15T16:00:00.000Z");
+  assert.equal(ws.reminderTime({ days: null, at: null, hours: 2 }, s).toISOString(), "2026-12-16T13:00:00.000Z");
+  assert.equal(ws.cleanReminder({ hours: 60, text: "x" }).error, "bad_hours");
+  assert.equal(ws.cleanReminder({ days: 1, at: "10:00", text: "x" }).error, "bad_days");
+  assert.equal(ws.defaultReminders("ar").length, 2);
+  assert.equal(ws.fillWsText("{name}, תזכורת: מחר {group} ב־{time} ב{place}.", { name: "נועם לוי", business: "הדר", group: "ג׳ודו", date: "2026-12-16", time: "17:00", place: "אולם", lang: "he" }),
+    "נועם, תזכורת: מחר ג׳ודו ב־17:00 באולם.");
+  assert.equal(ws.cancelText("he", { name: "נועם לוי", group: "ג׳ודו", date: "2026-12-16", time: "17:00", today: "2026-12-11" }), "נועם, המפגש של ג׳ודו (יום ד׳ 16.12 17:00) בוטל.");
 });
