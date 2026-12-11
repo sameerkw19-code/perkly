@@ -76,7 +76,7 @@ test("forged identity headers are ignored; pages require sign-in", async () => {
   const page = await fetch(BASE + "/", { redirect: "manual" });
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.match(html, /כרטיס דיגיטלי שמתאים לעסק שלכם/);
+  assert.match(html.replace(/<[^>]+>/g, ""), /כרטיס דיגיטלי שמתאים לעסק שלכם/);
   assert.doesNotMatch(html, /oai-authenticated|join_code/);
   // Sign-up is the guided setup; the old address forwards there. "Talk to us" is a separate form.
   const signup = await fetch(BASE + "/signup", { redirect: "manual" });
@@ -89,10 +89,10 @@ test("forged identity headers are ignored; pages require sign-in", async () => {
   assert.equal(contact.status, 200);
   const arabic = await fetch(BASE + "/ar", { redirect: "manual" });
   assert.equal(arabic.status, 200);
-  assert.match(await arabic.text(), /بطاقة رقمية تناسب مشروعكم/);
+  assert.match((await arabic.text()).replace(/<[^>]+>/g, ""), /بطاقة رقمية تناسب مشروعكم/);
   const english = await fetch(BASE + "/en", { redirect: "manual" });
   assert.equal(english.status, 200);
-  assert.match(await english.text(), /A digital card that fits your business/);
+  assert.match((await english.text()).replace(/<[^>]+>/g, ""), /A digital card that fits your business/);
   // The admin control center sends visitors to sign in and back.
   const admin = await anon.get("/admin");
   assert.ok([302, 303, 307, 308].includes(admin.status), `admin status ${admin.status}`);

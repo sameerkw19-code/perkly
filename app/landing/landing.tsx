@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { commitConfigured } from "../../lib/server/polar";
 // Public marketing page (Hebrew at "/", Arabic at "/ar"). Copy lives in content.ts.
 import "./landing.css";
+import "./home-theme.css";
 import { ProductsCarousel } from "./products-carousel";
 import { COPY, copyFor, hrefs, waLink, WHATSAPP_DISPLAY, type Lang } from "./content";
 import type { Currency } from "../../lib/pricing";
@@ -166,7 +167,7 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
   // The one-year commitment (99 a month in Israel) is the price shown large, where it is sold.
   const commit = commitConfigured(env, currency);
   return (
-    <div className="lp" lang={lang} dir={c.dir}>
+    <div className="lp lp-home" lang={lang} dir={c.dir}>
       <SiteAnalytics />
       <a href="#main" className="lp-skip">{c.nav.skip}</a>
       <SiteNav lang={lang} />
@@ -177,7 +178,11 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
           <div className="lp-wrap lp-hero-grid">
             <div className="lp-hero-text">
               <span className="lp-chip">{c.hero.badge}</span>
-              <h1 id="hero-title" className="lp-h1">{c.hero.title}</h1>
+              <h1 id="hero-title" className="lp-h1">
+                {c.hero.title.endsWith(c.hero.titleAccent)
+                  ? <>{c.hero.title.slice(0, -c.hero.titleAccent.length)}<span className="lp-h1-accent">{c.hero.titleAccent}</span></>
+                  : c.hero.title}
+              </h1>
               <p className="lp-lead">{c.hero.text}</p>
               <div className="lp-hero-ctas">
                 <a href={h.signup} className="lp-btn lp-btn-primary lp-btn-lg">{c.hero.cta}<Icon name={c.dir === "rtl" ? "arrowLeft" : "arrowRight"} size={20} stroke={2.4} /></a>
