@@ -1,0 +1,89 @@
+/* The home page in the look of the SMS campaign page (/sms): white and lavender ground, purple buttons with a
+   pressed edge, soft lilac cards with coloured icon chips (green, gold, peach), and pastel bands instead of grey
+   and black ones. Everything is scoped to .lp-home, so the other pages that share landing.css are unchanged. */
+.lp.lp-home {
+  --ink: #1E1733;
+  --muted: #5E5670;
+  --line: #E7E1F5;
+  --bg: #FFFFFF;
+  --surface: #F6F2FF;
+  --p-soft: #F3ECFF;
+  --h-green: #157A63; --h-green-bg: #E2F7EF;
+  --h-peach: #C2602E; --h-peach-bg: #FFEBDD;
+  --h-gold: #8F6200; --h-gold-bg: #FFF2CC;
+  --h-pink: #A93D72; --h-pink-bg: #FBE6F0;
+  --shadow-sm: 0 8px 22px rgba(72, 36, 132, 0.06);
+  --shadow: 0 22px 55px rgba(83, 59, 139, 0.12);
+  background: linear-gradient(180deg, #fff 0%, #FAF8FF 30%, #fff 60%, #F8F5FF 100%);
+}
+.lp.lp-home :focus-visible { outline-color: #E9AE30; }
+
+/* Header */
+.lp.lp-home .lp-header { background: rgba(255, 255, 255, 0.88); border-bottom-color: var(--line); }
+
+/* Buttons: purple with a pressed edge; the dark ones become purple too. */
+.lp.lp-home .lp-btn-primary, .lp.lp-home .lp-btn-dark {
+  background: linear-gradient(135deg, #8463F2, #5B3FD6); color: #fff; font-weight: 800; border-radius: 16px;
+  box-shadow: 0 5px 0 #4A2FB0, 0 14px 24px rgba(103, 68, 212, 0.26);
+}
+.lp.lp-home .lp-btn-sm.lp-btn-primary, .lp.lp-home .lp-btn-sm.lp-btn-dark { border-radius: 999px; box-shadow: 0 4px 0 #4A2FB0, 0 10px 18px rgba(103, 68, 212, 0.22); }
+.lp.lp-home .lp-btn-primary:hover, .lp.lp-home .lp-btn-dark:hover { background: linear-gradient(135deg, #7A57EE, #5236C9); color: #fff; }
+.lp.lp-home .lp-btn-primary:active, .lp.lp-home .lp-btn-dark:active { transform: translateY(3px); box-shadow: 0 2px 0 #4A2FB0, 0 8px 16px rgba(103, 68, 212, 0.24); }
+.lp.lp-home .lp-btn-ghost { border-color: var(--line); border-radius: 16px; font-weight: 700; }
+
+/* Hero */
+.lp.lp-home .lp-hero .lp-chip { background: #F3ECFF; color: #5D35C4; box-shadow: inset 0 0 0 1px #DCCDFF; padding: 8px 14px; font-size: 14px; }
+.lp.lp-home .lp-h1-accent { color: #7558E8; }
+.lp.lp-home .lp-hero-points .lp-check, .lp.lp-home .lp-check { color: var(--h-green); }
+.lp.lp-home .lp-hero-visual {
+  border-radius: 34px; overflow: hidden; isolation: isolate;
+  background: radial-gradient(circle at 78% 14%, rgba(255, 255, 255, 0.75), transparent 34%), radial-gradient(circle at 12% 88%, #FFD9BE88, transparent 38%), linear-gradient(145deg, #E1D3FF, #F7F1FF 52%, #D6F1E8);
+  box-shadow: 0 25px 60px rgba(105, 68, 169, 0.18);
+}
+.lp.lp-home .lp-hero-visual::before { content: ""; position: absolute; width: 360px; height: 360px; border-radius: 50%; border: 46px solid rgba(255, 255, 255, 0.3); inset-inline-end: -120px; top: -120px; z-index: -1; }
+.lp.lp-home .lp-glow { display: none; }
+
+/* Cards: white, lilac edge, soft purple shadow; icon chips take turns in purple, green, gold and peach. */
+.lp.lp-home .lp-journey li, .lp.lp-home .lp-fit li, .lp.lp-home .lp-steps li, .lp.lp-home .lp-trust, .lp.lp-home .lp-demo-panel, .lp.lp-home .lp-price-card, .lp.lp-home .lp-faq details {
+  border-color: var(--line); box-shadow: var(--shadow-sm);
+}
+.lp.lp-home .lp-journey li, .lp.lp-home .lp-fit li, .lp.lp-home .lp-steps li { border-radius: 20px; }
+.lp.lp-home .lp-demo-panel, .lp.lp-home .lp-price-card { box-shadow: var(--shadow); }
+.lp.lp-home .lp-plan-main { border-color: #7558E8; box-shadow: 0 0 0 3px #E9E1FF, var(--shadow); }
+.lp.lp-home li:nth-child(4n+2) > .lp-step-icon, .lp.lp-home li:nth-child(4n+2) .lp-step-icon { background: var(--h-green-bg); color: var(--h-green); }
+.lp.lp-home li:nth-child(4n+3) > .lp-step-icon, .lp.lp-home li:nth-child(4n+3) .lp-step-icon { background: var(--h-gold-bg); color: var(--h-gold); }
+.lp.lp-home li:nth-child(4n+4) > .lp-step-icon, .lp.lp-home li:nth-child(4n+4) .lp-step-icon { background: var(--h-peach-bg); color: var(--h-peach); }
+.lp.lp-home .lp-rule { border-inline-start-color: #E9AE30; background: var(--h-gold-bg); }
+
+/* Bands: lavender instead of grey, warm peach for the customer's journey, and a light pastel panel instead of black. */
+.lp.lp-home .lp-tint { background: linear-gradient(180deg, rgba(244, 239, 255, 0), #F4EFFF 18%, #F4EFFF 82%, rgba(244, 239, 255, 0)); }
+.lp.lp-home .lp-surface { background: linear-gradient(180deg, rgba(255, 247, 238, 0), #FFF7EE 18%, #FFF7EE 82%, rgba(255, 247, 238, 0)); }
+.lp.lp-home .lp-dark {
+  color: var(--ink);
+  background: radial-gradient(circle at 12% 18%, rgba(255, 255, 255, 0.7), transparent 34%), radial-gradient(circle at 88% 86%, #FFCFAC66, transparent 40%), linear-gradient(135deg, #E4D9FF, #F6F0FF 60%, #DDF3EA);
+}
+.lp.lp-home .lp-dark .lp-body { color: var(--muted); }
+.lp.lp-home .lp-dark .lp-list li { color: var(--ink); }
+.lp.lp-home .lp-dark .lp-check { color: var(--h-green); }
+.lp.lp-home .lp-dark .lp-h3 { color: var(--ink); }
+.lp.lp-home .lp-dark .lp-eyebrow-yellow { color: var(--h-gold) !important; }
+.lp.lp-home .lp-dash { box-shadow: 0 30px 60px rgba(83, 59, 139, 0.22); }
+
+/* Switches and picked chips: purple instead of black. */
+.lp.lp-home .lp-cycle-switch button.is-on, .lp.lp-home .lp-example-chips button[aria-pressed="true"], .lp.lp-home .lp-dash-range span.is-on {
+  background: linear-gradient(135deg, #8463F2, #5B3FD6); border-color: #5B3FD6; color: #fff;
+}
+
+/* Questions: plain rows with a line under each, as on the SMS page. */
+.lp.lp-home .lp-faq { gap: 0; }
+.lp.lp-home .lp-faq details { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.lp.lp-home .lp-faq summary { padding-inline: 4px; }
+.lp.lp-home .lp-faq details p { padding-inline: 4px; }
+
+/* Closing call and footer */
+.lp.lp-home .lp-final { background: linear-gradient(135deg, #8463F2, #5B3FD6); box-shadow: 0 25px 60px rgba(105, 68, 169, 0.22); }
+.lp.lp-home .lp-footer { border-top-color: var(--line); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp.lp-home .lp-btn-primary:active, .lp.lp-home .lp-btn-dark:active { transform: none; }
+}

@@ -30,6 +30,8 @@ const he = {
   hero: {
     badge: "כרטיסים דיגיטליים לעסקים",
     title: "כרטיס דיגיטלי שמתאים לעסק שלכם.",
+    // The end of the title, shown in the brand purple.
+    titleAccent: "שמתאים לעסק שלכם.",
     text: "כרטיסי נאמנות, תורים, מנויים וספריות, בעיצוב שלכם ובטלפון של הלקוחות. הלקוח לא מוריד אפליקציה, והצוות מעדכן בסריקה.",
     cta: "בואו נתחיל",
     demo: "ראו איך זה עובד",
@@ -277,6 +279,7 @@ const ar: Copy = {
   hero: {
     badge: "بطاقات رقمية للمشاريع",
     title: "بطاقة رقمية تناسب مشروعكم.",
+    titleAccent: "تناسب مشروعكم.",
     text: "بطاقات ولاء، مواعيد، اشتراكات ومكتبات، بتصميمكم وفي هواتف زبائنكم. الزبون لا يحمّل تطبيقاً، والطاقم يحدّث بمسح.",
     cta: "لنبدأ",
     demo: "شاهدوا كيف يعمل",
@@ -520,6 +523,7 @@ const en: Copy = {
   hero: {
     badge: "Digital cards for businesses",
     title: "A digital card that fits your business.",
+    titleAccent: "that fits your business.",
     text: "Loyalty cards, appointments, passes and libraries, in your design and on your customers' phones. No app to download, and staff update it with a scan.",
     cta: "Let's start",
     demo: "See how it works",
