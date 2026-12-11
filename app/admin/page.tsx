@@ -6,6 +6,7 @@ import { listOrders, polarConfigured } from "../../lib/server/polar";
 import { WalletPanel } from "./wallet-panel";
 import { STATUS_LABEL, adminStatus, requireAdminPage, shortDate, shortDateTime, type AdminStatus } from "../../lib/server/admin";
 import { asCurrency } from "../../lib/pricing";
+import { PRODUCTS, deskHref, isProduct } from "../../lib/products";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false }, title: "Perkly · ניהול" };
@@ -24,7 +25,7 @@ type SortKey = keyof typeof SORTS;
 const WEEKS = 8;
 
 type Row = {
-  id: string; name: string; created: string; owner_email: string | null;
+  id: string; name: string; program: string; created: string; owner_email: string | null;
   suspended: string | null; comp_until: string | null; archived: string | null; status: string | null;
   current_period_end: string | null;
   customers: number; stamps30: number; published: number | null; last_activity: string | null;
@@ -62,7 +63,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
   const [list, totals, weeklyBiz, weeklyCust, statusRows] = await Promise.all([
     db.prepare(
-      `SELECT b.id, b.name, b.created, b.suspended, b.comp_until, b.archived, s.status, s.current_period_end, u.email AS owner_email,
+      `SELECT b.id, b.name, b.program, b.created, b.suspended, b.comp_until, b.archived, s.status, s.current_period_end, u.email AS owner_email,
          (SELECT COUNT(*) FROM customers c WHERE c.business = b.id AND c.archived IS NULL) AS customers,
          (SELECT COUNT(*) FROM events e WHERE e.business = b.id AND e.kind IN ('stamp', 'earn', 'visit') AND e.created >= ?1) AS stamps30,
          (SELECT MAX(version) FROM card_designs d WHERE d.business = b.id) AS published,
@@ -226,7 +227,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   <tr key={r.id}>
                     <td>
                       <a href={`/admin/b/${r.id}`}><strong>{r.name}</strong></a>
-                      {!r.archived && <a className="admin-mini" href={`/?business=${encodeURIComponent(r.id)}#design`}>עיצוב</a>}
+                      {isProduct(r.program) && <a className={"admin-prod p-" + r.program} href={`/admin/p/${r.program}`}>{PRODUCTS[r.program].name}</a>}
+                      {!r.archived && <a className="admin-mini" href={deskHref(r.program, r.id, "#design")}>{isProduct(r.program) && r.program !== "events" ? "כניסה" : "עיצוב"}</a>}
                       <small dir="ltr" className="admin-email admin-sub">{r.owner_email ?? "—"}</small>
                     </td>
                     <td>

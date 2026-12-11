@@ -8,7 +8,7 @@ import { AdminActions, LibraryContract, LibrarySignIn, ExportBusiness, PolarSync
 import { waConfig } from "../../../../lib/server/whatsapp";
 import { pctLabel } from "../../../../lib/cashback";
 
-const SIMPLE_NAMES: Record<string, string> = { entry: "כרטיס כניסה / מנוי", pass: "כרטיסייה מראש", gift: "כרטיס מתנה", club: "חבר מועדון", events: "מועדון אירועים", service: "טיפול תקופתי", coupon: "שובר חד־פעמי", attendance: "נוכחות בחוגים" };
+const SIMPLE_NAMES: Record<string, string> = { entry: "כרטיס כניסה / מנוי", pass: "כרטיסייה מראש", gift: "כרטיס מתנה", club: "חבר מועדון", events: "מועדון אירועים", travel: "Perkly Travel", service: "טיפול תקופתי", coupon: "שובר חד־פעמי", attendance: "נוכחות בחוגים" };
 import { env } from "cloudflare:workers";
 import { planOf, TRIAL_DAYS } from "../../../../lib/server/billing";
 import { commitConfigured, trialDaysFor } from "../../../../lib/server/polar";
@@ -17,6 +17,7 @@ import { isPlatformAdmin } from "../../../../lib/server/auth";
 import { formatPhone, maskPhone } from "../../../../lib/phone";
 import { mailReady } from "../../../../lib/server/mailer";
 import { BuildSteps } from "./build-steps";
+import { PRODUCTS, deskHref, isProduct } from "../../../../lib/products";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false }, title: "Perkly · ניהול עסק" };
@@ -145,14 +146,14 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
     staffInvites: invites.results.filter((i) => i.role === "staff").map((i) => ({ id: i.id, name: i.label, email: i.email, expires: i.expires, maxUses: i.max_uses, uses: i.uses })),
     mail: mailReady(env),
   };
-  const dash = (hash = "") => `/?business=${encodeURIComponent(b.id)}&from=admin${hash}`;
+  const dash = (hash = "") => deskHref(b.program, b.id, hash);
   const access = compActive ? (compForever ? "גישה חינם ללא הגבלת זמן" : `גישה חינם עד ${shortDate(b.comp_until)}`) : live ? "מנוי פעיל" : "בלי גישה חינם ובלי מנוי";
 
   return (
     <div className="admin" dir="rtl">
       <AdminHeader active="/admin" />
       <main id="main" tabIndex={-1}>
-        <p className="admin-crumbs"><a href="/admin">← כל העסקים</a></p>
+        <p className="admin-crumbs"><a href="/admin">← כל העסקים</a>{isProduct(b.program) && <> · <a href={`/admin/p/${b.program}`}>{PRODUCTS[b.program].name}</a></>}</p>
         <div className="page-head">
           <div>
             <h1>{b.name} <span className={"admin-chip st-" + (b.archived ? "none" : st)}>{b.archived ? "סגור" : STATUS_LABEL[st]}</span></h1>
@@ -163,8 +164,8 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
           </div>
           {!b.archived && (
             <div className="head-actions">
-              <a className="btn soft" href={dash()}>לוח העסק</a>
-              <a className="btn soft" href={dash("#station")}>עמדת עובד</a>
+              <a className="btn primary" href={dash()}>{b.program === "library" ? "כניסה להספרייה שלי" : b.program === "travel" ? "כניסה ל־Perkly Travel" : "לוח העסק"}</a>
+              {b.program !== "travel" && <a className="btn soft" href={dash("#station")}>עמדת עובד</a>}
             </div>
           )}
         </div>
