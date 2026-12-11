@@ -13,6 +13,7 @@ import { refCode } from "../../../lib/server/referral";
 import { openLoans } from "../../../lib/server/loans";
 import { simpleFaceFor } from "../../../lib/server/simple-face";
 import { isSimple } from "../../../lib/programs";
+import { entryMembers } from "../../../lib/server/entry";
 import { cardLang } from "../../../lib/design";
 
 export const dynamic = "force-dynamic";
@@ -41,14 +42,14 @@ export default async function CardPage({ params }: { params: Promise<{ secret: s
     secret.length <= 100
       ? await db
           .prepare(
-            `SELECT c.id, c.name, c.stamps, c.target, c.scan_code, c.balance, c.round_total, c.appt_at, c.loan_key, c.pet_key, c.phone, c.wa_off, b.wa_on, b.booking_on, b.booking_key, b.vet_on, b.loan_ext_days, b.loan_max_ext, b.program, b.appt_extra, b.avg_cap, b.cashback_bp, b.cashback_min, b.currency, b.id AS business_id, b.name AS business, b.reward, b.color, b.reward_mode, b.social, b.referral_stamps, b.join_code,
+            `SELECT c.id, c.name, c.stamps, c.target, c.scan_code, c.balance, c.photo, c.round_total, c.appt_at, c.loan_key, c.pet_key, c.phone, c.wa_off, b.wa_on, b.booking_on, b.booking_key, b.vet_on, b.loan_ext_days, b.loan_max_ext, b.program, b.appt_extra, b.avg_cap, b.cashback_bp, b.cashback_min, b.currency, b.id AS business_id, b.name AS business, b.reward, b.color, b.reward_mode, b.social, b.referral_stamps, b.join_code,
                (SELECT COUNT(*) FROM rewards r WHERE r.customer = c.id AND r.redeemed IS NULL AND (r.expires IS NULL OR r.expires > ?2)) AS saved,
                (SELECT MIN(expires) FROM rewards r WHERE r.customer = c.id AND r.redeemed IS NULL AND (r.expires IS NULL OR r.expires > ?2)) AS next_expiry,
                (SELECT value FROM rewards r WHERE r.customer = c.id AND r.redeemed IS NULL AND (r.expires IS NULL OR r.expires > ?2) ORDER BY earned, id LIMIT 1) AS next_value
              FROM customers c JOIN businesses b ON b.id = c.business WHERE c.card_hash = ?1 AND c.archived IS NULL AND b.archived IS NULL`,
           )
           .bind(await sha256(secret), new Date().toISOString())
-          .first<{ id: string; phone: string; wa_off: string | null; wa_on: number | null; loan_key: string | null; pet_key: string | null; booking_on: number; booking_key: string | null; vet_on: number; loan_ext_days: number; loan_max_ext: number; appt_at: string | null; appt_extra: string | null; referral_stamps: number; join_code: string | null; name: string; stamps: number; target: number; scan_code: string; balance: number; round_total: number; avg_cap: number; next_value: number | null; program: string; cashback_bp: number; cashback_min: number; currency: string; business_id: string; business: string; reward: string; color: string; reward_mode: string; social: string | null; saved: number; next_expiry: string | null }>()
+          .first<{ id: string; photo: string | null; phone: string; wa_off: string | null; wa_on: number | null; loan_key: string | null; pet_key: string | null; booking_on: number; booking_key: string | null; vet_on: number; loan_ext_days: number; loan_max_ext: number; appt_at: string | null; appt_extra: string | null; referral_stamps: number; join_code: string | null; name: string; stamps: number; target: number; scan_code: string; balance: number; round_total: number; avg_cap: number; next_value: number | null; program: string; cashback_bp: number; cashback_min: number; currency: string; business_id: string; business: string; reward: string; color: string; reward_mode: string; social: string | null; saved: number; next_expiry: string | null }>()
       : null;
   if (!row) return <CardView card={null} secret={secret} googleWallet={false} appleWallet={false} isIOS={false} />;
   const design = await liveDesign(db, { id: row.business_id, name: row.business, reward: row.reward, color: row.color });
@@ -78,6 +79,11 @@ export default async function CardPage({ params }: { params: Promise<{ secret: s
         // The six simpler cards: one line, in the card's language.
         face: isSimple(row.program) ? await simpleFaceFor(db, row.id, cardLang(design)) : null,
         events: row.program === "events",
+        // The entry card: the member's photo and the family on the card (photos open with the card's secret only).
+        entry: row.program === "entry" ? {
+          photo: row.photo ? `/api/entry/photo/${row.photo}?k=${encodeURIComponent(secret)}` : null,
+          members: (await entryMembers(db, row.id)).map((m) => ({ name: m.name, photo: m.photo ? `/api/entry/photo/${m.photo}?k=${encodeURIComponent(secret)}` : null })),
+        } : null,
         library: row.program === "library"
           ? { key: row.loan_key, loans: await openLoans(db, row.id), extDays: row.loan_ext_days, maxExt: row.loan_max_ext }
           : null,

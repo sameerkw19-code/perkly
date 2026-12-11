@@ -504,6 +504,8 @@ export async function POST(request: Request) {
         db.prepare("DELETE FROM rewards WHERE business = ?").bind(businessId),
         db.prepare("DELETE FROM events WHERE business = ?").bind(businessId),
         db.prepare("DELETE FROM special_days WHERE business = ?").bind(businessId),
+        db.prepare("DELETE FROM member_photos WHERE business = ?").bind(businessId),
+        db.prepare("DELETE FROM entry_members WHERE business = ?").bind(businessId),
         db.prepare("DELETE FROM customers WHERE business = ?").bind(businessId),
         log("reset_data", `${before?.customers ?? 0} customers, ${before?.events ?? 0} stamp/reward events deleted`),
       ]);

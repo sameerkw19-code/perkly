@@ -13,7 +13,8 @@ import type { Social } from "../social";
 import { LOANS_MAX, LOAN_DAYS_MAX, addDays, cleanTitle, daysLeft, israelDate, parseRemind, passedLoanStages, validDate } from "../library.ts";
 import { ensureLoanKey, extendLoan, openLoans } from "./loans";
 import { monthAttendance } from "./simple-face";
-import { PASS_LOW, PASS_SIZE_MAX, addMonths, couponState, passUsable, passedDueStages, simpleReminder, type SimpleProgram } from "../programs.ts";
+import { GUESTS_MAX, PASS_LOW, PASS_SIZE_MAX, addMonths, couponState, entryVerdict, passUsable, passedDueStages, simpleReminder, type SimpleProgram } from "../programs.ts";
+import { entryMembers } from "./entry";
 import { STAMPS_AT_ONCE } from "../visits";
 import { GIFT_POINTS_MAX, cleanGiftText, giftMessage, pointsText } from "../gift.ts";
 import { formatMoney } from "../cashback.ts";
@@ -21,9 +22,12 @@ import { liveDesign } from "./designs";
 import { cardLang, textsFor } from "../design";
 
 export type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust: number; reward_mode: "bank" | "block"; reward_expiry_days: number; birthdays: number; social: Social; owner_designs: number; program: Program; cashback_bp: number; cashback_min: number; currency: string; avg_cap: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: string; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number; loan_remind?: string | null; loan_max_books?: number; loan_block_late?: number; hold_days?: number;
-  pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; gift_text?: string | null };
+  pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; gift_text?: string | null;
+  /** The entry card: minutes in which the same card coming in again is flagged (0 = off). */
+  entry_repass?: number };
 export type Customer = { id: string; business: string; name: string; phone: string; stamps: number; target: number; scan_code: string; google_wallet?: string | null; balance: number; round_total: number; appt_at?: string | null; appt_service?: string | null; appt_min?: number | null;
-  pass_left?: number; pass_until?: string | null; due_date?: string | null; due_label?: string | null; due_sent?: string | null; coupon_used?: string | null; last_name?: string | null; birth_date?: string | null; parent?: string | null };
+  pass_left?: number; pass_until?: string | null; due_date?: string | null; due_label?: string | null; due_sent?: string | null; coupon_used?: string | null; last_name?: string | null; birth_date?: string | null; parent?: string | null;
+  guests_left?: number; photo?: string | null };
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -53,6 +57,8 @@ export async function cardState(db: D1Database, c: Customer, mode: Business["rew
   const reader = program === "library" ? await readerExtras(db, c) : undefined;
   // Classes: lessons attended since the 1st of this month (Israel time).
   const monthCount = program === "attendance" ? await monthAttendance(db, c.id) : undefined;
+  // The entry card: the family on the card (with photos) and the last time the card came in.
+  const entry = program === "entry" ? await entryExtras(db, c) : undefined;
   const rewards = saved.n + (mode === "block" && c.stamps >= c.target ? 1 : 0);
   return {
     id: c.id, name: c.name, stamps: c.stamps, target: c.target, rewards, rewardReady: rewards > 0, nextExpiry: saved.nextExpiry, mode, balance: c.balance ?? 0,
@@ -63,7 +69,16 @@ export async function cardState(db: D1Database, c: Customer, mode: Business["rew
     ...(loans ? { loans, lastName: c.last_name ?? null, birthDate: c.birth_date ?? null, parent: c.parent ?? null, ...reader } : {}),
     passLeft: c.pass_left ?? 0, passUntil: c.pass_until ?? null, dueDate: c.due_date ?? null, dueLabel: c.due_label ?? null, couponUsed: c.coupon_used ?? null,
     ...(monthCount !== undefined ? { monthCount } : {}),
+    ...(entry ? { guestsLeft: c.guests_left ?? 0, photo: c.photo ?? null, ...entry } : {}),
   };
+}
+
+async function entryExtras(db: D1Database, c: Customer) {
+  const [members, last] = await Promise.all([
+    entryMembers(db, c.id),
+    db.prepare("SELECT created, delta, note FROM events WHERE customer = ? AND kind = 'enter' ORDER BY created DESC LIMIT 1").bind(c.id).first<{ created: string; delta: number; note: string | null }>(),
+  ]);
+  return { members, lastEntry: last ? { at: last.created, people: last.delta } : null };
 }
 
 /** A reader's reservations and family (the parent, and the children on the parent's phone). */
@@ -121,8 +136,9 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
   const balanceAction = p.action === "purchase" || p.action === "spend" || p.action === "adjust_balance" || p.action === "load";
   // The six simpler cards: which actions each one has.
   const SIMPLE_ACTIONS: Record<string, SimpleProgram[]> = {
-    pass_sell: ["pass"], pass_use: ["pass"], checkin: ["club", "attendance"], service_done: ["service"],
-    due_set: ["service", "attendance"], due_clear: ["service", "attendance"], coupon_use: ["coupon"],
+    pass_sell: ["pass", "entry"], pass_use: ["pass"], checkin: ["club", "attendance"], service_done: ["service"],
+    due_set: ["service", "attendance", "entry"], due_clear: ["service", "attendance", "entry"], coupon_use: ["coupon"],
+    guest_add: ["entry"], enter: ["entry"],
   };
   const simpleAction = typeof p.action === "string" && p.action in SIMPLE_ACTIONS;
   const apptAction = p.action === "appt_set" || p.action === "appt_clear" || p.action === "visit";
@@ -230,6 +246,59 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
         "pass_use", String(left), "busy_retry", low,
       );
     }
+    if (p.action === "guest_add") {
+      // Guest entries sold or given at the desk (a card holds at most GUESTS_MAX).
+      const n = p.count;
+      if (!Number.isInteger(n) || (n as number) < 1 || (n as number) > GUESTS_MAX) return fail("bad_details", 400, `1-${GUESTS_MAX} guest entries`);
+      return apply(
+        db.prepare(`UPDATE customers SET guests_left = MIN(guests_left + ?, ?) WHERE id = ? AND business = ? ${unapplied}`).bind(n, GUESTS_MAX, c.id, business.id, requestId),
+        "guest_add", `+${n}`, "busy_retry",
+      );
+    }
+    if (p.action === "enter") {
+      // The gate: who of the card comes in (the holder, family members) and how many guests.
+      const members = await entryMembers(db, c.id);
+      const picked = Array.isArray(p.members) ? [...new Set(p.members.filter((m): m is string => typeof m === "string"))] : ["self"];
+      if (picked.some((m) => m !== "self" && !members.some((x) => x.id === m))) return fail("bad_details", 400, "Unknown family member");
+      const guests = p.guests === undefined ? 0 : p.guests;
+      if (!Number.isInteger(guests) || (guests as number) < 0 || (guests as number) > GUESTS_MAX) return fail("bad_details", 400, `0-${GUESTS_MAX} guests`);
+      const people = picked.length;
+      const verdict = entryVerdict(c, today, people, guests as number);
+      if (!verdict.ok) return refuse(verdict.reason === "nobody" ? "entry_nobody" : verdict.reason === "not_enough" ? "entry_not_enough" : "entry_not_valid");
+      // The same card a short while ago: asked once more at the gate (a card passed to someone outside).
+      const repass = business.entry_repass ?? 30;
+      if (repass > 0 && p.force !== true && !(await replayed())) {
+        const last = await db.prepare("SELECT created FROM events WHERE customer = ? AND kind = 'enter' ORDER BY created DESC LIMIT 1").bind(c.id).first<{ created: string }>();
+        const ago = last ? Math.floor((Date.parse(now) - Date.parse(last.created)) / 60_000) : null;
+        if (ago !== null && ago < repass) {
+          const fresh = (await db.prepare("SELECT * FROM customers WHERE id = ?").bind(c.id).first<Customer>())!;
+          return json({ error: "entry_again", code: "entry_again", minutes: ago, card: await cardState(db, fresh, business.reward_mode, business.program) }, 409);
+        }
+      }
+      const names = picked.map((m) => (m === "self" ? c!.name : members.find((x) => x.id === m)!.name));
+      const note = [names.join(", "), verdict.useGuests ? `guests ${verdict.useGuests}` : "", verdict.payGuests ? `paid ${verdict.payGuests}` : ""].filter(Boolean).join(" · ").slice(0, 300);
+      const left = (c.pass_left ?? 0) - verdict.useEntries;
+      // Few prepaid entries left (no season): the member's phone says so.
+      const low = verdict.useEntries && left <= PASS_LOW && (c.pass_left ?? 0) > PASS_LOW
+        ? [db.prepare("UPDATE customers SET appt_msg = ?, appt_updated = ? WHERE id = ? AND EXISTS(SELECT 1 FROM events WHERE id = ?)")
+            .bind(simpleReminder("pass", "low", business.currency === "USD" ? "en" : "he", business.name, today, { left }), now, c.id, requestId)]
+        : [];
+      // Entries and guest entries come off only if the card still has them (two gates at once).
+      const r = await db.batch([
+        db.prepare(
+          `UPDATE customers SET pass_left = pass_left - ?1, guests_left = guests_left - ?2
+           WHERE id = ?3 AND business = ?4 AND pass_left >= ?1 AND guests_left >= ?2 ${unapplied.replace("?", "?5")}`,
+        ).bind(verdict.useEntries, verdict.useGuests, c.id, business.id, requestId),
+        db.prepare(
+          `INSERT INTO events(id, customer, actor, kind, delta, created, business, branch, actor_role, stamps_after, note)
+           SELECT ?, ?, ?, 'enter', ?, ?, ?, ?, ?, (SELECT stamps FROM customers WHERE id = ?), ? WHERE changes() = 1`,
+        ).bind(requestId, c.id, user.id, people + (guests as number), now, business.id, branch, role, c.id, note),
+        ...low,
+      ]);
+      if (r[0].meta.changes) return done({ entered: { people, guests, paidGuests: verdict.payGuests, by: verdict.by } });
+      if (await replayed()) return done({ replayed: true });
+      return refuse("busy_retry");
+    }
     if (p.action === "checkin") {
       // A visit (club card) or a lesson (classes): recorded for the history and the reports; attendance counts it this month.
       return apply(
@@ -261,7 +330,7 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
       return apply(
         db.prepare(`UPDATE customers SET due_date = ?, due_label = ?, due_sent = ?, appt_msg = NULL WHERE id = ? AND business = ? ${unapplied}`)
           .bind(p.date, label, passedDueStages(program, p.date as string, new Date(now)).join(",") || null, c.id, business.id, requestId),
-        program === "service" ? "service_set" : "pay_set", `${label ? label + " " : ""}${p.date}`, "busy_retry",
+        program === "service" ? "service_set" : program === "entry" ? "member_set" : "pay_set", `${label ? label + " " : ""}${p.date}`, "busy_retry",
       );
     }
     // due_clear

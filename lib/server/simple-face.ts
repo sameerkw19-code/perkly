@@ -11,11 +11,11 @@ import { kindName } from "../vet.ts";
 export async function simpleFaceFor(db: D1Database, customerId: string, lang: string): Promise<Face | null> {
   const row = await db
     .prepare(
-      `SELECT c.pass_left, c.pass_until, c.balance, c.due_date, c.due_label, c.coupon_used, b.program, b.club_pct, b.coupon_until, b.reward, b.currency, b.vet_on
+      `SELECT c.pass_left, c.pass_until, c.balance, c.due_date, c.due_label, c.coupon_used, c.guests_left, b.program, b.club_pct, b.coupon_until, b.reward, b.currency, b.vet_on
        FROM customers c JOIN businesses b ON b.id = c.business WHERE c.id = ?`,
     )
     .bind(customerId)
-    .first<{ pass_left: number; pass_until: string | null; balance: number; due_date: string | null; due_label: string | null; coupon_used: string | null;
+    .first<{ pass_left: number; pass_until: string | null; balance: number; guests_left: number; due_date: string | null; due_label: string | null; coupon_used: string | null;
       program: string; club_pct: number; coupon_until: string | null; reward: string; currency: string; vet_on: number }>();
   if (!row || !isSimple(row.program)) return null;
   // A vet on the periodic-treatment card with the pet file on: the front shows the nearest thing from the pet file

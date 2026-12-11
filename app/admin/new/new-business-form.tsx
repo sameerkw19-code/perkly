@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { BookOpen, CalendarClock, Check, ClipboardCheck, Crown, Gift, PartyPopper, ShoppingCart, Stamp, Ticket, TicketPercent, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarClock, Check, ClipboardCheck, Crown, DoorOpen, Gift, PartyPopper, ShoppingCart, Stamp, Ticket, TicketPercent, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { post } from "../../../lib/api";
 import { LoyaltyCard } from "../../../components/loyalty-card";
 import { useLang } from "../../../lib/i18n";
@@ -35,6 +35,8 @@ const CARD: Record<Program, CardType> = {
     hint: "בלי חותמות: בכרטיס של הקורא מופיעים הספרים שאצלו ותאריך ההחזרה. תזכורת שבוע לפני, יום לפני וביום ההחזרה, והקורא יכול להאריך מהכרטיס. את ההשאלה רושמים בעמדת העובד." },
   events: { key: "events", icon: PartyPopper, name: "מועדון אירועים", fits: "הפקות, תרבות, הרצאות", line: "האירועים הקרובים שלנו",
     hint: "החברה מפרסמת אירועים עם תאריך, שעה, מקום, מספר מקומות ומחיר. החבר נרשם מהכרטיס (או הצוות רושם אותו), משלם לחברה, והכרטיס מראה את האירוע. הקוד בכרטיס הוא אישור הכניסה: סורקים בכניסה. אירוע מלא: רשימת המתנה. תזכורת יום לפני." },
+  entry: { key: "entry", icon: DoorOpen, name: "כרטיס כניסה / מנוי", fits: "בריכות, חדרי כושר, קאנטרי", line: "מנוי לבריכה",
+    hint: "מנוי עונתי עד תאריך (כניסות ללא הגבלה) או כניסות מראש, כניסות אורח, כמה בני משפחה בכרטיס אחד ותמונה בשער. בכניסה סורקים ורואים מיד אם בתוקף, ומי נכנס. אזהרה כשאותו כרטיס נכנס שוב תוך זמן קצר." },
   attendance: { key: "attendance", icon: ClipboardCheck, name: "נוכחות בחוגים", fits: "חוגים ושיעורים קבועים", line: "נוכחות ותזכורת תשלום",
     hint: "העובד מסמן נוכחות בכל שיעור, וההורה רואה כמה שיעורים היו החודש ומתי התשלום הבא. תזכורת יום לפני התשלום." },
 };
@@ -42,7 +44,7 @@ const CARD: Record<Program, CardType> = {
 // The card types in three groups, in the order the arrow keys move through them.
 const GROUPS: { id: string; title: string; keys: Program[] }[] = [
   { id: "loyal", title: "נאמנות", keys: ["stamps", "cashback", "average", "club"] },
-  { id: "prepaid", title: "תשלום מראש ומתנות", keys: ["pass", "gift", "coupon"] },
+  { id: "prepaid", title: "תשלום מראש ומתנות", keys: ["pass", "entry", "gift", "coupon"] },
   { id: "remind", title: "תזכורות ואירועים", keys: ["appointments", "service", "library", "attendance", "events"] },
 ];
 

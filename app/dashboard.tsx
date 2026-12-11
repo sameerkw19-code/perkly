@@ -1036,7 +1036,7 @@ function EventList({ events, t, lang, currency = "ILS" }: { events: EventRow[]; 
             <small>
               {e.kind === "earn" || e.kind === "spend" || e.kind === "balance_adjust" || (e.kind === "gift" && e.amount) ? <Num>{money(e)}</Num>
                 // The appointments card: what happened, and for a new appointment its day and time.
-                : e.kind === "appt" || e.kind === "appt_cancel" || e.kind === "visit" || e.kind === "loan" || e.kind === "return" || e.kind === "renew" ? <>{t("ev_" + e.kind)}{e.kind === "appt" && e.note ? <> · <bdi>{formatAppt(e.note, lang)}</bdi></> : null}</>
+                : e.kind === "appt" || e.kind === "appt_cancel" || e.kind === "visit" || e.kind === "loan" || e.kind === "return" || e.kind === "renew" || ((e.delta ?? 0) === 0 && e.kind !== "stamp" && e.kind !== "redeem") ? <>{t("ev_" + e.kind)}{e.kind === "appt" && e.note ? <> · <bdi>{formatAppt(e.note, lang)}</bdi></> : null}</>
                 : <>{t("ev_" + e.kind)} <Num>{e.delta > 0 ? "+" + e.delta : e.delta}</Num></>}
               {e.actor_name ? " · " + t("by", { name: e.actor_name }) : ""}
               {e.branch_name ? " · " + e.branch_name : ""}

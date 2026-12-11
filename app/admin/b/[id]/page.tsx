@@ -8,7 +8,7 @@ import { AdminActions, LibraryContract, LibrarySignIn, ExportBusiness, PolarSync
 import { waConfig } from "../../../../lib/server/whatsapp";
 import { pctLabel } from "../../../../lib/cashback";
 
-const SIMPLE_NAMES: Record<string, string> = { pass: "כרטיסייה מראש", gift: "כרטיס מתנה", club: "חבר מועדון", events: "מועדון אירועים", service: "טיפול תקופתי", coupon: "שובר חד־פעמי", attendance: "נוכחות בחוגים" };
+const SIMPLE_NAMES: Record<string, string> = { entry: "כרטיס כניסה / מנוי", pass: "כרטיסייה מראש", gift: "כרטיס מתנה", club: "חבר מועדון", events: "מועדון אירועים", service: "טיפול תקופתי", coupon: "שובר חד־פעמי", attendance: "נוכחות בחוגים" };
 import { env } from "cloudflare:workers";
 import { planOf, TRIAL_DAYS } from "../../../../lib/server/billing";
 import { commitConfigured, trialDaysFor } from "../../../../lib/server/polar";
