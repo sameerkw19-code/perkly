@@ -367,11 +367,11 @@ function LaunchOffer({ text }: { text: { tag: string; text: string; copy: string
 export function PricingPlans({ lang, currency = "ILS", commit: commitOn = false, children }: { lang: Lang; currency?: Currency; commit?: boolean; children?: React.ReactNode }) {
   const c = copyFor(lang, currency).pricing;
   const h = hrefs(lang);
-  const [cycle, setCycle] = useState<"monthly" | "yearly" | "commit">("monthly");
   // The yearly plan isn't sold at the moment (YEARLY_SOLD); the counter kit card is for Israel. The one-year
-  // commitment plan ({$c} a month) is offered where it is set up (Israel).
+  // commitment plan ({$c} a month) is offered where it is set up (Israel), and is the plan shown first there.
   const withYearly = YEARLY_SOLD && kitOffered(currency);
   const withCommit = commitOn && !withYearly;
+  const [cycle, setCycle] = useState<"monthly" | "yearly" | "commit">(withCommit ? "commit" : "monthly");
   const yearly = withYearly && cycle === "yearly";
   const committed = withCommit && cycle === "commit";
   const join = (plan: string) => h.signup + (h.signup.includes("?") ? "&" : "?") + "plan=" + plan;
@@ -391,7 +391,7 @@ export function PricingPlans({ lang, currency = "ILS", commit: commitOn = false,
       </div>}
       {withCommit && <div className="lp-cycle">
         <div className="lp-cycle-switch" role="group" aria-label={c.cycle.label}>
-          {(["monthly", "commit"] as const).map((k) => (
+          {(["commit", "monthly"] as const).map((k) => (
             <button key={k} type="button" aria-pressed={cycle === k} className={cycle === k ? "is-on" : ""} onClick={() => setCycle(k)}>
               {k === "commit" ? c.cycle.commit : c.cycle.noCommit}
             </button>
@@ -427,7 +427,7 @@ export function PricingPlans({ lang, currency = "ILS", commit: commitOn = false,
           <p className="lp-plan-sub">{yearly ? c.yearly.sub : committed ? c.commit.sub : c.sub.monthlySub}</p>
           {/* The early-cancellation terms, before the button that leads to the checkout. */}
           {committed && <p className="lp-plan-cancel">{c.commit.cancel}</p>}
-          <a href={yearly ? join("yearly") : committed ? join("commit") : h.signup} className="lp-btn lp-btn-primary lp-btn-wide">{c.sub.cta}</a>
+          <a href={yearly ? join("yearly") : committed ? join("commit") : withCommit ? join("monthly") : h.signup} className="lp-btn lp-btn-primary lp-btn-wide">{c.sub.cta}</a>
           <p className="lp-plan-trial">{c.sub.note}</p>
           <ul className="lp-list lp-plan-list">
             {c.sub.features.map((f) => <li key={f}><Icon name="check" size={18} stroke={2.6} />{f}</li>)}

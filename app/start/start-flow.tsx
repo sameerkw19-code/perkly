@@ -232,14 +232,15 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
   currency?: Currency;
 }) {
   const region = useRegion();
-  const [plan, setPlan] = useState<"monthly" | "yearly" | "commit">("monthly");
-  // The plans on offer: monthly, and the one-year commitment and the yearly plan where they are sold.
-  const offered = (["monthly", "commit", "yearly"] as const).filter((p) => p === "monthly" || (p === "commit" ? commitOn : yearlyOn));
-  // Coming from a plan on the home page's pricing (?plan=commit or yearly): start on that plan.
+  // Where the one-year commitment ({$c} a month) is sold, it is the plan picked to start with.
+  const [plan, setPlan] = useState<"monthly" | "yearly" | "commit">(commitOn ? "commit" : "monthly");
+  // The plans on offer: the one-year commitment where it is sold, monthly, and the yearly plan where it is sold.
+  const offered = (["commit", "monthly", "yearly"] as const).filter((p) => p === "monthly" || (p === "commit" ? commitOn : yearlyOn));
+  // Coming from a plan on the home page's pricing (?plan=commit, monthly or yearly): start on that plan.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("plan");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the browser after hydration (the server can't see it)
-    if ((q === "yearly" && yearlyOn) || (q === "commit" && commitOn)) setPlan(q);
+    if ((q === "yearly" && yearlyOn) || (q === "commit" && commitOn) || q === "monthly") setPlan(q);
   }, [yearlyOn, commitOn]);
   // Abroad: English only. In Israel: Hebrew, or English when picked.
   const picked = useSyncExternalStore(noSubscribe, region.intl ? () => "en" as Lang : readLang, () => region.lang as Lang);

@@ -761,3 +761,27 @@ details.st-glossary dl { margin: 10px 0 0; }
   .lp-startsteps li > span:last-child { font-size: 15px; }
 }
 .lp-pass-entry { --pb: #0E6E8C; --ps: #CDEFF7; }
+
+/* ---------- Hero: the price, large ---------- */
+.lp-hero-bigprice { display: grid; gap: 6px; }
+.lp-bigprice-row { display: flex; align-items: flex-end; gap: 14px; margin: 4px 0 0; flex-wrap: wrap; }
+.lp-bigprice-row strong { font-family: var(--font-display); font-weight: 900; font-size: clamp(64px, 16vw, 104px); line-height: .9; letter-spacing: -.03em; color: var(--p-strong);
+  background: linear-gradient(135deg, #7558E8, #4B2FC4); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.lp-bigprice-row span { display: grid; gap: 2px; padding-bottom: 8px; font-size: 17px; color: var(--muted); font-weight: 600; }
+.lp-bigprice-row span b { font-size: 22px; color: var(--ink); font-family: var(--font-display); }
+.lp-price-sticker { position: absolute; z-index: 5; inset-block-start: 6%; inset-inline-end: 4%; width: 138px; height: 138px; border-radius: 50%;
+  display: grid; place-content: center; text-align: center; gap: 0; color: #2A1A00; background: radial-gradient(circle at 30% 25%, #FFE58A, #F4C542 62%, #E0A92A);
+  box-shadow: 0 14px 30px -10px rgba(120, 80, 0, .55), inset 0 2px 0 rgba(255,255,255,.6); transform: rotate(-10deg); border: 3px solid #fff; }
+.lp-price-sticker b { font-family: var(--font-display); font-weight: 900; font-size: 40px; line-height: 1; }
+.lp-price-sticker small { font-size: 14px; font-weight: 700; }
+@media (max-width: 760px) {
+  .lp-price-sticker { width: 104px; height: 104px; inset-block-start: 2%; inset-inline-end: 2%; }
+  .lp-price-sticker b { font-size: 30px; }
+  .lp-price-sticker small { font-size: 12px; }
+}
+@media (prefers-reduced-motion: no-preference) { .lp-price-sticker { animation: lp-sticker 5s ease-in-out infinite; } }
+@keyframes lp-sticker { 0%, 100% { transform: rotate(-10deg) translateY(0); } 50% { transform: rotate(-8deg) translateY(-6px); } }
+@media (max-width: 760px) {
+  .lp-hero-bigprice .lp-hero-price { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .lp-hero-bigprice .lp-hero-price > span[aria-hidden="true"] { display: none; }
+}

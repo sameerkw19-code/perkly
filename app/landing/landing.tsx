@@ -21,7 +21,7 @@ function Check() {
   return <Icon name="check" size={18} stroke={2.6} className="lp-check" />;
 }
 
-function HeroScene({ lang }: { lang: Lang }) {
+function HeroScene({ lang, price }: { lang: Lang; price?: { value: string; per: string; lead: string } }) {
   const c = COPY[lang];
   const [cafe, barber, , icecream] = c.examples.list;
   return (
@@ -51,6 +51,14 @@ function HeroScene({ lang }: { lang: Lang }) {
           <div className="lp-floor-shadow" />
         </div>
       </TiltStage>
+      {/* The price, on the picture too (decorative: the same price is written out in the text beside it). */}
+      {price && (
+        <span className="lp-price-sticker" aria-hidden="true">
+          <small>{price.lead}</small>
+          <b>{price.value}</b>
+          <small>{price.per}</small>
+        </span>
+      )}
     </div>
   );
 }
@@ -135,6 +143,8 @@ function DashboardMock({ lang }: { lang: Lang }) {
 export default function Landing({ lang, currency = "ILS" }: { lang: Lang; currency?: Currency }) {
   const c = copyFor(lang, currency);
   const h = hrefs(lang);
+  // The one-year commitment (99 a month in Israel) is the price shown large, where it is sold.
+  const commit = commitConfigured(env, currency);
   return (
     <div className="lp" lang={lang} dir={c.dir}>
       <SiteAnalytics />
@@ -153,14 +163,21 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
                 <a href={h.signup} className="lp-btn lp-btn-primary lp-btn-lg">{c.hero.cta}<Icon name={c.dir === "rtl" ? "arrowLeft" : "arrowRight"} size={20} stroke={2.4} /></a>
                 <a href="#how" className="lp-btn lp-btn-ghost lp-btn-lg">{c.hero.demo}</a>
               </div>
-              <p className="lp-hero-price"><strong>{c.hero.price}</strong><span aria-hidden="true">·</span><span>{c.hero.priceNote}</span></p>
+              {commit ? (
+                <div className="lp-hero-bigprice">
+                  <p className="lp-bigprice-row"><strong className="lp-num">{c.hero.bigPrice}</strong><span><b>{c.hero.bigPer}</b>{c.hero.bigNote}</span></p>
+                  <p className="lp-hero-price"><span>{c.hero.orMonthly}</span><span aria-hidden="true">·</span><span>{c.hero.priceNote}</span></p>
+                </div>
+              ) : (
+                <p className="lp-hero-price"><strong>{c.hero.price}</strong><span aria-hidden="true">·</span><span>{c.hero.priceNote}</span></p>
+              )}
               <ul className="lp-hero-points">
                 {c.hero.points.map((p) => (
                   <li key={p}><Check />{p}</li>
                 ))}
               </ul>
             </div>
-            <HeroScene lang={lang} />
+            <HeroScene lang={lang} price={commit ? { value: c.hero.bigPrice, per: c.hero.stickerPer, lead: c.hero.sticker } : undefined} />
           </div>
         </section>
 
@@ -313,7 +330,7 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
           <div className="lp-wrap">
             <span className="lp-eyebrow">{c.pricing.eyebrow}</span>
             <h2 id="pricing-title" className="lp-h2">{c.pricing.title}</h2>
-            <PricingPlans lang={lang} currency={currency} commit={commitConfigured(env, currency)}>
+            <PricingPlans lang={lang} currency={currency} commit={commit}>
               <article className="lp-price-card lp-price-kit" aria-labelledby="plan-kit">
                 <KitScene lang={lang} />
                 <div className="lp-kit-body">
