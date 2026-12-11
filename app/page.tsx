@@ -44,5 +44,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   if (!managing && memberships.length > 0 && memberships.every((m) => m.program === "travel")) redirect("/travel");
   // Classes and workshops work in Perkly Workshops.
   if (!managing && memberships.length > 0 && memberships.every((m) => m.program === "workshops")) redirect("/workshops");
+  // Event organizers work in Evently.
+  if (!managing && memberships.length > 0 && memberships.every((m) => m.program === "evently")) redirect("/evently");
   return <Dashboard />;
 }

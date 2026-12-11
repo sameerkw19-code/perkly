@@ -55,6 +55,8 @@ export default async function CardPage({ params }: { params: Promise<{ secret: s
   if (!row) return <CardView card={null} secret={secret} googleWallet={false} appleWallet={false} isIOS={false} />;
   // A Perkly Travel passenger: the card's key is its secret, and the trip page shows the card.
   if (row.program === "travel") redirect(`/t/${encodeURIComponent(secret)}`);
+  // An Evently ticket: its own page, with the event, the seat and the code for the door.
+  if (row.program === "evently") redirect(`/tk/${encodeURIComponent(secret)}`);
   const design = await liveDesign(db, { id: row.business_id, name: row.business, reward: row.reward, color: row.color });
   const rewards = row.saved + (row.reward_mode === "block" && row.stamps >= row.target ? 1 : 0);
   // Google Wallet does not run on iPhone, so the Google button is shown only to non-iOS devices.

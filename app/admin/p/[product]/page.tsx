@@ -40,6 +40,13 @@ const NUMBERS: Record<ProductKey, { cols: [string, string, string]; sql: string 
           (SELECT COUNT(*) FROM customers c WHERE c.business = b.id AND c.archived IS NULL AND c.due_date IS NOT NULL AND c.due_date < (SELECT today FROM p)) AS c,
           (SELECT MAX(a.created) FROM ws_attendance a WHERE a.business = b.id) AS last_activity`,
   },
+  evently: {
+    cols: ["אירועים קרובים", "כרטיסים ששולמו ב־30 יום", "הזמנות שממתינות לתשלום"],
+    sql: `(SELECT COUNT(*) FROM evt_events v WHERE v.business = b.id AND v.archived IS NULL AND v.status IN ('draft', 'on_sale', 'closed') AND v.starts_at >= (SELECT now_iso FROM p)) AS a,
+          (SELECT COUNT(*) FROM evt_tickets t JOIN evt_orders o ON o.id = t.order_id WHERE t.business = b.id AND t.status = 'valid' AND o.paid_at >= (SELECT since30 FROM p)) AS b,
+          (SELECT COUNT(*) FROM evt_orders o WHERE o.business = b.id AND o.status = 'reserved') AS c,
+          (SELECT MAX(o.created) FROM evt_orders o WHERE o.business = b.id) AS last_activity`,
+  },
   events: {
     cols: ["אירועים קרובים", "הזמנות מאושרות ב־30 יום", "ממתינים לתשלום"],
     sql: `(SELECT COUNT(*) FROM ev_shows s2 WHERE s2.business = b.id AND s2.canceled IS NULL AND s2.starts_at >= (SELECT now_iso FROM p)) AS a,
