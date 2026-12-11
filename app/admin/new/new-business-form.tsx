@@ -67,21 +67,21 @@ const ERRORS: Record<string, string> = {
 };
 
 /** The details of a business Perkly builds for a client, with a live preview of the starting card. */
-export default function NewBusinessForm() {
+export default function NewBusinessForm({ startProgram }: { startProgram?: "library" | "travel" | "events" } = {}) {
   const { t } = useLang();
   const [kind, setKind] = useState<Kind>("cafe");
   const [name, setName] = useState("");
-  const [reward, setReward] = useState("");
+  const [reward, setReward] = useState(startProgram ? CARD[startProgram].line : "");
   // The card line was filled in by the card type (not typed), so a new card type may replace it.
   const [rewardAuto, setRewardAuto] = useState(true);
   const [target, setTarget] = useState(9);
   const [market, setMarket] = useState<"il" | "intl">("il");
   const [cardLang, setCardLang] = useState<"he" | "en" | "ar">("he");
-  const [program, setProgram] = useState<Program>("stamps");
+  const [program, setProgram] = useState<Program>(startProgram ?? "stamps");
   // Every card type can be in Arabic.
   const arabicOk = true;
   // Until the admin picks a card type, the business kind picks the suggested one.
-  const [picked, setPicked] = useState(false);
+  const [picked, setPicked] = useState(!!startProgram);
   const [pct, setPct] = useState(2);
   const [cbMin, setCbMin] = useState(0);
   // The balance card's line follows the percentage until the admin writes their own.

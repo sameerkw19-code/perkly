@@ -3,6 +3,9 @@ import { Brand } from "../../components/brand";
 
 const TABS = [
   { href: "/admin", label: "סקירה" },
+  { href: "/admin/p/library", label: "ספריות" },
+  { href: "/admin/p/travel", label: "Perkly Travel" },
+  { href: "/admin/p/events", label: "Evently" },
   { href: "/admin/leads", label: "פניות" },
   { href: "/admin/users", label: "משתמשים" },
   { href: "/admin/billing", label: "מנויים וכסף" },
