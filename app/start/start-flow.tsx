@@ -783,9 +783,9 @@ export default function StartFlow({ signedIn, userName, needsCode, business: ini
                 <QrImage text={joinUrl} size={260} label={t.scan} />
                 <span className="st-poster-scan">{t.scan}</span>
               </div>
-            ) : (
+            ) : !billingOn && !business.joinCode ? (
               <p className="su-summary st-noprint">{t.billingOff}</p>
-            )}
+            ) : null}
             {!business.paid && joinUrl && (
               <div className="su-kit st-noprint st-free">
                 <span>{t.freeNote}</span>
