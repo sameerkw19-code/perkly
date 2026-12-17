@@ -8,6 +8,12 @@ import { startDesign, type Kind } from "../../../lib/start-design";
 import { formatMoney } from "../../../lib/cashback";
 import { isSimple, sampleFace, type SimpleProgram } from "../../../lib/programs";
 import { seatText, ticketFace } from "../../../lib/evently";
+import { travelFace, type Trip } from "../../../lib/travel";
+
+/** A made-up trip for the preview of a Perkly Travel card: what a passenger's card shows (the next flight). */
+const SAMPLE_TRIP: Trip = { id: "sample", ref: null, dest: "רומא", out_flight: "LY381", out_from: "TLV", out_to: "FCO", out_date: "2026-06-14", out_time: "07:40",
+  ret_flight: "LY382", ret_from: "FCO", ret_to: "TLV", ret_date: "2026-06-21", ret_time: "13:15", hotel: null, notes: null, file: null };
+const SAMPLE_NOW = new Date("2026-06-01T09:00:00Z");
 
 type Program = "stamps" | "cashback" | "average" | "appointments" | "library" | "travel" | "evently" | SimpleProgram;
 
@@ -235,7 +241,8 @@ export default function NewBusinessForm({ startProgram }: { startProgram?: "libr
           appointment={program === "appointments" ? { text: null } : undefined}
           library={program === "library" ? { next: null, count: 0 } : undefined}
           face={isSimple(program) ? sampleFace(program, cardLang, (m) => formatMoney(m, currency, cardLang), { club_pct: 10, reward })
-            : program === "evently" ? ticketFace({ title: cardLang === "en" ? "Stand-up night" : cardLang === "ar" ? "أمسية ستاند أب" : "ערב סטנדאפ", date: "2026-12-24", time: "21:00" }, seatText(cardLang, cardLang === "en" ? "Hall" : cardLang === "ar" ? "القاعة" : "אולם", { row_label: "C", seat_no: 7 }), "valid", cardLang) : undefined} />
+            : program === "evently" ? ticketFace({ title: cardLang === "en" ? "Stand-up night" : cardLang === "ar" ? "أمسية ستاند أب" : "ערב סטנדאפ", date: "2026-12-24", time: "21:00" }, seatText(cardLang, cardLang === "en" ? "Hall" : cardLang === "ar" ? "القاعة" : "אולם", { row_label: "C", seat_no: 7 }), "valid", cardLang)
+            : program === "travel" ? travelFace(SAMPLE_TRIP, cardLang, SAMPLE_NOW) : undefined} />
       </div>
     </div>
   );
