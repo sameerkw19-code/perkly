@@ -1,5 +1,6 @@
 // Run: npm test
 import { test } from "node:test";
+import * as crm from "../lib/travel-crm.ts";
 import * as evt from "../lib/evently.ts";
 import assert from "node:assert/strict";
 import { validMonthDay, parseBirthday, birthdayFromParts, formatBirthday, upcomingKeys } from "../lib/birthday.ts";
@@ -1658,4 +1659,72 @@ test("Evently: events, sections, rows, prices and the ticket's words", () => {
   const face = evt.ticketFace({ title: "ערב", date: "2026-12-24", time: "21:00" }, "עמידה", "reserved", "he");
   assert.equal(face.sub, "עמידה · ממתין לתשלום");
   for (const l of ["he", "ar", "en"]) assert.equal(Object.keys(evt.evWords(l)).length, Object.keys(evt.evWords("he")).length);
+});
+
+test("Travel client files: IDs, passports, flight numbers, money and the account", () => {
+  assert.ok(crm.validIsraeliId("123456782"));
+  assert.ok(crm.validIsraeliId("000000018"));
+  assert.ok(!crm.validIsraeliId("123456789"));
+  assert.ok(!crm.validIsraeliId("000000000"));
+  assert.ok(!crm.validIsraeliId("12a456782"));
+  const p = crm.cleanPerson({ relation: "child", name: "נועה", name_latin: "noa levi", id_number: "18", passport_no: "ab 12345", passport_country: "isr", passport_expiry: "2030-01-01" });
+  assert.ok(p.ok);
+  assert.equal(p.person.id_number, "000000018");
+  assert.equal(p.person.passport_no, "AB12345");
+  assert.equal(p.person.name_latin, "NOA LEVI");
+  assert.equal(p.person.passport_country, "ISR");
+  assert.ok(!("id_number" in crm.cleanPerson({ relation: "self", name: "דנה" }).person), "no ID field means: leave it as it is");
+  assert.equal(crm.cleanPerson({ relation: "self", name: "דנה", id_number: "" }).person.id_number, null, "an empty ID clears it");
+  assert.equal(crm.cleanPerson({ relation: "self", name: "דנה", id_number: "123456789" }).error, "bad_id");
+  assert.equal(crm.cleanIdent("ly 381"), "LY381");
+  assert.equal(crm.cleanIdent("W6-2812"), "W62812");
+  assert.equal(crm.cleanIdent("LY0081"), "LY81");
+  assert.equal(crm.cleanIdent("12 345"), null);
+  assert.equal(crm.cleanIdent("nope"), null);
+  assert.equal(crm.parseMoney("12,400.50"), 1240050);
+  assert.equal(crm.parseMoney("₪ 900"), 90000);
+  assert.equal(crm.parseMoney(""), null);
+  assert.equal(crm.parseMoney("-5"), "bad");
+  assert.equal(crm.passportWarning("2026-12-01", "2026-12-10", "2026-12-20"), "expired");
+  assert.equal(crm.passportWarning("2027-05-01", "2026-12-10", "2026-12-20"), "short");
+  assert.equal(crm.passportWarning("2027-07-01", "2026-12-10", "2026-12-20"), null);
+  const acc = crm.balanceOf([{ kind: "charge", amount: 1000, voided: null }, { kind: "payment", amount: 400, voided: null }, { kind: "payment", amount: 300, voided: "x" }, { kind: "refund", amount: 100, voided: null }]);
+  assert.deepEqual(acc, { charged: 1000, paid: 300, balance: 700 });
+  assert.equal(crm.cleanLedger({ kind: "payment", amount: "0", date: "2026-12-01" }).error, "bad_amount");
+  assert.equal(crm.cleanLedger({ kind: "charge", amount: "10", date: "2026-12-01", method: "cash" }).row.method, null, "a charge has no payment method");
+});
+
+test("Travel client files: reading flight data and telling what changed", () => {
+  const aero = { flights: [{ fa_flight_id: "X1", status: "Scheduled", scheduled_out: "2026-12-19T05:40:00Z", estimated_out: "2026-12-19T06:30:00Z", scheduled_in: "2026-12-19T09:05:00Z",
+    origin: { code_iata: "TLV", timezone: "Asia/Jerusalem" }, destination: { code_iata: "FCO", timezone: "Europe/Rome" }, gate_origin: "B7", terminal_origin: "3" }] };
+  const s = crm.fromAeroApi(aero, "2026-12-19");
+  assert.equal(s.dep_sched, "2026-12-19 07:40");
+  assert.equal(s.dep_est, "2026-12-19 08:30");
+  assert.equal(s.arr_sched, "2026-12-19 10:05");
+  assert.equal(s.from, "TLV");
+  assert.equal(crm.fromAeroApi(aero, "2026-12-20"), null, "another day's flight isn't this one");
+  const adb = crm.fromAeroDataBox([{ status: "Delayed", departure: { airport: { iata: "TLV", timeZone: "Asia/Jerusalem" }, scheduledTime: { local: "2026-12-19 07:40+02:00", utc: "2026-12-19 05:40Z" }, revisedTime: { local: "2026-12-19 08:10+02:00", utc: "2026-12-19 06:10Z" }, gate: "C2" }, arrival: { airport: { iata: "FCO" } } }], "2026-12-19");
+  assert.equal(adb.status, "delayed");
+  assert.equal(adb.dep_est, "2026-12-19 08:10");
+  assert.equal(adb.dep_utc, "2026-12-19T06:10:00.000Z");
+  const avs = crm.fromAviationstack({ data: [{ flight_date: "2026-12-19", flight_status: "cancelled", departure: { iata: "TLV", scheduled: "2026-12-19T07:40:00+00:00" }, arrival: { iata: "FCO" } }] }, "2026-12-19");
+  assert.equal(avs.status, "canceled");
+  assert.equal(avs.dep_sched, "2026-12-19 07:40");
+  const old = { status: "scheduled", dep_sched: "2026-12-19 07:40", dep_est: "2026-12-19 07:40", dep_gate: null, dep_terminal: "3" };
+  const ch = crm.diffFlight(old, { ...s, status: "delayed" });
+  assert.ok(ch.find((c) => c.kind === "dep_time" && c.tell && c.after === "2026-12-19 08:30"));
+  assert.ok(ch.find((c) => c.kind === "dep_gate" && c.tell));
+  assert.equal(crm.diffFlight(old, { ...s, dep_est: "2026-12-19 07:50", dep_gate: null }).find((c) => c.kind === "dep_time").tell, false, "a 10 minute move is kept, not told");
+  const f = { ident: "LY381", to_code: "FCO", dep_date: "2026-12-19" };
+  assert.equal(crm.changeText(ch.find((c) => c.kind === "dep_time"), f, "רומא", "he"), "LY381 לרומא: שעת היציאה השתנתה ל־08:30 (במקום 07:40).");
+  assert.equal(crm.changeText({ kind: "status", before: "scheduled", after: "canceled", tell: true }, f, "רומא", "en"), "Flight LY381 to רומא is canceled. The agency will get back to you with a solution.");
+  assert.equal(crm.changeText({ kind: "status", before: "scheduled", after: "departed", tell: true }, f, "רומא", "he"), "LY381: המריאה");
+  assert.equal(crm.changeText({ kind: "status", before: "scheduled", after: "departed", tell: false }, f, "רומא", "he"), null);
+  const now = new Date("2026-12-19T00:00:00Z");
+  const base = { status: "scheduled", dep_utc: "2026-12-19T05:40:00Z", dep_date: "2026-12-19", dep_time: null, arr_utc: null, alert: false };
+  assert.equal(crm.nextCheck(base, now).getTime() - now.getTime(), 10 * 60_000, "within 6 hours: every 10 minutes");
+  assert.equal(crm.nextCheck({ ...base, alert: true }, now).getTime() - now.getTime(), 30 * 60_000, "with a push alert: every 30");
+  assert.equal(crm.nextCheck({ ...base, dep_utc: "2026-12-30T05:40:00Z" }, now).getTime() - now.getTime(), 12 * 3_600_000);
+  assert.equal(crm.nextCheck({ ...base, status: "arrived" }, now), null);
+  assert.equal(crm.nextCheck({ ...base, status: "canceled" }, now), null);
 });

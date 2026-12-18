@@ -1,8 +1,10 @@
 "use client";
-// Perkly Travel: the agency's screens. Trips and passengers, messages to a group, scheduled reminders, settings.
-// Built for a computer first (a table, a side panel), and works on a phone.
+// Perkly Travel: the agency's screens. Client files (the family, passports, deals, flights with live data, the
+// account), the flights board, messages to a group, scheduled reminders, settings. Built for a computer first (a
+// table, a side panel), and works on a phone.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { copyText, post, type ApiResult } from "../../lib/api";
+import { post, type ApiResult } from "../../lib/api";
+import { BoardTab, ClientsTab, CrmSetup } from "./clients-desk";
 import { PASSENGERS_MAX, showDate, type Reminder, type TravelFilter, type Trip } from "../../lib/travel";
 
 type Passenger = { id: string; name: string; email: string | null; trip_key: string; trip_sent: string | null; google_wallet: string | null; apple: number };
@@ -26,7 +28,7 @@ type Act = (b: Record<string, unknown>) => Promise<ApiResult>;
 
 const S = {
   he: {
-    trips: "נסיעות", messages: "הודעות", reminders: "תזכורות", settings: "הגדרות", signOut: "יציאה", loading: "טוען...",
+    clients: "לקוחות", board: "לוח טיסות", trips: "נסיעות", messages: "הודעות", reminders: "תזכורות", settings: "הגדרות", signOut: "יציאה", loading: "טוען...",
     newTrip: "נסיעה חדשה", upcoming: "קרובות", past: "שהסתיימו", search: "חיפוש לפי שם, יעד, טיסה או מספר הזמנה",
     noTrips: "עוד אין נסיעות. מוסיפים נסיעה, הנוסעים מקבלים כרטיס לארנק, וכל התזכורות יוצאות לבד.", noMatch: "אין נסיעות שמתאימות לחיפוש.",
     colOut: "יציאה", colDest: "יעד", colFlight: "טיסה", colRet: "חזרה", colPeople: "נוסעים", colCard: "בארנק", colPdf: "PDF", colActions: "",
@@ -56,7 +58,7 @@ const S = {
     } as Record<string, string>,
   },
   ar: {
-    trips: "الرحلات", messages: "الرسائل", reminders: "التذكيرات", settings: "الإعدادات", signOut: "خروج", loading: "جارٍ التحميل...",
+    clients: "العملاء", board: "لوحة الرحلات", trips: "الرحلات", messages: "الرسائل", reminders: "التذكيرات", settings: "الإعدادات", signOut: "خروج", loading: "جارٍ التحميل...",
     newTrip: "رحلة جديدة", upcoming: "القادمة", past: "المنتهية", search: "بحث بالاسم، الوجهة، الرحلة أو رقم الحجز",
     noTrips: "لا توجد رحلات بعد. أضيفوا رحلة، فيحصل المسافرون على بطاقة للمحفظة، وتخرج التذكيرات وحدها.", noMatch: "لا توجد رحلات مطابقة.",
     colOut: "الذهاب", colDest: "الوجهة", colFlight: "الرحلة", colRet: "العودة", colPeople: "المسافرون", colCard: "في المحفظة", colPdf: "PDF", colActions: "",
@@ -79,7 +81,7 @@ const S = {
     phone: "هاتف الوكالة للمسافرين", phoneHint: "يظهر خلف البطاقة وفي صفحة الرحلة.", errors: {"dest_required": "الوجهة ناقصة", "out_date_required": "تاريخ الذهاب ناقص", "bad_out_time": "ساعة الذهاب غير صحيحة (مثلاً 06:15)", "bad_ret_time": "ساعة العودة غير صحيحة", "bad_out_from": "رمز المطار: 3 أحرف (مثلاً TLV)", "bad_out_to": "رمز المطار: 3 أحرف", "bad_ret_from": "رمز المطار: 3 أحرف", "bad_ret_to": "رمز المطار: 3 أحرف", "bad_out_flight": "رقم الرحلة غير صحيح (مثلاً LY 385)", "bad_ret_flight": "رقم الرحلة غير صحيح", "bad_ret_date": "تاريخ العودة غير صحيح", "ret_before_out": "العودة قبل الذهاب", "passengers_required": "يجب مسافر واحد على الأقل", "passenger_name_required": "لكل مسافر اسم", "bad_email": "البريد غير صحيح", "too_many_passengers": "حتى 12 مسافراً في الرحلة", "not_pdf": "ملفات PDF فقط", "too_large": "الملف أكبر من 8MB", "text_required": "النص ناقص", "bad_days": "عدد أيام غير صحيح", "bad_at": "ساعة غير صحيحة", "bad_hours": "من 1 إلى 72 ساعة", "no_recipients": "لا يوجد مسافرون مطابقون", "rate_limited": "عمليات كثيرة، حاولوا بعد دقائق", "mail_off": "البريد غير متصل", "generic": "حدث خطأ، حاولوا مجدداً", "network": "لا اتصال، حاولوا مجدداً"} as Record<string, string>,
   },
   en: {
-    trips: "Trips", messages: "Messages", reminders: "Reminders", settings: "Settings", signOut: "Sign out", loading: "Loading...",
+    clients: "Clients", board: "Flights board", trips: "Trips", messages: "Messages", reminders: "Reminders", settings: "Settings", signOut: "Sign out", loading: "Loading...",
     newTrip: "New trip", upcoming: "Upcoming", past: "Ended", search: "Search by name, destination, flight or booking number",
     noTrips: "No trips yet. Add a trip, the passengers get a wallet card, and the reminders go out by themselves.", noMatch: "No trips match the search.",
     colOut: "Departs", colDest: "Destination", colFlight: "Flight", colRet: "Returns", colPeople: "Passengers", colCard: "In wallet", colPdf: "PDF", colActions: "",
@@ -109,29 +111,23 @@ function err(s: Str, code: string): string {
   return s.errors[code] ?? S.he.errors[code] ?? S.he.errors.generic;
 }
 
-const EMPTY_TRIP = { ref: "", dest: "", out_flight: "", out_from: "TLV", out_to: "", out_date: "", out_time: "", ret_flight: "", ret_from: "", ret_to: "TLV", ret_date: "", ret_time: "", hotel: "", notes: "" };
-type TripForm = typeof EMPTY_TRIP;
-type PForm = { id?: string; name: string; email: string; key?: string };
-
 export default function TravelDesk({ business }: { business: string | null }) {
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState("");
-  const [tab, setTab] = useState<"trips" | "messages" | "reminders" | "settings">("trips");
-  const [when, setWhen] = useState<"upcoming" | "past">("upcoming");
-  const [editing, setEditing] = useState<TripRow | "new" | null>(null);
+  const [tab, setTab] = useState<"clients" | "board" | "messages" | "reminders" | "settings">("clients");
   const [notice, setNotice] = useState("");
-  const [q, setQ] = useState("");
   const lang: Lang = data?.agency.lang === "ar" ? "ar" : data?.agency.lang === "en" ? "en" : "he";
   const s = S[lang];
 
-  const load = useCallback(async (w: "upcoming" | "past" = when) => {
-    const params = new URLSearchParams({ when: w });
+  // The agency, its trips (for messages to a group), reminders and settings.
+  const load = useCallback(async () => {
+    const params = new URLSearchParams({ when: "upcoming" });
     if (business) params.set("business", business);
     const r = await fetch(`/api/travel?${params}`, { credentials: "same-origin" });
     if (r.status === 401) { window.location.href = "/travel/login"; return; }
     if (!r.ok) { setFailed(((await r.json().catch(() => null)) as { code?: string } | null)?.code ?? "generic"); return; }
     setData(await r.json());
-  }, [business, when]);
+  }, [business]);
 
   useEffect(() => {
     let stop = false;
@@ -147,17 +143,9 @@ export default function TravelDesk({ business }: { business: string | null }) {
 
   const act = useCallback(async (body: Record<string, unknown>) => post("/api/travel", { business: data?.agency.id, ...body }), [data?.agency.id]);
 
-  const shown = useMemo(() => {
-    if (!data) return [];
-    const term = q.trim().toLowerCase();
-    if (!term) return data.trips;
-    return data.trips.filter((t) => [t.dest, t.ref, t.out_flight, t.ret_flight, ...t.passengers.map((p) => p.name)].some((v) => (v ?? "").toLowerCase().includes(term)));
-  }, [data, q]);
-
   if (failed) return <main className="trv trv-center"><p>{failed === "no_agency" ? "אין כאן סוכנות. אם זו טעות, כתבו לנו." : S.he.errors.generic}</p></main>;
   if (!data) return <main className="trv trv-center" aria-busy="true"><p>{S.he.loading}</p></main>;
   const dir = lang === "en" ? "ltr" : "rtl";
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
 
   return (
     <div className="trv" dir={dir} lang={lang}>
@@ -174,203 +162,31 @@ export default function TravelDesk({ business }: { business: string | null }) {
           <button className="trv-link" onClick={async () => { await post("/api/auth", { action: "logout" }); window.location.href = "/travel/login"; }}>{s.signOut}</button>
         </div>
         <nav className="trv-tabs" aria-label={data.agency.name}>
-          {(["trips", "messages", "reminders", "settings"] as const).map((k) => (
-            <button key={k} type="button" aria-current={tab === k ? "page" : undefined} className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{s[k]}</button>
+          {(["clients", "board", "messages", "reminders", "settings"] as const).map((k) => (
+            <button key={k} type="button" aria-current={tab === k ? "page" : undefined} className={tab === k ? "is-on" : ""} onClick={() => {
+              // The clients tab always opens the list, even when a client's file was open.
+              if (k === "clients" && window.location.hash) {
+                window.history.pushState(null, "", window.location.pathname + window.location.search);
+                window.dispatchEvent(new HashChangeEvent("hashchange"));
+              }
+              setTab(k);
+            }}>{s[k]}</button>
           ))}
         </nav>
       </header>
       {notice && <p className="trv-toast" role="status">{notice}</p>}
       <main id="main" className="trv-main">
-        {tab === "trips" && (
-          <section aria-labelledby="trv-trips-title">
-            <div className="trv-toolbar">
-              <h1 id="trv-trips-title">{s.trips}</h1>
-              <div className="trv-seg" role="group">
-                {(["upcoming", "past"] as const).map((w) => (
-                  <button key={w} type="button" aria-pressed={when === w} className={when === w ? "is-on" : ""} onClick={() => { setWhen(w); load(w); }}>{s[w]}</button>
-                ))}
-              </div>
-              <input className="trv-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={s.search} aria-label={s.search} />
-              <button className="trv-btn" type="button" onClick={() => setEditing("new")}>+ {s.newTrip}</button>
-            </div>
-            {!data.trips.length ? <p className="trv-empty">{s.noTrips}</p> : !shown.length ? <p className="trv-empty">{s.noMatch}</p> : (
-              <div className="trv-table-wrap">
-                <table className="trv-table">
-                  <thead><tr><th>{s.colOut}</th><th>{s.colDest}</th><th>{s.colFlight}</th><th>{s.colRet}</th><th>{s.colPeople}</th><th>{s.colCard}</th><th>{s.colPdf}</th><th><span className="trv-sr">{s.edit}</span></th></tr></thead>
-                  <tbody>
-                    {shown.map((t) => {
-                      const inWallet = t.passengers.filter((p) => p.apple || p.google_wallet).length;
-                      return (
-                        <tr key={t.id}>
-                          <td className="trv-num">{showDate(t.out_date)}{t.out_time ? ` · ${t.out_time}` : ""}</td>
-                          <td><b>{t.dest}</b>{t.ref && <small className="trv-sub">{t.ref}</small>}</td>
-                          <td className="trv-num">{t.out_flight ?? "—"}{t.out_from && t.out_to ? <small className="trv-sub">{t.out_from} → {t.out_to}</small> : null}</td>
-                          <td className="trv-num">{t.ret_date ? `${showDate(t.ret_date)}${t.ret_time ? ` · ${t.ret_time}` : ""}` : "—"}{t.ret_flight && <small className="trv-sub">{t.ret_flight}</small>}</td>
-                          <td>{t.passengers.map((p) => p.name).join(", ")}</td>
-                          <td className="trv-num">{inWallet}/{t.passengers.length}</td>
-                          <td>{t.file_name ? "✓" : "—"}</td>
-                          <td className="trv-row-acts"><button className="trv-btn-soft" type="button" onClick={() => setEditing(t)}>{s.edit}</button></td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        )}
+        {tab === "clients" && <ClientsTab business={data.agency.id} lang={lang} notify={setNotice} />}
+        {tab === "board" && <BoardTab business={data.agency.id} lang={lang} onOpen={(c) => { window.history.pushState(null, "", `#client-${c}`); setTab("clients"); }} />}
         {tab === "messages" && <MessagesTab s={s} data={data} act={act} onSent={(m) => { setNotice(m); load(); }} />}
         {tab === "reminders" && <RemindersTab s={s} data={data} act={act} reload={() => load()} notify={setNotice} />}
-        {tab === "settings" && <SettingsTab s={s} data={data} act={act} notify={setNotice} reload={() => load()} />}
-      </main>
-      {editing && (
-        <TripEditor s={s} trip={editing === "new" ? null : editing} agency={data.agency} mail={data.mail} origin={origin} act={act}
-          onClose={() => setEditing(null)} onSaved={(m) => { setNotice(m); load(); }} />
-      )}
-    </div>
-  );
-}
-
-function TripEditor({ s, trip, agency, mail, origin, act, onClose, onSaved }: {
-  s: Str; trip: TripRow | null; agency: Data["agency"]; mail: boolean; origin: string;
-  act: Act; onClose: () => void; onSaved: (m: string) => void;
-}) {
-  const [f, setF] = useState<TripForm>(() => trip ? Object.fromEntries(Object.keys(EMPTY_TRIP).map((k) => [k, (trip as unknown as Record<string, string | null>)[k] ?? ""])) as TripForm : { ...EMPTY_TRIP });
-  const [people, setPeople] = useState<PForm[]>(() => trip ? trip.passengers.map((p) => ({ id: p.id, name: p.name, email: p.email ?? "", key: p.trip_key })) : [{ name: "", email: "" }]);
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [confirmDel, setConfirmDel] = useState(false);
-  const [info, setInfo] = useState("");
-  const set = (k: keyof TripForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  async function upload(id: string): Promise<string | null> {
-    if (!file) return null;
-    if (file.size > 8 * 1024 * 1024) return "too_large";
-    const params = new URLSearchParams({ business: agency.id, trip: id, name: file.name });
-    const r = await fetch(`/api/travel/file?${params}`, { method: "POST", body: file, headers: { "Content-Type": "application/pdf" }, credentials: "same-origin" }).catch(() => null);
-    if (!r) return "network";
-    if (!r.ok) return ((await r.json().catch(() => null)) as { code?: string } | null)?.code ?? "generic";
-    return null;
-  }
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    const r = await act({ action: "save_trip", id: trip?.id, trip: f, passengers: people.map((p) => ({ id: p.id, name: p.name, email: p.email })) });
-    if (!r.ok) { setError(err(s, r.code)); setBusy(false); return; }
-    const up = await upload(r.data.id);
-    setBusy(false);
-    if (up) { setError(err(s, up)); return; }
-    onSaved(s.saved);
-    onClose();
-  }
-
-  async function removePdf() {
-    if (!trip) return;
-    await fetch(`/api/travel/file?${new URLSearchParams({ business: agency.id, trip: trip.id })}`, { method: "DELETE", credentials: "same-origin" });
-    onSaved(s.saved);
-    onClose();
-  }
-
-  async function sendLinks() {
-    if (!trip) return;
-    setBusy(true);
-    const r = await act({ action: "send_links", id: trip.id });
-    setBusy(false);
-    setInfo(r.ok ? s.mailDone(r.data.sent, r.data.noEmail) : err(s, r.code));
-  }
-
-  const links = trip ? trip.passengers.map((p) => `${p.name}: ${origin}/t/${p.trip_key}`).join("\n") : "";
-
-  return (
-    <div className="trv-panel-back" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <form className="trv-panel" role="dialog" aria-modal="true" aria-labelledby="trv-edit-title" onSubmit={save}>
-        <div className="trv-panel-head">
-          <h2 id="trv-edit-title">{trip ? `${s.trip}: ${trip.dest}` : s.newTrip}</h2>
-          <button type="button" className="trv-x" onClick={onClose} aria-label={s.cancel}>×</button>
-        </div>
-        <div className="trv-grid">
-          <label className="trv-span2">{s.dest}<input value={f.dest} onChange={set("dest")} required maxLength={60} /></label>
-          <label>{s.ref}<input value={f.ref} onChange={set("ref")} maxLength={40} /></label>
-        </div>
-        <fieldset className="trv-fs">
-          <legend>{s.outTitle}</legend>
-          <div className="trv-grid trv-grid-5">
-            <label>{s.flight}<input value={f.out_flight} onChange={set("out_flight")} placeholder="LY 385" dir="ltr" maxLength={10} /></label>
-            <label>{s.from}<input value={f.out_from} onChange={set("out_from")} placeholder="TLV" dir="ltr" maxLength={3} /></label>
-            <label>{s.to}<input value={f.out_to} onChange={set("out_to")} placeholder="FCO" dir="ltr" maxLength={3} /></label>
-            <label>{s.date}<input type="date" value={f.out_date} onChange={set("out_date")} required /></label>
-            <label>{s.time}<input type="time" value={f.out_time} onChange={set("out_time")} /></label>
-          </div>
-        </fieldset>
-        <fieldset className="trv-fs">
-          <legend>{s.retTitle}</legend>
-          <div className="trv-grid trv-grid-5">
-            <label>{s.flight}<input value={f.ret_flight} onChange={set("ret_flight")} placeholder="LY 386" dir="ltr" maxLength={10} /></label>
-            <label>{s.from}<input value={f.ret_from} onChange={set("ret_from")} placeholder="FCO" dir="ltr" maxLength={3} /></label>
-            <label>{s.to}<input value={f.ret_to} onChange={set("ret_to")} placeholder="TLV" dir="ltr" maxLength={3} /></label>
-            <label>{s.date}<input type="date" value={f.ret_date} onChange={set("ret_date")} /></label>
-            <label>{s.time}<input type="time" value={f.ret_time} onChange={set("ret_time")} /></label>
-          </div>
-        </fieldset>
-        <div className="trv-grid">
-          <label className="trv-span3">{s.hotel}<input value={f.hotel} onChange={set("hotel")} maxLength={120} /></label>
-          <label className="trv-span3">{s.notes}<textarea value={f.notes} onChange={set("notes")} maxLength={600} rows={2} /></label>
-        </div>
-        <fieldset className="trv-fs">
-          <legend>{s.passengers}</legend>
-          <ul className="trv-people">
-            {people.map((p, i) => (
-              <li key={p.id ?? `new-${i}`}>
-                <label>{s.passenger}<input value={p.name} onChange={(e) => setPeople(people.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} maxLength={60} required={i === 0} /></label>
-                <label>{s.email}<input type="email" value={p.email} onChange={(e) => setPeople(people.map((x, j) => j === i ? { ...x, email: e.target.value } : x))} dir="ltr" maxLength={200} /></label>
-                <div className="trv-person-acts">
-                  {p.key && <a className="trv-link" href={`/t/${p.key}`} target="_blank" rel="noreferrer">{s.openCard}</a>}
-                  {p.key && <button type="button" className="trv-link" onClick={async () => setInfo((await copyText(`${origin}/t/${p.key}`)) ? s.copied : "")}>{s.link}</button>}
-                  {people.length > 1 && <button type="button" className="trv-link trv-danger" onClick={() => setPeople(people.filter((_, j) => j !== i))}>{s.remove}</button>}
-                </div>
-              </li>
-            ))}
-          </ul>
-          {people.length < PASSENGERS_MAX && <button type="button" className="trv-btn-soft" onClick={() => setPeople([...people, { name: "", email: "" }])}>+ {s.addPassenger}</button>}
-        </fieldset>
-        <fieldset className="trv-fs">
-          <legend>{s.pdf}</legend>
-          {trip?.file_name && !file && <p className="trv-file">📄 {trip.file_name} <button type="button" className="trv-link trv-danger" onClick={removePdf}>{s.pdfRemove}</button></p>}
-          <label className="trv-file-pick">{s.pdfPick}<input type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
-          {file && <p className="trv-file">📄 {file.name} · {s.pdfAfterSave}</p>}
-          <small className="trv-hint">{s.pdfHint}</small>
-        </fieldset>
-        {trip && (
-          <div className="trv-send">
-            <button type="button" className="trv-btn-soft" disabled={busy || !mail} onClick={sendLinks}>{s.sendMail}</button>
-            <button type="button" className="trv-btn-soft" onClick={async () => setInfo((await copyText(links)) ? s.copied : "")}>{s.copyLinks}</button>
-            <a className="trv-btn-soft" href={`https://wa.me/?text=${encodeURIComponent(`${agency.name}: ${trip.dest}\n${links}`)}`} target="_blank" rel="noreferrer">{s.whatsapp}</a>
-            {!mail && <small className="trv-hint">{s.mailOff}</small>}
+        {tab === "settings" && (
+          <div className="trc-settings">
+            <SettingsTab s={s} data={data} act={act} notify={setNotice} reload={() => load()} />
+            <CrmSetup business={data.agency.id} lang={lang} owner={data.role === "owner"} notify={setNotice} />
           </div>
         )}
-        {info && <p className="trv-info" role="status">{info}</p>}
-        {error && <p className="trv-error" role="alert">{error}</p>}
-        <div className="trv-panel-foot">
-          <button className="trv-btn" disabled={busy}>{busy ? s.saving : s.save}</button>
-          <button type="button" className="trv-btn-soft" onClick={onClose}>{s.cancel}</button>
-          {trip && !confirmDel && <button type="button" className="trv-link trv-danger trv-push" onClick={() => setConfirmDel(true)}>{s.deleteTrip}</button>}
-          {trip && confirmDel && (
-            <span className="trv-push trv-confirm">{s.confirmDelete}
-              <button type="button" className="trv-btn trv-btn-danger" onClick={async () => { const r = await act({ action: "remove_trip", id: trip.id }); if (r.ok) { onSaved(s.saved); onClose(); } }}>{s.yesDelete}</button>
-            </span>
-          )}
-        </div>
-      </form>
+      </main>
     </div>
   );
 }

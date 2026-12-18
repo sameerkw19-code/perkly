@@ -4,7 +4,8 @@ import { getD1 } from "../../../db";
 import { appleConfig } from "../../../lib/server/apple-wallet";
 import { walletConfig } from "../../../lib/server/google-wallet";
 import { liveDesign } from "../../../lib/server/designs";
-import { cardByKey } from "../../../lib/server/travel";
+import { cardByKey, cardDepDate, cardDepTime, currentFlight } from "../../../lib/server/travel";
+import { crmWords } from "../../../lib/travel-crm";
 import { currentLeg, legs, showDate, travelWords, type Leg } from "../../../lib/travel";
 import "./trip.css";
 
@@ -76,6 +77,21 @@ export default async function TripPage({ params }: { params: Promise<{ key: stri
         </div>
         <div className="trp-body">
           {flightRow(leg)}
+          {card.flights.length > 0 && (() => {
+            const crm = crmWords(lang);
+            const cur = currentFlight(card.flights, now);
+            return (
+              <ul className="trp-flights" aria-label={crm.flightStatus}>
+                {card.flights.map((f) => (
+                  <li key={f.id} className={`trp-fl is-${f.status}${cur?.id === f.id ? " is-current" : ""}`}>
+                    <span className="trp-num"><b>{f.ident}</b> {f.from_code && f.to_code ? `${f.from_code} → ${f.to_code}` : ""}</span>
+                    <span className="trp-num">{showDate(cardDepDate(f))}{cardDepTime(f) ? ` · ${cardDepTime(f)}` : ""}{f.dep_est && f.dep_sched && f.dep_est !== f.dep_sched && !f.dep_act ? <s> {f.dep_sched.slice(11, 16)}</s> : null}</span>
+                    <span className="trp-fl-status">{crm.status[f.status] ?? ""}{f.dep_terminal ? ` · ${crm.terminal} ${f.dep_terminal}` : ""}{f.dep_gate ? ` · ${crm.gate} ${f.dep_gate}` : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            );
+          })()}
           {ret && leg.kind === "out" && <div className="trp-next"><span>{w.ret}</span><b className="trp-num">{showDate(ret.date)}{ret.time ? ` · ${ret.time}` : ""}{ret.flight ? ` · ${ret.flight}` : ""}</b></div>}
           {leg.kind === "ret" && <div className="trp-next"><span>{w.out}</span><b className="trp-num">{showDate(out.date)}{out.flight ? ` · ${out.flight}` : ""}</b></div>}
           {trip.hotel && <div className="trp-next"><span>{w.hotel}</span><b>{trip.hotel}</b></div>}

@@ -11,6 +11,7 @@ import {
   cleanReminder, currentLeg, defaultReminders, fillTravelText, FILE_KEEP_DAYS, legs, legTime, reminderTime, REMINDER_WINDOW_MS, showDate,
   travelFace, travelWords, tripEnd, tripMatches, type PassengerInput, type Reminder, type TravelFilter, type Trip, type TripInput,
 } from "../travel";
+import { crmWords } from "../travel-crm";
 
 export type Agency = { id: string; name: string; color: string; reward: string; travel_phone: string | null };
 
@@ -157,27 +158,66 @@ export async function readFile(db: D1Database, file: string): Promise<{ name: st
 
 // ---- The passenger's side ----
 
-export type TravelCard = { passenger: { id: string; name: string; business: string; scan_code: string }; trip: Trip; agency: Agency; lang: string };
+/** A flight of the passenger, with what the flight data says now (client files only). */
+export type CardFlight = {
+  id: string; leg: string; ident: string; dep_date: string; dep_time: string | null; from_code: string | null; to_code: string | null; arr_date: string | null; arr_time: string | null;
+  status: string; dep_sched: string | null; dep_est: string | null; dep_act: string | null; arr_sched: string | null; arr_est: string | null; arr_act: string | null; dep_utc: string | null;
+  dep_terminal: string | null; dep_gate: string | null; arr_terminal: string | null; arr_gate: string | null; baggage: string | null;
+};
+
+export type TravelCard = { passenger: { id: string; name: string; business: string; scan_code: string }; trip: Trip; agency: Agency; lang: string; flights: CardFlight[] };
+
+/** A flight's departure as the card shows it: the best time known now (actual, estimated, scheduled, typed). */
+export const cardDepTime = (f: CardFlight) => (f.dep_act ?? f.dep_est ?? f.dep_sched)?.slice(11, 16) ?? f.dep_time;
+export const cardDepDate = (f: CardFlight) => (f.dep_act ?? f.dep_est ?? f.dep_sched)?.slice(0, 10) ?? f.dep_date;
+
+/** The flight the card shows now: the first one that hasn't left more than three hours ago (else the last). */
+export function currentFlight(flights: CardFlight[], now: Date): CardFlight | null {
+  if (!flights.length) return null;
+  for (const f of flights) {
+    if (f.status === "canceled") continue;
+    const left = f.dep_utc ? Date.parse(f.dep_utc) : Date.parse(`${f.dep_date}T${f.dep_time ?? "12:00"}:00Z`) - 2 * 3_600_000;
+    if (now.getTime() < left + 3 * 3_600_000) return f;
+  }
+  return flights[flights.length - 1];
+}
 
 /** The passenger's card by their key (the trip page, the PDF and the wallet passes). */
 export async function cardByKey(db: D1Database, key: string): Promise<TravelCard | null> {
   if (!key || key.length > 100) return null;
   const c = await db
-    .prepare("SELECT c.id, c.name, c.business, c.scan_code, c.trip FROM customers c JOIN businesses b ON b.id = c.business WHERE c.trip_key = ? AND c.archived IS NULL AND b.archived IS NULL AND b.program = 'travel'")
+    .prepare("SELECT c.id, c.name, c.business, c.scan_code, c.trip, c.trv_person FROM customers c JOIN businesses b ON b.id = c.business WHERE c.trip_key = ? AND c.archived IS NULL AND b.archived IS NULL AND b.program = 'travel'")
     .bind(key)
-    .first<{ id: string; name: string; business: string; scan_code: string; trip: string }>();
+    .first<{ id: string; name: string; business: string; scan_code: string; trip: string; trv_person: string | null }>();
   return c ? cardOf(db, c) : null;
 }
 
 export async function cardByCustomer(db: D1Database, customerId: string): Promise<TravelCard | null> {
-  const c = await db.prepare("SELECT id, name, business, scan_code, trip FROM customers WHERE id = ? AND archived IS NULL AND trip IS NOT NULL").bind(customerId).first<{ id: string; name: string; business: string; scan_code: string; trip: string }>();
+  const c = await db.prepare("SELECT id, name, business, scan_code, trip, trv_person FROM customers WHERE id = ? AND archived IS NULL AND trip IS NOT NULL").bind(customerId).first<{ id: string; name: string; business: string; scan_code: string; trip: string; trv_person: string | null }>();
   return c ? cardOf(db, c) : null;
 }
 
-async function cardOf(db: D1Database, c: { id: string; name: string; business: string; scan_code: string; trip: string }): Promise<TravelCard | null> {
+async function cardOf(db: D1Database, c: { id: string; name: string; business: string; scan_code: string; trip: string; trv_person: string | null }): Promise<TravelCard | null> {
   const [trip, agency] = await Promise.all([tripById(db, c.business, c.trip), agencyById(db, c.business)]);
   if (!trip || !agency) return null;
-  return { passenger: { id: c.id, name: c.name, business: c.business, scan_code: c.scan_code }, trip, agency, lang: await agencyLang(db, agency) };
+  // A traveler of a client file: their own flights, with the live data, make the trip they see.
+  const flights = c.trv_person
+    ? (await db.prepare(
+      `SELECT f.id, f.leg, f.ident, f.dep_date, f.dep_time, f.from_code, f.to_code, f.arr_date, f.arr_time, f.status, f.dep_sched, f.dep_est, f.dep_act, f.arr_sched, f.arr_est, f.arr_act, f.dep_utc,
+         f.dep_terminal, f.dep_gate, f.arr_terminal, f.arr_gate, f.baggage
+       FROM trv_flights f JOIN trv_flight_people fp ON fp.flight = f.id WHERE fp.person = ? AND f.trip = ? AND f.archived IS NULL ORDER BY f.dep_date, COALESCE(f.dep_time, '99:99')`,
+    ).bind(c.trv_person, c.trip).all<CardFlight>()).results ?? []
+    : [];
+  let view = trip;
+  if (flights.length) {
+    const out = flights.find((f) => f.leg !== "ret") ?? flights[0];
+    const ret = [...flights].reverse().find((f) => f.leg === "ret") ?? null;
+    view = {
+      ...trip, out_flight: out.ident, out_from: out.from_code, out_to: out.to_code, out_date: cardDepDate(out), out_time: cardDepTime(out),
+      ret_flight: ret?.ident ?? null, ret_from: ret?.from_code ?? null, ret_to: ret?.to_code ?? null, ret_date: ret ? cardDepDate(ret) : null, ret_time: ret ? cardDepTime(ret) : null,
+    };
+  }
+  return { passenger: { id: c.id, name: c.name, business: c.business, scan_code: c.scan_code }, trip: view, agency, lang: await agencyLang(db, agency), flights };
 }
 
 /** The passenger's key (for building links from a customer id: the pass, the Google links). */
@@ -191,8 +231,17 @@ export async function travelGoogle(db: D1Database, customerId: string, origin?: 
   if (!card) return {};
   const key = await keyOf(db, customerId);
   const w = travelWords(card.lang);
+  const now = new Date();
+  const cur = currentFlight(card.flights, now);
+  const face = travelFace(card.trip, card.lang, now);
+  if (cur) {
+    const crm = crmWords(card.lang);
+    face.label = `${cur.leg === "ret" ? w.ret : w.out}${cur.status !== "scheduled" && cur.status !== "unknown" ? " · " + crm.status[cur.status] : ""}`;
+    face.value = `${showDate(cardDepDate(cur))}${cardDepTime(cur) ? ` · ${cardDepTime(cur)}` : ""}`;
+    face.sub = [cur.ident, cur.from_code && cur.to_code ? `${cur.from_code} → ${cur.to_code}` : null, cur.dep_gate ? `${crm.gate} ${cur.dep_gate}` : null].filter(Boolean).join(" · ");
+  }
   return {
-    face: travelFace(card.trip, card.lang, new Date()),
+    face,
     extraLinks: origin && key ? [{ id: "trip", uri: `${origin}/t/${key}`, description: w.details }] : [],
   };
 }
@@ -365,8 +414,16 @@ export async function travelApple(db: D1Database, customerId: string, origin: st
   // Wallet spaces out the letters of a label on the front, which breaks Arabic words: no labels there in Arabic.
   const lab = (s: string) => (ar ? {} : { label: s });
   const now = new Date();
-  const leg = currentLeg(t, now);
+  const cur = currentFlight(card.flights, now);
+  const leg = cur
+    ? { kind: cur.leg === "ret" ? ("ret" as const) : ("out" as const), flight: cur.ident, from: cur.from_code, to: cur.to_code, date: cardDepDate(cur), time: cardDepTime(cur) }
+    : currentLeg(t, now);
   const [out, ret] = legs(t);
+  const crm = crmWords(card.lang);
+  // What the flight data says, when it says something worth seeing on the front.
+  const live = cur && (cur.status !== "scheduled" && cur.status !== "unknown" || cur.dep_gate || cur.dep_terminal)
+    ? [cur.status !== "scheduled" && cur.status !== "unknown" ? crm.status[cur.status] : null, cur.dep_terminal ? `${crm.terminal} ${cur.dep_terminal}` : null, cur.dep_gate ? `${crm.gate} ${cur.dep_gate}` : null].filter(Boolean).join(" · ")
+    : null;
   const at = legTime(leg);
   const page = key ? `${origin}/t/${key}` : origin;
   const when = (l: typeof leg) => `${showDate(l.date)}${l.time ? ` · ${l.time}` : ""}`;
@@ -392,6 +449,7 @@ export async function travelApple(db: D1Database, customerId: string, origin: st
         { key: "flight", ...lab(w.flight), value: leg.flight ?? "—", changeMessage: `${w.flight}: %@`, textAlignment: "PKTextAlignmentRight" },
       ],
       auxiliaryFields: [
+        ...(live ? [{ key: "live", ...lab(crm.flightStatus), value: live, changeMessage: "%@" }] : []),
         ...(leg.kind === "out" && ret ? [{ key: "back", ...lab(w.ret), value: when(ret) }] : []),
         ...(t.hotel ? [{ key: "hotel", ...lab(w.hotel), value: t.hotel.slice(0, 40) }] : []),
       ],
@@ -399,8 +457,9 @@ export async function travelApple(db: D1Database, customerId: string, origin: st
         ...(recent ? [{ key: "message", label: w.trip, value: recent, changeMessage: "%@" }] : []),
         link("trip", w.details, page),
         ...(card.agency.travel_phone ? [{ key: "phone", label: w.phone, value: card.agency.travel_phone }] : []),
-        { key: "out", label: w.out, value: flightLine(out) },
-        ...(ret ? [{ key: "ret", label: w.ret, value: flightLine(ret) }] : []),
+        ...(card.flights.length > 2
+          ? card.flights.map((f, i) => ({ key: `f${i}`, label: f.leg === "ret" ? w.ret : w.out, value: [f.ident, f.from_code && f.to_code ? `${f.from_code} → ${f.to_code}` : null, `${showDate(cardDepDate(f))}${cardDepTime(f) ? ` · ${cardDepTime(f)}` : ""}`].filter(Boolean).join(" · ") }))
+          : [{ key: "out", label: w.out, value: flightLine(out) }, ...(ret ? [{ key: "ret", label: w.ret, value: flightLine(ret) }] : [])]),
         ...(t.hotel ? [{ key: "hotelBack", label: w.hotel, value: t.hotel }] : []),
         ...(t.notes ? [{ key: "notes", label: w.trip, value: t.notes }] : []),
         { key: "about", label: card.agency.name, value: "Perkly Travel" },
