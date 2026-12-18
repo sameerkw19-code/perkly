@@ -381,6 +381,13 @@ export async function runScheduled(db: D1Database, env: Env, now = new Date()): 
     await t.runTravelReminders(db, env as unknown as MailEnv, now);
     await t.purgeTravelFiles(db, now);
   }).catch((e) => console.error("travel reminders failed:", e));
+  // Perkly Travel client files: flights whose time to look again came (live flight data, telling travelers of changes),
+  // and passport photos whose time came.
+  await import("./travel-crm").then(async (t) => {
+    const crmEnv = env as unknown as import("./travel-crm").CrmEnv & { PUBLIC_ORIGIN?: string };
+    await t.runFlightChecks(db, crmEnv, crmEnv.PUBLIC_ORIGIN || "https://perkly.shop", now);
+    await t.purgePassportPhotos(db, now);
+  }).catch((e) => console.error("travel flights failed:", e));
   await drainWhatsApp(db, waConfig(env as unknown as Record<string, string | undefined>), nowIso).catch((e) => console.error("whatsapp failed:", e));
   await sendLibraryContractAlerts(db, env as unknown as Parameters<typeof sendLibraryContractAlerts>[1], now).catch((e) => console.error("library contract alerts failed:", e));
   await sendMonthlyReports(db, env as unknown as MailEnv & { REPORT_EMAILS?: string; PUBLIC_ORIGIN?: string }, now).catch((e) => console.error("monthly report failed:", e));

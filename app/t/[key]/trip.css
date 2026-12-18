@@ -45,3 +45,12 @@ body:has(.trp) { background: linear-gradient(180deg, #F4F1FF, #FFFFFF 40%, #EEF9
 .trp-small { margin: 0; font-size: 13px; color: var(--trp-muted); text-align: center; line-height: 1.6; }
 .trp-missing { align-items: center; justify-content: center; text-align: center; }
 .trp-missing h1 { font-family: "Rubik", system-ui, sans-serif; margin: 8px 0 0; }
+
+/* Every flight of the traveler, with what the flight data says now. */
+.trp-flights { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.trp-fl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 10px; border-radius: 12px; background: rgba(0, 0, 0, .04); font-size: 14px; }
+.trp-fl.is-current { box-shadow: inset 3px 0 0 currentColor; }
+.trp-fl-status { grid-column: 1 / -1; font-weight: 700; font-size: 13px; color: #11663F; }
+.trp-fl.is-delayed .trp-fl-status { color: #8A5A00; }
+.trp-fl.is-canceled .trp-fl-status, .trp-fl.is-diverted .trp-fl-status { color: #B42318; }
+.trp-fl s { opacity: .6; margin-inline-start: 4px; }
