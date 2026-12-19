@@ -1881,6 +1881,32 @@ Object.assign(words, {
   err_pets_too_many: ["אפשר עד 20 חיות ללקוח.", "حتى 20 حيواناً لكل زبون.", "Up to 20 pets per client."],
   err_care_too_many: ["יותר מדי פריטים לחיה הזו.", "عناصر كثيرة جداً لهذا الحيوان.", "Too many items for this pet."],
 } satisfies Record<string, Entry>);
+// Perkly Clinic and Perkly Vet: the review request after a visit and the vet's reminders after a missed date.
+Object.assign(words, {
+  care: ["הודעות למטופלים", "رسائل للمراجعين", "Client messages"],
+  navShort_care: ["הודעות", "رسائل", "Messages"],
+  care_intro: ["מה נשלח ללקוחות אחרי הביקור ואחרי מועד שעבר. ההודעות מגיעות לכרטיס בארנק של הלקוח, כמו התזכורות לפני התור.", "ما يُرسل للزبائن بعد الزيارة وبعد موعد فات. تصل الرسائل إلى بطاقة الزبون في المحفظة، مثل التذكيرات قبل الموعد.", "What clients get after a visit and after a missed date. The messages reach the client's wallet card, like the reminders before an appointment."],
+  care_review: ["בקשת ביקורת אחרי ביקור", "طلب تقييم بعد الزيارة", "Review request after a visit"],
+  care_reviewOn: ["לשלוח בקשת ביקורת אחרי ביקור", "إرسال طلب تقييم بعد الزيارة", "Send a review request after a visit"],
+  care_reviewUrl: ["קישור לכתיבת ביקורת (למשל מ־Google)", "رابط كتابة التقييم (مثلاً من Google)", "Link for writing a review (from Google, for example)"],
+  care_reviewUrlHint: ["ב־Google Business Profile: \"בקשת ביקורות\", ומעתיקים את הקישור.", "في Google Business Profile: \"طلب تقييمات\"، وانسخوا الرابط.", "In Google Business Profile: \"Ask for reviews\", then copy the link."],
+  care_reviewHours: ["כמה זמן אחרי הביקור", "بعد الزيارة بكم من الوقت", "How long after the visit"],
+  care_hours: ["{n} שעות", "{n} ساعات", "{n} hours"],
+  care_hour1: ["שעה", "ساعة", "1 hour"],
+  care_hour2: ["שעתיים", "ساعتان", "2 hours"],
+  care_hour24: ["למחרת (24 שעות)", "في اليوم التالي (24 ساعة)", "Next day (24 hours)"],
+  care_reviewRules: ["נשלח רק ללקוחות שאישרו קבלת עדכונים ({consent} מתוך {clients}), ולכל לקוח לכל היותר פעם ב־120 יום. ביקור הוא תור שעבר, ובמרפאה וטרינרית גם חיסון או טיפול שניתן.", "يُرسل فقط للزبائن الذين وافقوا على تلقي التحديثات ({consent} من {clients})، ولكل زبون مرة كل 120 يوماً على الأكثر. الزيارة هي موعد مضى، وفي العيادة البيطرية أيضاً تطعيم أو علاج أُعطي.", "Sent only to clients who agreed to receive updates ({consent} of {clients}), and to each client at most once in 120 days. A visit is an appointment that took place, and at a vet also a vaccine or treatment given."],
+  care_reviewSent: ["בקשות שנשלחו ב־30 הימים האחרונים: {n}", "طلبات أُرسلت في آخر 30 يوماً: {n}", "Requests sent in the last 30 days: {n}"],
+  care_preview: ["כך זה ייראה:", "هكذا ستبدو:", "How it will look:"],
+  care_recall: ["תזכורת אחרי מועד שעבר", "تذكير بعد موعد فات", "Reminder after a missed date"],
+  care_recallOn: ["לשלוח תזכורת כשחיסון או טיפול לא ניתן במועד", "إرسال تذكير عندما لا يُعطى تطعيم أو علاج في موعده", "Remind when a vaccine or treatment was not given on time"],
+  care_recallRules: ["שבוע אחרי המועד ושלושה שבועות אחריו, ב־10:00. לא נשלחת כשלחיה כבר יש תור, וגם לא אחרי שהחיסון או הטיפול נרשם בתיק.", "بعد الموعد بأسبوع وبعد ثلاثة أسابيع، الساعة 10:00. لا تُرسل إذا كان للحيوان موعد، ولا بعد تسجيل التطعيم أو العلاج في الملف.", "A week after the date and three weeks after, at 10:00. Not sent when the animal already has an appointment, nor once the vaccine or treatment is recorded in the file."],
+  err_no_url: ["כדי לשלוח בקשות ביקורת צריך קישור.", "لإرسال طلبات التقييم يلزم رابط.", "A link is needed to send review requests."],
+  err_bad_url: ["הקישור צריך להתחיל ב־https://", "يجب أن يبدأ الرابط بـ https://", "The link must start with https://"],
+  care_saved: ["נשמר", "تم الحفظ", "Saved"],
+  care_samplePet: ["רקס", "ركس", "Rex"],
+  care_sampleWhat: ["חיסון כלבת", "تطعيم داء الكلب", "rabies vaccine"],
+} satisfies Record<string, Entry>);
 for (const [key, [ru, de, fr]] of Object.entries(CARD_EXTRA)) {
   const entry = words[key];
   if (!entry) throw new Error("missing i18n key " + key);
