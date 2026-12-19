@@ -1,0 +1,12 @@
+/* Perkly Clinic and Perkly Vet: the product pages (.cll), on top of the SMS, Travel and Workshops page styles. */
+.cll-logo img { height: 40px; width: auto; }
+.cll-clinic .cll-visual { background: radial-gradient(circle at 78% 14%, rgba(255,255,255,.75), transparent 34%), radial-gradient(circle at 12% 88%, #C9B6FF88, transparent 40%), linear-gradient(145deg, #CFF1EC, #F2FBF9 52%, #E4D6FF); }
+.cll-vet .cll-visual { background: radial-gradient(circle at 78% 14%, rgba(255,255,255,.75), transparent 34%), radial-gradient(circle at 12% 88%, #FFD9A388, transparent 40%), linear-gradient(145deg, #D7EFD9, #F5FBF2 52%, #FFE9C9); }
+.cll-pass { border-radius: 16px; padding: 12px; color: #fff; display: grid; gap: 8px; font-size: 11px; box-shadow: 0 14px 26px rgba(18,26,58,.28); }
+.cll-clinic .cll-pass { background: linear-gradient(150deg, #0D1A45, #0B5F57 66%, #0E9384); }
+.cll-vet .cll-pass { background: linear-gradient(150deg, #0D1A45, #1F5E35 66%, #2F8F4E); }
+.cll-pass b { font-size: 12.5px; }
+.cll-pass span { opacity: .92; }
+.cll-pass-next { display: grid; gap: 2px; }
+.cll-pass-next b { font-family: var(--font-display); font-size: 19px; font-weight: 800; color: #FFE08A; }
+.cll-clinic .cll-pass-next b { color: #B8F5EC; }

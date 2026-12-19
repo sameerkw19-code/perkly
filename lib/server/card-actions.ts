@@ -24,7 +24,9 @@ import { cardLang, textsFor } from "../design";
 export type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust: number; reward_mode: "bank" | "block"; reward_expiry_days: number; birthdays: number; social: Social; owner_designs: number; program: Program; cashback_bp: number; cashback_min: number; currency: string; avg_cap: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: string; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number; loan_remind?: string | null; loan_max_books?: number; loan_block_late?: number; hold_days?: number;
   pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; gift_text?: string | null;
   /** The entry card: minutes in which the same card coming in again is flagged (0 = off). */
-  entry_repass?: number };
+  entry_repass?: number;
+  /** Perkly Clinic or Perkly Vet (null: neither). */
+  suite?: string | null };
 export type Customer = { id: string; business: string; name: string; phone: string; stamps: number; target: number; scan_code: string; google_wallet?: string | null; balance: number; round_total: number; appt_at?: string | null; appt_service?: string | null; appt_min?: number | null;
   pass_left?: number; pass_until?: string | null; due_date?: string | null; due_label?: string | null; due_sent?: string | null; coupon_used?: string | null; last_name?: string | null; birth_date?: string | null; parent?: string | null;
   guests_left?: number; photo?: string | null };

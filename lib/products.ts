@@ -1,8 +1,12 @@
 // The products that have their own screens and their own page in the control center: libraries, Perkly Travel,
-// Perkly Workshops and Evently; and the events club card, which has a page but no screens of its own. Imports with
-// .ts, so tests can load it.
+// Perkly Workshops and Evently; the events club card, which has a page but no screens of its own; and Perkly Clinic and
+// Perkly Vet, packages on the business dashboard (the appointments card or the pet file, online booking and the
+// messages after a visit), marked by `businesses.suite` rather than by the card program. Imports with .ts, so tests
+// can load it.
 
-export type ProductKey = "library" | "travel" | "workshops" | "evently" | "events";
+export type ProductKey = "library" | "travel" | "workshops" | "evently" | "events" | "clinic" | "vet";
+/** The products a business belongs to by `suite`, not by its card program. */
+export const SUITE_PRODUCTS = ["clinic", "vet"] as const;
 
 export type Product = {
   key: ProductKey;
@@ -26,6 +30,8 @@ export const PRODUCTS: Record<ProductKey, Product> = {
   travel: { key: "travel", name: "Perkly Travel", line: "סוכנויות תיירות: כרטיס נסיעה בארנק לכל נוסע, קבצי כרטיסייה, תזכורות והודעות לקבוצה.", unit: "סוכנות", plural: "סוכנויות", newLabel: "סוכנות חדשה", people: "נוסעים", login: "/travel/login" },
   workshops: { key: "workshops", name: "Perkly Workshops", line: "חוגים, סדנאות וצהרונים: קבוצות עם לוח מפגשים, משתתפים, נוכחות, תשלומים, תזכורות והודעות לקבוצה.", unit: "עסק", plural: "עסקים", newLabel: "עסק חדש ב־Workshops", people: "משתתפים", login: "/workshops/login" },
   evently: { key: "evently", name: "Evently", line: "מארגני אירועים, מסיבות והופעות: אירועים, מפת אולם עם מקומות ממוספרים, דף מכירה, הזמנות ותשלומים, כרטיס בארנק וסריקה בכניסה.", unit: "מארגן", plural: "מארגנים", newLabel: "מארגן חדש ב־Evently", people: "כרטיסים", login: "/evently/login" },
+  clinic: { key: "clinic", name: "Perkly Clinic", line: "קליניקות, מרפאות ומטפלים: כרטיס תור בארנק לכל מטופל עם תזכורות, זימון תורים אונליין, ובקשת ביקורת אחרי ביקור. בלי מידע רפואי על הכרטיס.", unit: "קליניקה", plural: "קליניקות", newLabel: "קליניקה חדשה", people: "מטופלים", login: "/clinic/login" },
+  vet: { key: "vet", name: "Perkly Vet", line: "מרפאות וטרינריות: תיק חיה עם חיסונים וטיפולים, תזכורות לפני המועד ואחריו, תעודת חיסונים, זימון תורים אונליין ובקשת ביקורת.", unit: "מרפאה", plural: "מרפאות", newLabel: "מרפאה וטרינרית חדשה", people: "לקוחות", login: "/vet/login" },
   events: { key: "events", name: "מועדון אירועים", line: "עסקים עם כרטיס מועדון אירועים בלוח העסק: אירועים לחברים, הזמנות מקומות ורשימות המתנה.", unit: "עסק", plural: "עסקים", newLabel: "עסק חדש עם אירועים", people: "חברים", login: null },
 };
 
@@ -33,6 +39,17 @@ export const PRODUCT_KEYS = Object.keys(PRODUCTS) as ProductKey[];
 
 export function isProduct(program: string | null | undefined): program is ProductKey {
   return !!program && Object.hasOwn(PRODUCTS, program);
+}
+
+/** Whether a product's businesses are found by `suite` (Perkly Clinic, Perkly Vet). */
+export function isSuiteProduct(key: string | null | undefined): key is (typeof SUITE_PRODUCTS)[number] {
+  return (SUITE_PRODUCTS as readonly string[]).includes(key as string);
+}
+
+/** The product a business belongs to: its suite (Perkly Clinic, Perkly Vet), else its card program when that is one. */
+export function productOf(b: { program: string; suite?: string | null }): ProductKey | null {
+  if (isSuiteProduct(b.suite)) return b.suite;
+  return isProduct(b.program) && !isSuiteProduct(b.program) ? b.program : null;
 }
 
 /**

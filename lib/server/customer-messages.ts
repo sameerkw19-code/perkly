@@ -369,6 +369,11 @@ export async function runScheduled(db: D1Database, env: Env, now = new Date()): 
   await eventReminders(db, now).catch((e) => console.error("event reminders failed:", e));
   await sendDueReminders(db, nowIso).catch((e) => console.error("dated reminders failed:", e));
   await sendVetReminders(db, nowIso).catch((e) => console.error("vet reminders failed:", e));
+  // Perkly Clinic and Perkly Vet: reminders after a missed vaccine or treatment, and review requests after visits.
+  await import("./clinic").then(async (c) => {
+    await c.sendVetRecalls(db, nowIso);
+    await c.sendReviewRequests(db, nowIso);
+  }).catch((e) => console.error("clinic messages failed:", e));
   // Perkly Workshops: the reminders before sessions whose time came, and open-ended groups' next weeks of sessions.
   await import("./workshops").then(async (w) => {
     await w.runWsReminders(db, env as unknown as MailEnv, now);

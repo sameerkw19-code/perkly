@@ -7,6 +7,8 @@ const TABS = [
   { href: "/admin/p/travel", label: "Perkly Travel" },
   { href: "/admin/p/workshops", label: "Workshops" },
   { href: "/admin/p/evently", label: "Evently" },
+  { href: "/admin/p/clinic", label: "Clinic" },
+  { href: "/admin/p/vet", label: "Vet" },
   { href: "/admin/p/events", label: "מועדון אירועים" },
   { href: "/admin/leads", label: "פניות" },
   { href: "/admin/users", label: "משתמשים" },

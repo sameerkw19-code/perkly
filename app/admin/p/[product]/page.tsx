@@ -2,12 +2,12 @@ import { notFound } from "next/navigation";
 import { AdminHeader } from "../../admin-header";
 import { getD1 } from "../../../../db";
 import { STATUS_LABEL, adminStatus, requireAdminPage, shortDate, shortDateTime } from "../../../../lib/server/admin";
-import { PRODUCTS, deskHref, isProduct, type ProductKey } from "../../../../lib/products";
+import { PRODUCTS, deskHref, isProduct, isSuiteProduct, type ProductKey } from "../../../../lib/products";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false }, title: "Perkly · מוצרים" };
 
-// One product in the control center: every library, travel agency or events club, with its numbers and a way in.
+// One product in the control center: every library, travel agency, events club, clinic or vet, with its numbers and a way in.
 // "כניסה לממשק" opens the product's own screens as Perkly (the pages check the platform admin), "ניהול" the admin page.
 // As on every admin page, customer names and phone numbers are never shown.
 
@@ -47,6 +47,20 @@ const NUMBERS: Record<ProductKey, { cols: [string, string, string]; sql: string 
           (SELECT COUNT(*) FROM evt_orders o WHERE o.business = b.id AND o.status = 'reserved') AS c,
           (SELECT MAX(o.created) FROM evt_orders o WHERE o.business = b.id) AS last_activity`,
   },
+  clinic: {
+    cols: ["תורים ב־7 הימים הקרובים", "הזמנות אונליין ב־30 יום", "בקשות ביקורת ב־30 יום"],
+    sql: `(SELECT COUNT(*) FROM customers c WHERE c.business = b.id AND c.archived IS NULL AND c.appt_at >= (SELECT now_iso FROM p) AND c.appt_at < (SELECT in7 FROM p)) AS a,
+          (SELECT COUNT(*) FROM bookings k WHERE k.business = b.id AND k.source = 'online' AND k.created >= (SELECT since30 FROM p)) AS b,
+          (SELECT COUNT(*) FROM customers c WHERE c.business = b.id AND c.review_at >= (SELECT since30 FROM p)) AS c,
+          (SELECT MAX(k.created) FROM bookings k WHERE k.business = b.id) AS last_activity`,
+  },
+  vet: {
+    cols: ["חיות", "חיסונים וטיפולים שעבר מועדם", "תורים ב־7 הימים הקרובים"],
+    sql: `(SELECT COUNT(*) FROM pets t WHERE t.business = b.id AND t.archived IS NULL) AS a,
+          (SELECT COUNT(*) FROM pet_care k JOIN pets t ON t.id = k.pet WHERE k.business = b.id AND k.archived IS NULL AND t.archived IS NULL AND k.next < (SELECT today FROM p)) AS b,
+          (SELECT COUNT(*) FROM pets t WHERE t.business = b.id AND t.archived IS NULL AND t.appt_at >= (SELECT now_iso FROM p) AND t.appt_at < (SELECT in7 FROM p)) AS c,
+          (SELECT MAX(l.created) FROM pet_care_log l JOIN pets t ON t.id = l.pet WHERE t.business = b.id) AS last_activity`,
+  },
   events: {
     cols: ["אירועים קרובים", "הזמנות מאושרות ב־30 יום", "ממתינים לתשלום"],
     sql: `(SELECT COUNT(*) FROM ev_shows s2 WHERE s2.business = b.id AND s2.canceled IS NULL AND s2.starts_at >= (SELECT now_iso FROM p)) AS a,
@@ -85,17 +99,17 @@ export default async function AdminProductPage({ params, searchParams }: { param
   const n = NUMBERS[product];
   const res = await getD1()
     .prepare(
-      `WITH p AS (SELECT ?2 AS today, ?3 AS since30, ?4 AS now_iso)
+      `WITH p AS (SELECT ?2 AS today, ?3 AS since30, ?4 AS now_iso, ?5 AS in7)
        SELECT b.id, b.name, b.created, b.archived, b.suspended, b.comp_until, b.lib_until, b.lib_frozen, s.status, u.email AS owner_email,
          (SELECT COUNT(*) FROM customers c WHERE c.business = b.id AND c.archived IS NULL) AS customers,
          ${n.sql}
        FROM businesses b
        LEFT JOIN subscriptions s ON s.business = b.id
        LEFT JOIN users u ON u.id = b.owner
-       WHERE b.program = ?1
+       WHERE ${isSuiteProduct(product) ? "b.suite" : "b.program"} = ?1
        ORDER BY b.archived IS NOT NULL, b.created DESC LIMIT 500`,
     )
-    .bind(product, today, since30, nowIso)
+    .bind(product, today, since30, nowIso, new Date(now.getTime() + 7 * 86_400_000).toISOString())
     .all<Row>();
   const everything = res.results;
   const open = everything.filter((r) => !r.archived);
