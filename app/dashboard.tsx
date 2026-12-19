@@ -13,6 +13,7 @@ import { LibraryBrand } from "../components/library-brand";
 import { GiftPanel } from "../components/gift-panel";
 import { BookingDesk } from "../components/booking-desk";
 import { VetDesk, VetFile } from "../components/vet";
+import { ClinicCare } from "../components/clinic-care";
 import { SimpleSettingsPanel, SimpleStation } from "../components/simple-station";
 import { EventsPanel } from "../components/events-panel";
 import { isSimple, simpleFace, type SimpleProgram } from "../lib/programs";
@@ -24,6 +25,7 @@ import {
   Phone, MapPin, Megaphone, BarChart3, CalendarDays, CalendarCheck, BookOpen, PawPrint, Clock, ListOrdered, Undo2, Library, Bookmark, ClipboardCheck, Settings2,
   MoreHorizontal, type LucideIcon,
   PartyPopper,
+  MessageSquareHeart,
 } from "lucide-react";
 import { arabicProgram, type Design } from "../lib/design";
 import { averageReward, earnFor, formatMoney, parseAmount, pctLabel } from "../lib/cashback.ts";
@@ -45,7 +47,9 @@ import { Brand } from "../components/brand";
 
 type Role = "owner" | "staff";
 type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust?: number; reward_mode?: "bank" | "block"; reward_expiry_days?: number; birthdays?: number; social?: Social; program?: "stamps" | "cashback" | "average" | "appointments" | "library" | SimpleProgram; cashback_bp?: number; cashback_min?: number; currency?: string; avg_cap?: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: "none" | "stamps" | "points" | "cashback"; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number;
-  pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; booking_on?: number; booking_key?: string | null; vet_on?: number; gift_text?: string | null };
+  pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; booking_on?: number; booking_key?: string | null; vet_on?: number; gift_text?: string | null;
+  /** Perkly Clinic or Perkly Vet (null: neither). */
+  suite?: string | null };
 type CardState = { id: string; name: string; stamps: number; target: number; rewardReady: boolean; rewards?: number; nextExpiry?: string | null; phone?: string; balance?: number; roundTotal?: number; rewardValue?: number | null; apptAt?: string | null; loans?: Loan[];
   passLeft?: number; passUntil?: string | null; dueDate?: string | null; dueLabel?: string | null; couponUsed?: string | null; monthCount?: number; lastName?: string | null; birthDate?: string | null };
 type Data = {
@@ -323,7 +327,9 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
     ...(b?.vet_on ? [[PawPrint, "pets"]] as [LucideIcon, string][] : []),
   ];
   const nav: [LucideIcon, string][] = isOwner
-    ? [[LayoutDashboard, "overview"], ...sideNav, ...(booking && b?.program === "library" ? [[BookOpen, "books"]] as typeof sideNav : []), [Users, "customers"], [ScanLine, "station"],
+    ? [[LayoutDashboard, "overview"], ...sideNav, ...(booking && b?.program === "library" ? [[BookOpen, "books"]] as typeof sideNav : []),
+       // Perkly Clinic and Perkly Vet: the review request after a visit and the vet's reminders after a missed date.
+       ...(b?.suite || b?.vet_on ? [[MessageSquareHeart, "care"]] as typeof sideNav : []), [Users, "customers"], [ScanLine, "station"],
        ...(manage ? [[Palette, "design"], [Users, "team"], [Settings, "settings"]] as typeof nav : data?.canDesign ? [[Palette, "design"]] as typeof nav : [])]
     // Staff: the station, and for clinics the calendar (to book; the settings stay with the owner).
     : [[ScanLine, "station"], ...sideNav, ...(booking && b?.program === "library" ? [[BookOpen, "books"]] as typeof sideNav : [])];
@@ -705,6 +711,8 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
           )}
 
           {/* The clinic's calendar: owners (and Perkly) only. */}
+          {view === "care" && isOwner && (b.suite || b.vet_on) ? <ClinicCare businessId={b.id} businessName={b.name} t={t} lang={lang} notify={notify} /> : null}
+
           {view === "pets" && b.vet_on ? <VetDesk businessId={b.id} owner={isOwner} t={t} lang={lang} notify={notify} /> : null}
 
           {view === "booking" && b.booking_on ? (
