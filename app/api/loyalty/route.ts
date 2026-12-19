@@ -37,6 +37,8 @@ import { EVENT_ACTIONS, eventsAction } from "../../../lib/server/events-admin";
 import { ENTRY_ACTIONS, entryAction } from "../../../lib/server/entry";
 import { LOAN_DAYS_MAX, LOAN_EXT_DAYS_MAX, LOAN_MAX_EXT_MAX, israelDate, validDate, validRemind } from "../../../lib/library";
 import { CLUB_PCT_MAX, PASS_DAYS_MAX, PASS_SIZE_MAX, REPASS_MAX, SERVICE_MONTHS_MAX, isSimple } from "../../../lib/programs";
+import { isSuite } from "../../../lib/clinic";
+import { ensureBookingSetup } from "../../../lib/server/booking";
 import { cameBackSql } from "../../../lib/server/returning";
 import { greetBirthday } from "../../../lib/server/customer-messages";
 import { validOpenHours } from "../../../lib/open-hours.ts";
@@ -54,7 +56,7 @@ function validTarget(v: unknown, program?: string): v is number {
 
 async function loadBusiness(db: D1Database, id: string) {
   const row = await db
-    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, loan_remind, loan_max_books, loan_block_late, hold_days, lib_until, lib_after, lib_frozen, pass_size, pass_days, entry_repass, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours, gift_text FROM businesses WHERE id = ?")
+    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, loan_remind, loan_max_books, loan_block_late, hold_days, lib_until, lib_after, lib_frozen, pass_size, pass_days, entry_repass, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours, gift_text, suite FROM businesses WHERE id = ?")
     .bind(id)
     .first<Omit<Business, "social"> & { social: string | null }>();
   return row ? { ...row, social: parseSocial(row.social) } : null;
@@ -409,6 +411,10 @@ export async function POST(request: Request) {
     const currency = forClient ? (p.market === "intl" ? "USD" : "ILS") : region.currency;
     // The kind of card: stamps (default) or a balance card with a percentage back (Perkly picks it for a client).
     // Perkly picks any card type for a client; an owner signing up picks one of the types that work without a call.
+    // Perkly Clinic and Perkly Vet (Perkly builds them for a client): Clinic is the appointments card, Vet the
+    // periodic-treatment card with the pet file; both with online booking.
+    const suite = forClient && isSuite(p.suite) ? p.suite : null;
+    if (suite) p.program = suite === "vet" ? "service" : "appointments";
     const program: Program = forClient && (p.program === "cashback" || p.program === "average" || p.program === "appointments" || p.program === "library" || p.program === "travel" || p.program === "evently" || isSimple(p.program))
       ? p.program as Program
       : !forClient && isSelfProgram(p.program) ? p.program : "stamps";
@@ -447,7 +453,12 @@ export async function POST(request: Request) {
       ...(!sys.requireSubscription && trialDays > 0
         ? [db.prepare("UPDATE businesses SET comp_until = ? WHERE id = ?").bind(new Date(Date.now() + trialDays * 86_400_000).toISOString(), id)]
         : []),
+      // Perkly Clinic: online booking on. Perkly Vet: also the pet file and the reminders after a missed date.
+      ...(suite
+        ? [db.prepare("UPDATE businesses SET suite = ?, booking_on = 1, vet_on = ?, recall_on = ? WHERE id = ?").bind(suite, suite === "vet" ? 1 : 0, suite === "vet" ? 1 : 0, id)]
+        : []),
     ]);
+    if (suite) await ensureBookingSetup(db, { id, name });
     return json({ id });
   }
 
