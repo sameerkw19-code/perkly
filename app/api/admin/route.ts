@@ -44,7 +44,7 @@ export async function POST(request: Request) {
 
   const businessId = str(body.business, 64);
   if (!businessId) return fail("bad_request", 400);
-  const business = await db.prepare("SELECT id, owner, name, archived, program, lib_code FROM businesses WHERE id = ?").bind(businessId).first<{ id: string; owner: string; name: string; archived: string | null; program: string; lib_code: string | null }>();
+  const business = await db.prepare("SELECT id, owner, name, archived, program, suite, lib_code FROM businesses WHERE id = ?").bind(businessId).first<{ id: string; owner: string; name: string; archived: string | null; program: string; suite: string | null; lib_code: string | null }>();
   if (!business) return fail("not_found", 404, "Business not found");
 
   const now = new Date();
@@ -232,6 +232,23 @@ export async function POST(request: Request) {
           [`הממשק של ${business.name} ב־Evently מוכן: אירועים, מפת אולם ומקומות, דף מכירה, הזמנות, כרטיסים בארנק וסריקה בכניסה.`, "לוחצים על הכפתור ובוחרים סיסמה. הקישור אישי, לשימוש אחד, ותקף 14 יום.",
             `מעכשיו נכנסים בכתובת ${origin}/evently/login עם האימייל הזה והסיסמה שבחרתם.`],
           [`${business.name}'s Evently is ready. Tap the button and choose a password (personal link, one use, 14 days).`, `Then sign in at ${origin}/evently/login with this email.`],
+          { text: "בחירת סיסמה", href: url },
+        )));
+        return json({ ok: true, url, expires, emailed });
+      }
+      // Perkly Clinic and Perkly Vet: their words, and where they sign in from now on.
+      if (business.suite === "clinic" || business.suite === "vet") {
+        const origin = new URL(request.url).origin;
+        const product = business.suite === "vet" ? "Perkly Vet" : "Perkly Clinic";
+        const what = business.suite === "vet"
+          ? "תיק החיות עם החיסונים והטיפולים, תזכורות לפני המועד ואחריו, זימון תורים אונליין וכרטיס בארנק לכל לקוח"
+          : "יומן התורים, זימון תורים אונליין, כרטיס בארנק לכל מטופל עם תזכורות, ובקשת ביקורת אחרי ביקור";
+        const emailed = mailReady(env) && (await sendMail(env, simpleMail(
+          email,
+          `${product}: בחירת סיסמה ל${business.name}`,
+          [`הממשק של ${business.name} ב־${product} מוכן: ${what}.`, "לוחצים על הכפתור ובוחרים סיסמה. הקישור אישי, לשימוש אחד, ותקף 14 יום.",
+            `מעכשיו נכנסים בכתובת ${origin}/${business.suite}/login עם האימייל הזה והסיסמה שבחרתם.`],
+          [`${business.name}'s ${product} is ready. Tap the button and choose a password (personal link, one use, 14 days).`, `Then sign in at ${origin}/${business.suite}/login with this email.`],
           { text: "בחירת סיסמה", href: url },
         )));
         return json({ ok: true, url, expires, emailed });
