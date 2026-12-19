@@ -17,7 +17,7 @@ import { isPlatformAdmin } from "../../../../lib/server/auth";
 import { formatPhone, maskPhone } from "../../../../lib/phone";
 import { mailReady } from "../../../../lib/server/mailer";
 import { BuildSteps } from "./build-steps";
-import { PRODUCTS, deskHref, isProduct } from "../../../../lib/products";
+import { PRODUCTS, deskHref, productOf } from "../../../../lib/products";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false }, title: "Perkly · ניהול עסק" };
@@ -52,7 +52,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
 
   const b = await db
     .prepare(
-      `SELECT b.id, b.owner, b.name, b.reward, b.target, b.color, b.created, b.reward_mode, b.suspended, b.suspend_reason, b.comp_until, b.archived, b.kit_due, b.kit_sent, b.owner_designs, b.currency, b.pos_only, b.booking_on, b.booking_key, b.vet_on, b.wa_on, b.program, b.near_text, b.cashback_bp, b.cashback_min, b.lib_until, b.lib_after, b.lib_frozen, b.lib_code,
+      `SELECT b.id, b.owner, b.name, b.reward, b.target, b.color, b.created, b.reward_mode, b.suspended, b.suspend_reason, b.comp_until, b.archived, b.kit_due, b.kit_sent, b.owner_designs, b.currency, b.pos_only, b.booking_on, b.booking_key, b.vet_on, b.wa_on, b.program, b.suite, b.near_text, b.cashback_bp, b.cashback_min, b.lib_until, b.lib_after, b.lib_frozen, b.lib_code,
          s.status, s.plan, s.current_period_end, s.external_subscription, s.updated AS sub_updated, s.provider, s.ends_at, s.fails, s.next_try, u.email AS owner_email, u.phone AS owner_phone
        FROM businesses b LEFT JOIN subscriptions s ON s.business = b.id LEFT JOIN users u ON u.id = b.owner WHERE b.id = ?`,
     )
@@ -62,7 +62,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
       owner: string; suspended: string | null; suspend_reason: string | null; comp_until: string | null; archived: string | null; owner_email: string | null; owner_phone: string | null;
       status: string | null; current_period_end: string | null; external_subscription: string | null; sub_updated: string | null;
       provider: string | null; ends_at: string | null; fails: number | null; next_try: string | null;
-      plan: string | null; kit_due: string | null; kit_sent: string | null; owner_designs: number; currency: string; pos_only: number; booking_on: number; booking_key: string | null; vet_on: number; wa_on: number | null; program: string; near_text: string | null; cashback_bp: number; cashback_min: number; lib_until: string | null; lib_after: string; lib_frozen: string | null; lib_code: string | null;
+      plan: string | null; kit_due: string | null; kit_sent: string | null; owner_designs: number; currency: string; pos_only: number; booking_on: number; booking_key: string | null; vet_on: number; wa_on: number | null; program: string; suite: string | null; near_text: string | null; cashback_bp: number; cashback_min: number; lib_until: string | null; lib_after: string; lib_frozen: string | null; lib_code: string | null;
     }>();
   if (!b) notFound();
 
@@ -153,7 +153,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
     <div className="admin" dir="rtl">
       <AdminHeader active="/admin" />
       <main id="main" tabIndex={-1}>
-        <p className="admin-crumbs"><a href="/admin">← כל העסקים</a>{isProduct(b.program) && <> · <a href={`/admin/p/${b.program}`}>{PRODUCTS[b.program].name}</a></>}</p>
+        <p className="admin-crumbs"><a href="/admin">← כל העסקים</a>{productOf(b) && <> · <a href={`/admin/p/${productOf(b)}`}>{PRODUCTS[productOf(b)!].name}</a></>}</p>
         <div className="page-head">
           <div>
             <h1>{b.name} <span className={"admin-chip st-" + (b.archived ? "none" : st)}>{b.archived ? "סגור" : STATUS_LABEL[st]}</span></h1>
