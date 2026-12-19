@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { BookOpen, CalendarClock, Check, ClipboardCheck, Crown, DoorOpen, Gift, PartyPopper, Plane, ShoppingCart, Stamp, Ticket, TicketPercent, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarClock, PawPrint, Stethoscope, Check, ClipboardCheck, Crown, DoorOpen, Gift, PartyPopper, Plane, ShoppingCart, Stamp, Ticket, TicketPercent, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { post } from "../../../lib/api";
 import { LoyaltyCard } from "../../../components/loyalty-card";
 import { useLang } from "../../../lib/i18n";
@@ -15,7 +15,17 @@ const SAMPLE_TRIP: Trip = { id: "sample", ref: null, dest: "רומא", out_fligh
   ret_flight: "LY382", ret_from: "FCO", ret_to: "TLV", ret_date: "2026-06-21", ret_time: "13:15", hotel: null, notes: null, file: null };
 const SAMPLE_NOW = new Date("2026-06-01T09:00:00Z");
 
-type Program = "stamps" | "cashback" | "average" | "appointments" | "library" | "travel" | "evently" | SimpleProgram;
+type Program = "stamps" | "cashback" | "average" | "appointments" | "library" | "travel" | "evently" | "clinic" | "vet" | SimpleProgram;
+
+/** Perkly Clinic is the appointments card and Perkly Vet the periodic-treatment card with the pet file (both with booking). */
+const SUITE_CARD: Partial<Record<Program, "appointments" | "service">> = { clinic: "appointments", vet: "service" };
+
+/** What a Perkly Vet client's card shows: the next visit, with the animal and what it is for. */
+function vetSampleFace(lang: "he" | "ar" | "en") {
+  return lang === "en" ? { label: "Next visit", value: "Tue 14 Jan · 10:30", sub: "Rex · Vaccine" }
+    : lang === "ar" ? { label: "العلاج القادم", value: "الثلاثاء 14.1 · 10:30", sub: "ركس · تطعيم" }
+    : { label: "הטיפול הבא", value: "יום ג׳, 14.1 · 10:30", sub: "רקס · חיסון" };
+}
 
 // Every card type: its name, who it is for, the line that starts the card, and what it does.
 type CardType = { key: Program; icon: LucideIcon; name: string; fits: string; line: string; hint: string };
@@ -34,6 +44,10 @@ const CARD: Record<Program, CardType> = {
     hint: "קונים בקופה: העובד טוען סכום ושולח את הקישור למקבל המתנה. היתרה יורדת בכל קנייה עד שנגמרת." },
   coupon: { key: "coupon", icon: TicketPercent, name: "שובר חד־פעמי", fits: "קמפיין, פתיחה, אירוע", line: "קפה חינם",
     hint: "כל מי שמצטרף מהקישור או מה־QR מקבל את השובר פעם אחת. העובד מממש אותו בעמדה. תאריך התוקף בהגדרות העסק." },
+  clinic: { key: "clinic", icon: Stethoscope, name: "Perkly Clinic", fits: "קליניקות, מרפאות, מטפלים", line: "התור הבא שלכם",
+    hint: "מוצר לקליניקות: כרטיס תורים בארנק לכל מטופל (התור הבא ותזכורות יום לפני, בבוקר ושעה לפני), זימון תורים אונליין עם כמה מטפלים, ובקשת ביקורת עם הקישור של הקליניקה כמה שעות אחרי ביקור. על הכרטיס ובתזכורות אין שם טיפול ואין מידע רפואי. נכנסים בכתובת perkly.shop/clinic/login." },
+  vet: { key: "vet", icon: PawPrint, name: "Perkly Vet", fits: "מרפאות וטרינריות", line: "הטיפול הבא של החיות שלכם",
+    hint: "מוצר למרפאות וטרינריות: תיק לכל חיה (חיסונים, טיפולים תקופתיים, משקל, היסטוריה רפואית ותעודת חיסונים), תזכורות חודש, שבוע ויום לפני המועד, ותזכורת שבוע ושלושה שבועות אחרי מועד שעבר. זימון תורים אונליין, כרטיס בארנק לכל לקוח עם הטיפול הבא, ובקשת ביקורת אחרי ביקור. נכנסים בכתובת perkly.shop/vet/login." },
   appointments: { key: "appointments", icon: CalendarClock, name: "כרטיס תורים", fits: "מספרות, קליניקות, קוסמטיקה", line: "תזכורת לפני כל תור",
     hint: "בלי חותמות והנחות: בכרטיס של הלקוח מופיע התור הבא שלו, והוא מקבל תזכורת יום לפני, בבוקר של אותו יום ושעה לפני. את התור קובעים בעמדת העובד." },
   service: { key: "service", icon: Wrench, name: "טיפול תקופתי", fits: "מוסכים, וטרינרים, מזגנים", line: "תזכורת לפני הטיפול הבא",
@@ -58,6 +72,7 @@ const CARD: Record<Program, CardType> = {
 const GROUPS: { id: string; title: string; keys: Program[] }[] = [
   { id: "loyal", title: "נאמנות", keys: ["stamps", "cashback", "average", "club"] },
   { id: "prepaid", title: "תשלום מראש ומתנות", keys: ["pass", "entry", "gift", "coupon"] },
+  { id: "clinics", title: "קליניקות ומרפאות", keys: ["clinic", "vet"] },
   { id: "remind", title: "תזכורות ואירועים", keys: ["appointments", "service", "library", "workshops", "evently", "events", "travel"] },
 ];
 
@@ -78,7 +93,7 @@ const ERRORS: Record<string, string> = {
 };
 
 /** The details of a business Perkly builds for a client, with a live preview of the starting card. */
-export default function NewBusinessForm({ startProgram }: { startProgram?: "library" | "travel" | "workshops" | "evently" | "events" } = {}) {
+export default function NewBusinessForm({ startProgram }: { startProgram?: "library" | "travel" | "workshops" | "evently" | "events" | "clinic" | "vet" } = {}) {
   const { t } = useLang();
   const [kind, setKind] = useState<Kind>("cafe");
   const [name, setName] = useState("");
@@ -124,7 +139,7 @@ export default function NewBusinessForm({ startProgram }: { startProgram?: "libr
     const r = await post<{ id: string }>("/api/loyalty", {
       action: "create_business", forClient: true, kind, name: name.trim(), reward: reward.trim(), target, color: design.colors.bg, rewardMode: "bank",
       lang: cardLang, market, setupDays: Number(f.get("setupDays")),
-      program, cashbackBp: Math.round(pct * 100), cashbackMin: Math.round(Number(f.get("cashbackMin") || 0) * 100), avgCap: Math.round(Number(f.get("avgCap") || 0) * 100),
+      program: SUITE_CARD[program] ?? program, suite: SUITE_CARD[program] ? program : undefined, cashbackBp: Math.round(pct * 100), cashbackMin: Math.round(Number(f.get("cashbackMin") || 0) * 100), avgCap: Math.round(Number(f.get("avgCap") || 0) * 100),
       branchName: String(f.get("branchName") ?? "").trim() || name.trim(), branchAddress: String(f.get("branchAddress") ?? "").trim(),
     });
     if (r.ok && r.data?.id) {
@@ -238,11 +253,12 @@ export default function NewBusinessForm({ startProgram }: { startProgram?: "libr
         <LoyaltyCard design={design} lang={cardLang} stamps={usesTarget ? Math.min(3, target) : 0} target={target} customerName={t("sampleCustomer")} t={t}
           balance={program === "cashback" ? { text: formatMoney(2450, currency, cardLang), pct: `${pct}%`, min: cbMin > 0 ? formatMoney(Math.round(cbMin * 100), currency, cardLang) : undefined } : undefined}
           average={program === "average" ? { soFar: formatMoney(3800, currency, cardLang) } : undefined}
-          appointment={program === "appointments" ? { text: null } : undefined}
+          appointment={program === "appointments" || program === "clinic" ? { text: null } : undefined}
           library={program === "library" ? { next: null, count: 0 } : undefined}
           face={isSimple(program) ? sampleFace(program, cardLang, (m) => formatMoney(m, currency, cardLang), { club_pct: 10, reward })
             : program === "evently" ? ticketFace({ title: cardLang === "en" ? "Stand-up night" : cardLang === "ar" ? "أمسية ستاند أب" : "ערב סטנדאפ", date: "2026-12-24", time: "21:00" }, seatText(cardLang, cardLang === "en" ? "Hall" : cardLang === "ar" ? "القاعة" : "אולם", { row_label: "C", seat_no: 7 }), "valid", cardLang)
-            : program === "travel" ? travelFace(SAMPLE_TRIP, cardLang, SAMPLE_NOW) : undefined} />
+            : program === "travel" ? travelFace(SAMPLE_TRIP, cardLang, SAMPLE_NOW)
+            : program === "vet" ? vetSampleFace(cardLang) : undefined} />
       </div>
     </div>
   );
