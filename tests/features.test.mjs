@@ -2,6 +2,8 @@
 import { test } from "node:test";
 import * as crm from "../lib/travel-crm.ts";
 import * as evt from "../lib/evently.ts";
+import * as clinic from "../lib/clinic.ts";
+import { productOf, isSuiteProduct, PRODUCTS } from "../lib/products.ts";
 import assert from "node:assert/strict";
 import { validMonthDay, parseBirthday, birthdayFromParts, formatBirthday, upcomingKeys } from "../lib/birthday.ts";
 import { cleanLibraryCode, libraryAccess, libraryAlertDue } from "../lib/library-contract.ts";
@@ -1727,4 +1729,45 @@ test("Travel client files: reading flight data and telling what changed", () => 
   assert.equal(crm.nextCheck({ ...base, dep_utc: "2026-12-30T05:40:00Z" }, now).getTime() - now.getTime(), 12 * 3_600_000);
   assert.equal(crm.nextCheck({ ...base, status: "arrived" }, now), null);
   assert.equal(crm.nextCheck({ ...base, status: "canceled" }, now), null);
+});
+
+test("Perkly Clinic and Perkly Vet: reminders after a missed date, review requests, products", () => {
+  // Due 2027-01-01. Israel is UTC+2 in January: 10:00 is 08:00Z.
+  const due = "2027-01-01";
+  assert.equal(clinic.recallStageNow(due, [], new Date("2027-01-08T07:59:00Z")), null, "not before a week after, 10:00");
+  assert.deepEqual(clinic.recallStageNow(due, [], new Date("2027-01-08T08:00:00Z")), { stage: "o7", skip: [] });
+  assert.equal(clinic.recallStageNow(due, ["o7"], new Date("2027-01-15T08:00:00Z")), null, "the week reminder went out; three weeks not yet");
+  assert.deepEqual(clinic.recallStageNow(due, ["o7"], new Date("2027-01-22T09:00:00Z")), { stage: "o21", skip: [] });
+  assert.deepEqual(clinic.recallStageNow(due, [], new Date("2027-01-22T09:00:00Z")), { stage: "o21", skip: ["o7"] }, "a missed earlier one is marked, not sent");
+  assert.deepEqual(clinic.recallStageNow(due, [], new Date("2027-01-26T09:00:00Z")), { stage: null, skip: ["o7", "o21"] }, "never more than three days late");
+  assert.equal(clinic.recallStageNow(due, ["d7", "d1", "o7", "o21"], new Date("2027-02-10T09:00:00Z")), null);
+  const w = clinic.recallWindow("2027-01-22");
+  assert.ok(w.from <= "2027-01-01" && w.to >= "2027-01-01" && w.to === "2027-01-15");
+  assert.match(clinic.recallText("o7", "he", "מרפאת השרון", "רקס", "חיסון כלבת", due), /^🐾 חיסון כלבת לרקס: המועד עבר \(1\.1(\.2027)?\)\. אפשר לקבוע תור במרפאת השרון$/);
+  assert.ok(clinic.recallText("o21", "en", "Vet", "Rex", "rabies vaccine", due).startsWith("🐾 Last reminder: Rex's rabies vaccine"));
+  assert.ok(clinic.recallText("o7", "ar", "عيادة", "ركس", "تطعيم", due).includes("فات الموعد"));
+
+  const visit = "2027-01-10T08:00:00.000Z";
+  assert.equal(clinic.reviewDue(visit, new Date("2027-01-10T10:59:00Z"), 3, null), false, "not before the hours set");
+  assert.equal(clinic.reviewDue(visit, new Date("2027-01-10T11:00:00Z"), 3, null), true);
+  assert.equal(clinic.reviewDue(visit, new Date("2027-01-12T08:01:00Z"), 3, null), false, "not after two days");
+  assert.equal(clinic.reviewDue(visit, new Date("2027-01-10T11:00:00Z"), 3, "2026-12-01T00:00:00Z"), false, "asked within 120 days");
+  assert.equal(clinic.reviewDue(visit, new Date("2027-01-10T11:00:00Z"), 3, "2026-09-01T00:00:00Z"), true);
+  assert.equal(clinic.reviewDue("nonsense", new Date(), 3, null), false);
+  assert.equal(clinic.reviewText("he", "קליניקת אור", "https://g.page/r/x/review"), "תודה שביקרתם בקליניקת אור! נשמח לשמוע איך היה: https://g.page/r/x/review");
+  assert.equal(clinic.cleanReviewUrl(""), null);
+  assert.equal(clinic.cleanReviewUrl("http://g.page/r/x"), undefined, "https only");
+  assert.equal(clinic.cleanReviewUrl("javascript:alert(1)"), undefined);
+  assert.equal(clinic.cleanReviewUrl("https://localhost/x"), undefined);
+  assert.equal(clinic.cleanReviewUrl(" https://g.page/r/abc/review "), "https://g.page/r/abc/review");
+  assert.equal(clinic.cleanReviewUrl("https://x.co/" + "a".repeat(300)), undefined);
+  assert.ok(clinic.isSuite("vet") && clinic.isSuite("clinic") && !clinic.isSuite("appointments"));
+
+  assert.equal(productOf({ program: "appointments", suite: "clinic" }), "clinic");
+  assert.equal(productOf({ program: "service", suite: "vet" }), "vet");
+  assert.equal(productOf({ program: "appointments", suite: null }), null);
+  assert.equal(productOf({ program: "workshops" }), "workshops");
+  assert.equal(productOf({ program: "vet" }), null, "a card program is never a suite");
+  assert.ok(isSuiteProduct("clinic") && !isSuiteProduct("travel"));
+  assert.equal(PRODUCTS.vet.login, "/vet/login");
 });
