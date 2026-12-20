@@ -62,7 +62,8 @@ export async function businessPlaces(db: D1Database, businessId: string): Promis
   return rows.results;
 }
 
-export async function passLook(db: D1Database, business: BusinessLike, origin: string, card?: { stamps: number; target: number; notice?: StampNotice }) {
+/** `purchase`: a purchase on a balance card, for its "thanks, you earned X" notification (no stamp banner). */
+export async function passLook(db: D1Database, business: BusinessLike, origin: string, card?: { stamps: number; target: number; notice?: StampNotice }, purchase?: StampNotice) {
   const design = await liveDesign(db, business);
   const first = cardLang(design);
   const text = textsFor(design, first);
@@ -93,11 +94,12 @@ export async function passLook(db: D1Database, business: BusinessLike, origin: s
     }
   }
   let notice: PassNotice | null = null;
-  if (card?.notice && noticeOn(design, card.notice.kind)) {
+  const happened = card?.notice ?? purchase;
+  if (happened && noticeOn(design, happened.kind)) {
     const forLang = (l: Lang) => {
       const t = textsFor(design, l);
       const title = (t.title || business.name).slice(0, 60);
-      return { header: title, body: noticeText({ ...t, title, reward: t.reward || business.reward }, l, card.notice!) };
+      return { header: title, body: noticeText({ ...t, title, reward: t.reward || business.reward }, l, happened) };
     };
     notice = {
       ...forLang(first),

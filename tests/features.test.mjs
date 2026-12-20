@@ -1771,3 +1771,19 @@ test("Perkly Clinic and Perkly Vet: reminders after a missed date, review reques
   assert.ok(isSuiteProduct("clinic") && !isSuiteProduct("travel"));
   assert.equal(PRODUCTS.vet.login, "/vet/login");
 });
+
+test("purchase message on a balance card: thanks, what was earned and the balance", async () => {
+  const { noticeText, noticeOn, defaultDesign, sanitizeDesign, PURCHASE_DEFAULTS } = await import("../lib/design.ts");
+  const d = defaultDesign({ name: "סופר השכונה", reward: "", color: "#123456" });
+  assert.equal(d.walletPurchase, false, "off until the owner turns it on");
+  assert.equal(noticeOn(d, "purchase"), false);
+  assert.equal(noticeOn(sanitizeDesign({ ...d, walletPurchase: true }), "purchase"), true);
+  const he = { ...d.texts.he, title: "סופר השכונה" };
+  const n = { kind: "purchase", name: "דנה כהן", earned: "₪4.50", balance: "₪31.50" };
+  assert.equal(noticeText(he, "he", n), "תודה שקנית בסופר השכונה! צברת ₪4.50 לקנייה הבאה. היתרה שלך: ₪31.50");
+  assert.match(noticeText({ ...d.texts.he, title: "Corner" }, "en", n), /You earned ₪4.50 for your next purchase\. Your balance: ₪31.50/);
+  const own = sanitizeDesign({ ...d, texts: { ...d.texts, he: { ...d.texts.he, purchase: "{name}, תודה! +{earned} · יש לך {balance}" } } });
+  assert.equal(noticeText(own.texts.he, "he", n), "דנה, תודה! +₪4.50 · יש לך ₪31.50");
+  assert.equal(sanitizeDesign({ ...d, texts: { ...d.texts, he: { ...d.texts.he, purchase: "x".repeat(300) } } }).texts.he.purchase.length, 120);
+  for (const l of ["he", "ar", "en", "ru", "de", "fr"]) assert.match(PURCHASE_DEFAULTS[l], /\{earned\}.*\{balance\}/);
+});

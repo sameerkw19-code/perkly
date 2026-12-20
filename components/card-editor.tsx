@@ -9,7 +9,7 @@ const SAMPLE_APPT = "2026-11-24T08:30:00.000Z";
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ImagePlus, Lock, MessageCircle, Shuffle, Trash2, UploadCloud } from "lucide-react";
 import {
-  FONTS, FONT_SCRIPTS, GRADIENTS, MISS_YOU_DAYS, GRADIENT_DIRS, ICON_GROUPS, IMAGE_MIN, LIBRARY_CARD_LANGS, LIMITS, NOTICE_DEFAULTS, OFFERED_CARD_LANGS, noticeDefault, PALETTES, cardLang, darken, designChecks, is3d, noticeText, stamp3dUrl,
+  FONTS, FONT_SCRIPTS, GRADIENTS, MISS_YOU_DAYS, GRADIENT_DIRS, ICON_GROUPS, IMAGE_MIN, LIBRARY_CARD_LANGS, LIMITS, NOTICE_DEFAULTS, PURCHASE_DEFAULTS, OFFERED_CARD_LANGS, noticeDefault, PALETTES, cardLang, darken, designChecks, is3d, noticeText, stamp3dUrl,
   type AssetMeta, type CardLook, type Design, type FontId, type Layout, type LogoFrame, type Size, type StampIcon, type StampNotice, type Texts,
 } from "../lib/design";
 import { CARD_LANGS, isRtl, type Lang } from "../lib/i18n-types";
@@ -110,9 +110,11 @@ function PaidTag({ t }: { t: T }) {
 /** What the picture upload routes answer: the new picture (or pictures), or an error code. */
 type UploadReply = { id?: string; ids?: string[]; width?: number; height?: number; code?: string };
 
-export function CardEditor({ businessId, target, editor, t, lang, notify, reload, paid = true, upgradeHref, setup, specialDays = true, cashback, average = false, appointments = false, library = false, simple, currency = "ILS", program }: {
+export function CardEditor({ businessId, target, editor, t, lang, notify, reload, paid = true, upgradeHref, setup, specialDays = true, cashback, average = false, appointments = false, library = false, simple, currency = "ILS", program, balanceMessages = false }: {
   /** The kind of card: the welcome and "we miss you" messages' default wording follows it. */
   program?: string;
+  /** A balance card (or the appointments card's balance): the "thanks, you earned X" message after each purchase. */
+  balanceMessages?: boolean;
   businessId: string; target: number; editor: Editor; t: T; lang: Lang;
   /** The balance card: the preview shows a sample balance instead of stamps. */
   cashback?: { bp: number; currency: "ILS" | "USD" } | null;
@@ -192,7 +194,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
 
   /** One notification text: the business's wording (empty = the default shown greyed out) and how it will read. */
   // Called as a function, not as <NoticeField/>: a component defined here would remount on every keystroke.
-  const noticeField = ({ k, label, notice, placeholder }: { k: "notify" | "notifyReward" | "welcome" | "birthday" | "missYou"; label: string; notice: StampNotice; placeholder: string }) => {
+  const noticeField = ({ k, label, notice, placeholder }: { k: "notify" | "notifyReward" | "welcome" | "birthday" | "missYou" | "purchase"; label: string; notice: StampNotice; placeholder: string }) => {
     const tx = design.texts[textLang];
     const first = design.texts[design.langs[0]];
     const sample = noticeText({ ...tx, title: tx.title || first.title, reward: tx.reward || first.reward }, textLang, notice);
@@ -697,7 +699,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
 
         <EdSection title={t("edNotify")}>
           <div className="wallet-notify">
-            {design.langs.length > 1 && (design.walletNotify || design.walletWelcome || design.walletBirthday) && (
+            {design.langs.length > 1 && (design.walletNotify || design.walletWelcome || design.walletBirthday || design.walletMissYou || design.walletPurchase) && (
               <div className="seg">
                 {design.langs.map((l) => <button key={l} type="button" aria-pressed={textLang === l} onClick={() => setTextLang(l)}>{t("langName_" + l)}</button>)}
               </div>
@@ -715,6 +717,21 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
                 {(["notify", "notifyReward"] as const).map((k) =>
                   noticeField({ k, label: t(k === "notify" ? "fNotify" : "fNotifyReward"), notice: k === "notify" ? { kind: "stamp", added: 1, left: Math.max(1, target - 2), name: t("edNotifySampleName") } : { kind: "reward", name: t("edNotifySampleName") }, placeholder: k === "notify" ? NOTICE_DEFAULTS[textLang].one : NOTICE_DEFAULTS[textLang].reward }),
                 )}
+              </div>
+            )}
+            </>}
+
+            {/* After each purchase on a balance card: thanks, what was earned and the balance. */}
+            {balanceMessages && <>
+            <h4 className="notify-head">{t("edMsgPurchase")}</h4>
+            <label className="check-row clear-white">
+              <input type="checkbox" checked={design.walletPurchase} onChange={(e) => set({ walletPurchase: e.target.checked })} />
+              <span>{t("edMsgPurchaseOn")}<small className="form-hint">{t("edMsgPurchaseHint")}</small></span>
+            </label>
+            {design.walletPurchase && (
+              <div className="stack-form" dir={isRtl(textLang) ? "rtl" : "ltr"}>
+                {noticeField({ k: "purchase", label: t("fPurchase"), notice: { kind: "purchase", name: t("edNotifySampleName"), earned: currency === "USD" ? "$1.20" : "4.50 ₪", balance: currency === "USD" ? "$8.40" : "31.50 ₪" }, placeholder: PURCHASE_DEFAULTS[textLang] })}
+                <p className="form-hint">{t("edPurchaseVars")}</p>
               </div>
             )}
             </>}

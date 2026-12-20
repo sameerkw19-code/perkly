@@ -5,6 +5,7 @@ import { payReferral } from "./referral";
 import { allow } from "./rate-limit";
 import { AMOUNT_MAX, averageReward, earnFor, parseAmount, type Program } from "../cashback.ts";
 import { syncGoogleWallet } from "./wallet-sync";
+import { passBalance } from "./balance-pass";
 import { APPT_MAX_DAYS, israelTime, passedStages } from "../appointment.ts";
 import { parseServices } from "../calendar.ts";
 import { pushAppleCustomer } from "./apple-push";
@@ -554,11 +555,14 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, (SELECT balance FROM customers WHERE id = ?) WHERE changes() = 1`,
       ).bind(requestId, c!.id, user.id, kind, delta, now, business.id, branch, role, note, amount, c!.id);
     const fresh = async () => (await db.prepare("SELECT * FROM customers WHERE id = ?").bind(c!.id).first<Customer>())!;
-    // The wallet pass shows the new balance (no phone message for balance changes yet).
-    const finish = async (extra: Record<string, unknown> = {}) => {
+    // The wallet pass shows the new balance. After a purchase, a "thanks, you earned X" notification goes with it
+    // when the business turned it on (Google here; the iPhone pass shows it from buy_earned / buy_at).
+    const finish = async (extra: Record<string, unknown> = {}, earnedNow = 0) => {
       const now2 = await fresh();
       const card = await cardState(db, now2, business.reward_mode);
-      syncGoogleWallet(db, now2, 0, new URL(request.url).origin);
+      const money = (v: number) => passBalance({ program: "cashback", currency: business.currency }, v)!;
+      const notice = earnedNow > 0 ? ({ kind: "purchase", name: now2.name, earned: money(earnedNow), balance: money(now2.balance) } as const) : undefined;
+      syncGoogleWallet(db, now2, 0, new URL(request.url).origin, notice);
       pushAppleCustomer(db, c!.id);
       return json({ ok: true, card, ...extra });
     };
@@ -569,11 +573,11 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
       if (!amount) return fail("bad_amount", 400, "Invalid amount");
       const earned = earnFor(amount, business.cashback_bp);
       const r = await db.batch([
-        db.prepare("UPDATE customers SET balance = balance + ? WHERE id = ? AND business = ? AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?)")
-          .bind(earned, c.id, business.id, requestId),
+        db.prepare("UPDATE customers SET balance = balance + ?, buy_earned = ?, buy_at = ? WHERE id = ? AND business = ? AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?)")
+          .bind(earned, earned, now, c.id, business.id, requestId),
         balanceEvent("earn", earned, amount, null),
       ]);
-      if (r[0].meta.changes) return finish({ earned, amount });
+      if (r[0].meta.changes) return finish({ earned, amount }, earned);
       if (await replayed()) return finish({ replayed: true });
       return refuseBalance("busy_retry");
     }
@@ -597,7 +601,7 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
       if (!amount) return fail("bad_amount", 400, "Invalid amount");
       const r = await db.batch([
         db.prepare(
-          `UPDATE customers SET balance = balance - ?1 WHERE id = ?2 AND business = ?3 AND balance >= ?1 AND balance >= ?4
+          `UPDATE customers SET balance = balance - ?1, buy_at = NULL WHERE id = ?2 AND business = ?3 AND balance >= ?1 AND balance >= ?4
            AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?5)`,
         ).bind(amount, c.id, business.id, business.cashback_min, requestId),
         balanceEvent("spend", -amount, amount, null),
