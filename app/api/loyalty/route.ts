@@ -7,6 +7,7 @@ import { fail, json, readJson, sameOrigin, str } from "../../../lib/server/http"
 import { allow } from "../../../lib/server/rate-limit";
 import { formatPhone, maskPhone, normalizePhone } from "../../../lib/phone";
 import { arabicProgram, assetIds, defaultDesign, designChecks, is3d, sanitizeDesign, STAMP_ICONS, type PresetIcon } from "../../../lib/design";
+import { programFields } from "../../../lib/program-fields";
 import { assetMeta, liveDesign, ownsAssets, passLook, publishedDesign } from "../../../lib/server/designs";
 import { originalPhone, releaseArchivedPhone } from "../../../lib/server/customers";
 import { AMOUNT_MAX, AVG_TARGET_MAX, BP_MAX, BP_MIN, type Program } from "../../../lib/cashback.ts";
@@ -1154,7 +1155,7 @@ const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_impo
       const design = row?.design_draft ? sanitizeDesign(JSON.parse(row.design_draft), arabicProgram(business!.program)) : null;
       if (!design) return fail("nothing_to_publish", 400, "Save a draft first");
       if (!(await ownsAssets(db, business.id, design))) return fail("not_found", 404, "Image not found");
-      const checks = designChecks(design, await assetMeta(db, business.id, assetIds(design)));
+      const checks = designChecks(design, await assetMeta(db, business.id, assetIds(design)), programFields(business.program, (business as { appt_extra?: string | null }).appt_extra));
       if (checks.some((c) => c.level === "bad")) return json({ error: "design_checks", code: "design_checks", checks }, 409);
       // New immutable version. Stamps and rewards are not touched.
       await db

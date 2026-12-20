@@ -1787,3 +1787,30 @@ test("purchase message on a balance card: thanks, what was earned and the balanc
   assert.equal(sanitizeDesign({ ...d, texts: { ...d.texts, he: { ...d.texts.he, purchase: "x".repeat(300) } } }).texts.he.purchase.length, 120);
   for (const l of ["he", "ar", "en", "ru", "de", "fr"]) assert.match(PURCHASE_DEFAULTS[l], /\{earned\}.*\{balance\}/);
 });
+
+test("each kind of card shows only its own settings", async () => {
+  const { programFields } = await import("../lib/program-fields.ts");
+  const cb = programFields("cashback");
+  assert.deepEqual([cb.chooser, cb.stamps, cb.target, cb.reward, cb.giftLabel, cb.rewardMode, cb.expiry, cb.referral], [true, false, false, false, false, false, false, false]);
+  const st = programFields("stamps");
+  assert.ok(st.stamps && st.target && st.reward && st.rewardMode && st.expiry && st.referral);
+  assert.deepEqual(programFields(undefined), st, "no program = stamps");
+  const avg = programFields("average");
+  assert.ok(avg.target && avg.expiry && avg.stamps && !avg.rewardMode && !avg.referral);
+  const appt = programFields("appointments", "none");
+  assert.ok(!appt.chooser && !appt.target && !appt.stamps && !appt.expiry);
+  assert.ok(programFields("appointments", "stamps").stamps && programFields("appointments", "points").expiry && !programFields("appointments", "points").stamps);
+  for (const p of ["library", "gift"]) assert.equal(programFields(p).reward, false, p);
+  for (const p of ["club", "coupon", "pass"]) assert.ok(!programFields(p).chooser && !programFields(p).target && programFields(p).reward, p);
+});
+
+test("design checks follow the card: no stamp or reward checks on a balance card", async () => {
+  const { designChecks, defaultDesign } = await import("../lib/design.ts");
+  const d = defaultDesign({ name: "סופר", reward: "", color: "#123456" });
+  d.texts.he.reward = "";
+  d.stamp = { icon: "image", image: null };
+  const stampCard = designChecks(d, []);
+  assert.ok(stampCard.some((c) => c.key === "chkMissingText") && stampCard.some((c) => c.key === "chkStampImageMissing"), "a stamp card needs both");
+  const balance = designChecks(d, [], { stamps: false, reward: false });
+  assert.ok(!balance.some((c) => c.key.startsWith("chkStamp") || c.key === "chkMissingText"), JSON.stringify(balance.map((c) => c.key)));
+});

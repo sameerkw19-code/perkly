@@ -1,5 +1,6 @@
 "use client";
 import { formatMoney, pctLabel } from "../lib/cashback.ts";
+import { programFields } from "../lib/program-fields";
 import { addDays, formatDue, israelDate } from "../lib/library";
 import { sampleFace, type SimpleProgram, type SimpleSettings } from "../lib/programs";
 import { formatAppt } from "../lib/appointment";
@@ -110,9 +111,11 @@ function PaidTag({ t }: { t: T }) {
 /** What the picture upload routes answer: the new picture (or pictures), or an error code. */
 type UploadReply = { id?: string; ids?: string[]; width?: number; height?: number; code?: string };
 
-export function CardEditor({ businessId, target, editor, t, lang, notify, reload, paid = true, upgradeHref, setup, specialDays = true, cashback, average = false, appointments = false, library = false, simple, currency = "ILS", program, balanceMessages = false }: {
+export function CardEditor({ businessId, target, editor, t, lang, notify, reload, paid = true, upgradeHref, setup, specialDays = true, cashback, average = false, appointments = false, library = false, simple, currency = "ILS", program, apptExtra, balanceMessages = false }: {
   /** The kind of card: the welcome and "we miss you" messages' default wording follows it. */
   program?: string;
+  /** The appointments card's add-on (stamps, points, balance): whether the card shows stamps. */
+  apptExtra?: string | null;
   /** A balance card (or the appointments card's balance): the "thanks, you earned X" message after each purchase. */
   balanceMessages?: boolean;
   businessId: string; target: number; editor: Editor; t: T; lang: Lang;
@@ -139,6 +142,8 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
   const [design, setDesign] = useState<Design>(editor.draft);
   // Stamp and reward messages go out only from cards that collect stamps (or points on the appointments card).
   const stampMessages = !program || program === "stamps" || program === "average" || program === "appointments";
+  // What this kind of card uses: no stamp icon, stamp banner or reward text on a card that has none.
+  const fields = useMemo(() => programFields(program, apptExtra), [program, apptExtra]);
   const [saved, setSaved] = useState(JSON.stringify(editor.draft));
   const [images, setImages] = useState<Image[]>(editor.images);
   const [pickedLang, setTextLang] = useState<Lang>(() => cardLang(editor.draft, lang));
@@ -158,7 +163,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
   // Logos and stamp images often come on a white background; on by default.
   const [clearWhite, setClearWhite] = useState(true);
   const dirty = JSON.stringify(design) !== saved;
-  const checks = useMemo(() => designChecks(design, images), [design, images]);
+  const checks = useMemo(() => designChecks(design, images, fields), [design, images, fields]);
   const blocked = checks.some((c) => c.level === "bad");
 
   // The language whose texts are being edited and previewed: always one the business picked.
@@ -366,7 +371,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
           {tab === "apple" && <ApplePreview {...preview} />}
           {tab === "google" && <GooglePreview {...preview} />}
         </div>
-        {tab !== "web" && design.walletBanner === "stamps" && (
+        {tab !== "web" && fields.stamps && design.walletBanner === "stamps" && (
           <StampBannerPreview design={design} stamps={demo} target={target} label={t("wbPreview")} />
         )}
         <p className="form-hint center">{t(tab === "web" ? "pvNoteWeb" : tab === "apple" ? "pvNoteApple" : "pvNoteGoogle")}</p>
@@ -381,10 +386,13 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
             <ImagePlus size={14} />{t("edWalletJump")}
           </button>
         )}
-        <label className="demo-row">
-          <span>{t("demoStamps")} <Num>{demo}/{target}</Num></span>
-          <input type="range" min={0} max={target} value={demo} onChange={(e) => setDemo(Number(e.target.value))} />
-        </label>
+        {/* The sample count: stamps on a stamp card, a sample balance on a balance card; nothing to try on the others. */}
+        {(fields.stamps || cashback) && (
+          <label className="demo-row">
+            <span>{t(cashback ? "demoBalance" : "demoStamps")} {!cashback && <Num>{demo}/{target}</Num>}</span>
+            <input type="range" min={0} max={target} value={demo} onChange={(e) => setDemo(Number(e.target.value))} />
+          </label>
+        )}
 
         <section className="panel publish-panel">
           <p className="muted">
@@ -423,6 +431,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
           </div>
         </EdSection>
 
+        {fields.stamps && (
         <EdSection title={t("edStampIcon")} open>
           {/* Icon table: categories, then a sub-table of regular icons or 3D pictures. */}
           <div className="seg icon-groups" role="group" aria-label={t("edStampIcon")}>
@@ -498,6 +507,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
             </div>
           )}
         </EdSection>
+        )}
 
         <EdSection title={t("edLayout")} open>
           <div className="seg">
@@ -517,7 +527,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
             ))}
           </div>
           <div className="color-row">
-            {([["bg", "edBg"], ["fg", "edFg"], ["stamp", "edStampColor"]] as const).map(([k, label]) => (
+            {([["bg", "edBg"], ["fg", "edFg"], ["stamp", fields.stamps ? "edStampColor" : "edAccentColor"]] as const).map(([k, label]) => (
               <label key={k}>{t(label)}
                 <span className="color-box">
                   <input type="color" value={design.colors[k].toLowerCase()} onChange={(e) => set({ colors: { ...design.colors, [k]: e.target.value.toUpperCase() } })} />
@@ -661,7 +671,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
               );
             })}
           </div>
-          <div className="wallet-banner-mode">
+          {fields.stamps && <div className="wallet-banner-mode">
             <h3 className="sub-head">{t("edWalletBanner")}</h3>
             <div className="seg">
               <button type="button" aria-pressed={design.walletBanner === "image"} onClick={() => set({ walletBanner: "image" })}>{t("wb_image")}</button>
@@ -670,7 +680,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
               </button>
             </div>
             <p className="form-hint">{t("wbStampsHint")}</p>
-          </div>
+          </div>}
           {design.logo && (
             <div className="logo-controls">
               <h3 className="sub-head">{t("edLogoLook")}</h3>
@@ -797,7 +807,7 @@ export function CardEditor({ businessId, target, editor, t, lang, notify, reload
           </div>
           <p className="form-hint">{t("edTextsHint")}</p>
           <div className="stack-form" dir={isRtl(textLang) ? "rtl" : "ltr"}>
-            {(["title", "subtitle", "reward", "gift", "promo"] as (keyof Texts)[]).map((k) => (
+            {(["title", "subtitle", "reward", "gift", "promo"] as (keyof Texts)[]).filter((k) => (k !== "reward" || fields.reward) && (k !== "gift" || fields.giftLabel)).map((k) => (
               <label key={k}>
                 <span className="label-row">{t("f" + k[0].toUpperCase() + k.slice(1))}<small><Num>{design.texts[textLang][k].length}/{LIMITS[k]}</Num></small></span>
                 <input value={design.texts[textLang][k]} maxLength={LIMITS[k]} onChange={(e) => setText(k, e.target.value)} />

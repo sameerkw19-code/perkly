@@ -447,15 +447,21 @@ export function onColor(hex: string): string {
 export type Check = { level: "ok" | "warn" | "bad" | "info"; key: string; vars?: Record<string, string | number> };
 export type AssetMeta = { id: string; width: number; height: number };
 
-/** Checks shown in the editor. The server refuses to publish while any check is "bad". */
-export function designChecks(d: Design, assets: AssetMeta[]): Check[] {
+/**
+ * Checks shown in the editor. The server refuses to publish while any check is "bad".
+ * `card`: what the kind of card uses (lib/program-fields.ts). A card without stamps skips the stamp checks, and one
+ * without a reward (a balance card, a library) doesn't need the reward text.
+ */
+export function designChecks(d: Design, assets: AssetMeta[], card: { stamps?: boolean; reward?: boolean } = {}): Check[] {
+  const usesStamps = card.stamps !== false;
+  const usesReward = card.reward !== false;
   const out: Check[] = [];
   // With a gradient the text sits on both colors, so the weaker one counts.
   const backs = d.layout === "gradient" ? [d.colors.bg, d.look.bg2] : [d.colors.bg];
   const text = Math.min(...backs.map((b) => contrast(d.colors.fg, b)));
   out.push({ level: text >= 4.5 ? "ok" : text >= 3 ? "warn" : "bad", key: text >= 4.5 ? "chkTextOk" : text >= 3 ? "chkTextWarn" : "chkTextBad", vars: { r: text.toFixed(1) } });
   const stamp = Math.min(...backs.map((b) => contrast(d.colors.stamp, b)));
-  out.push({ level: stamp >= 3 ? "ok" : stamp >= 1.6 ? "warn" : "bad", key: stamp >= 3 ? "chkStampOk" : "chkStampWarn", vars: { r: stamp.toFixed(1) } });
+  if (usesStamps) out.push({ level: stamp >= 3 ? "ok" : stamp >= 1.6 ? "warn" : "bad", key: stamp >= 3 ? "chkStampOk" : "chkStampWarn", vars: { r: stamp.toFixed(1) } });
 
   const meta = (id: string | null) => (id ? assets.find((a) => a.id === id) : undefined);
   const logo = meta(d.logo);
@@ -473,8 +479,8 @@ export function designChecks(d: Design, assets: AssetMeta[]): Check[] {
   const wallet = meta(d.walletHero);
   if (d.walletHero && !wallet) out.push({ level: "bad", key: "chkMissingImage" });
   else if (wallet && wallet.width < IMAGE_MIN.wallet) out.push({ level: "warn", key: "chkWalletSmall", vars: { w: wallet.width } });
-  if (d.stamp.icon === "logo" && !d.logo) out.push({ level: "bad", key: "chkStampLogoMissing" });
-  if (d.stamp.icon === "image") {
+  if (usesStamps && d.stamp.icon === "logo" && !d.logo) out.push({ level: "bad", key: "chkStampLogoMissing" });
+  if (usesStamps && d.stamp.icon === "image") {
     const img = meta(d.stamp.image);
     if (!img) out.push({ level: "bad", key: "chkStampImageMissing" });
     else if (Math.min(img.width, img.height) < IMAGE_MIN.stamp) out.push({ level: "warn", key: "chkStampImageSmall" });
@@ -482,7 +488,7 @@ export function designChecks(d: Design, assets: AssetMeta[]): Check[] {
 
   // Only the languages the business picked are checked. Other languages are not shown anywhere.
   const langs = d.langs;
-  const missing = langs.filter((l) => !d.texts[l].title || !d.texts[l].reward);
+  const missing = langs.filter((l) => !d.texts[l].title || (usesReward && !d.texts[l].reward));
   if (missing.length) for (const l of missing) out.push({ level: "bad", key: "chkMissingText", vars: { l } });
   else out.push({ level: "ok", key: "chkAllLangs" });
   if (langs.some((l) => d.texts[l].title.length > WALLET_LIMITS.title || d.texts[l].reward.length > WALLET_LIMITS.reward)) {

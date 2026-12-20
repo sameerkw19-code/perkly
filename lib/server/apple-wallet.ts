@@ -386,7 +386,8 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
         : average
         ? [...(design.showCustomerName ? [{ ...name, textAlignment: "PKTextAlignmentNatural" }] : []), { key: "rewardFront", label: L.reward, value: reward, textAlignment: "PKTextAlignmentRight" }]
         : balance === undefined ? [stamps, ready] : [{ key: "balance", label: L.balance, value: balance, ...balanceNote }],
-      ...(strip || appointments || library || face ? {} : { auxiliaryFields: [{ key: "reward", label: L.reward, value: reward }] }),
+      // The balance card has no reward to show (its balance is the main field).
+      ...(strip || appointments || library || face || balance !== undefined ? {} : { auxiliaryFields: [{ key: "reward", label: L.reward, value: reward }] }),
       backFields: [
         // The business's offers page (or its website), first on the back of the pass, opened with a tap.
         ...links.map((l) => ({ key: `link-${l.key}`, label: l.label, value: l.url, attributedValue: `<a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}</a>` })),
@@ -401,7 +402,7 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
         ...(library && loans.length && c.appt_msg ? [{ key: "reminder", label: LW.label, value: c.appt_msg, changeMessage: "%@" }] : []),
         // Reminders of the simpler cards (service, payment, pass running low or expiring) come as notifications.
         ...(face && c.appt_msg ? [{ key: "reminder", label: face.label, value: c.appt_msg, changeMessage: "%@" }] : []),
-        ...(library || face || (appointments && apptExtra !== "stamps" && apptExtra !== "points") ? [] : [{ key: "rewardBack", label: L.reward, value: reward }]),
+        ...(library || face || balance !== undefined || (appointments && apptExtra !== "stamps" && apptExtra !== "points") ? [] : [{ key: "rewardBack", label: L.reward, value: reward }]),
         // The appointments card: the latest reminder (the day before, that morning, an hour before) shows as a notification.
         // With online booking, also the booking's news (booked, moved, cancelled), even when no appointment is left.
         ...((apptNext || booking || vet) && c.appt_msg && !library && !face ? [{ key: "reminder", label: apptLabel(lang), value: c.appt_msg, changeMessage: "%@" }] : []),

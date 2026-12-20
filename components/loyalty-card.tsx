@@ -215,7 +215,8 @@ export function LoyaltyCard({ face, design, lang, stamps, target, customerName, 
         )}
       </div>
 
-      <div className="pcard-reward">{text.reward}</div>
+      {/* A balance card and a library have no reward: their main line says it all. */}
+      {!(balance && !appointment) && !library && text.reward && <div className="pcard-reward">{text.reward}</div>}
 
       {appointment && (
         <div className="pcard-balance pcard-appt">
