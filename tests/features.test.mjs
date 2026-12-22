@@ -1814,3 +1814,34 @@ test("design checks follow the card: no stamp or reward checks on a balance card
   const balance = designChecks(d, [], { stamps: false, reward: false });
   assert.ok(!balance.some((c) => c.key.startsWith("chkStamp") || c.key === "chkMissingText"), JSON.stringify(balance.map((c) => c.key)));
 });
+
+test("Workshops: the team, classes with several groups, the week and who a message goes to", async () => {
+  const { cleanStaff, cleanGroup, audienceOf, weekStart, endTime, staffWeek, STAFF_COLORS } = await import("../lib/workshops.ts");
+  // A team member: a name is needed; a phone is checked; colors are given in turn.
+  assert.deepEqual(cleanStaff({ name: "  " }), { ok: false, error: "staff_name_required" });
+  assert.deepEqual(cleanStaff({ name: "דנה", phone: "12" }), { ok: false, error: "bad_phone" });
+  const a = cleanStaff({ name: "דנה לוי", role: "מאמנת", phone: "052-123-4567" });
+  assert.ok(a.ok && a.staff.color === STAFF_COLORS[0] && a.staff.phone === "0521234567" && a.staff.role === "מאמנת");
+  const b = cleanStaff({ name: "יוסי" }, [STAFF_COLORS[0]]);
+  assert.ok(b.ok && b.staff.color === STAFF_COLORS[1], "the next free color");
+  assert.ok(cleanStaff({ name: "x", color: "#abcdef" }).staff.color === "#ABCDEF");
+  // A group keeps its class and instructor.
+  const g = cleanGroup({ name: "שחייה א׳ 17:00", course: "שחייה", staff: "st1", time: "17:00", start_date: "2026-12-20", days: [0] });
+  assert.ok(g.ok && g.group.course === "שחייה" && g.group.staff === "st1");
+  const g2 = cleanGroup({ name: "ציור", time: "16:00", start_date: "2026-12-20" });
+  assert.ok(g2.ok && g2.group.course === null && g2.group.staff === null);
+  // The audience of a message.
+  assert.deepEqual(audienceOf({ to: "course", name: " שחייה " }), { kind: "course", name: "שחייה" });
+  assert.deepEqual(audienceOf({ to: "staff", id: "st1" }), { kind: "staff", id: "st1" });
+  assert.deepEqual(audienceOf({ group: "g1" }), { kind: "group", id: "g1" }, "the old screens send { group }");
+  assert.deepEqual(audienceOf({ group: null }), { kind: "all" });
+  assert.equal(audienceOf({ to: "course", name: "" }), null);
+  assert.equal(audienceOf({ to: "nobody" }), null);
+  // The week starts on Sunday; a session's end; an instructor's hours.
+  assert.equal(weekStart("2026-12-22"), "2026-12-20");
+  assert.equal(weekStart("2026-12-20"), "2026-12-20");
+  assert.equal(weekStart("2026-12-26"), "2026-12-20");
+  assert.equal(endTime("17:00", 90), "18:30");
+  assert.equal(endTime("23:30", 90), "23:59");
+  assert.deepEqual(staffWeek([{ days: "0,3", time: "17:00", minutes: 60 }, { days: "2", time: "18:00", minutes: 90 }]), { hours: 3.5, meetings: 3 });
+});

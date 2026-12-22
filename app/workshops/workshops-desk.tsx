@@ -3,18 +3,21 @@
 // participants, payments, messages to a group, reminders before sessions, settings. A computer first; works on a phone.
 import { useCallback, useEffect, useState } from "react";
 import { copyText, post, type ApiResult } from "../../lib/api";
-import { cleanDays, dayDate, PARTICIPANTS_MAX, scheduleLine, wsWords, type Group, type Reminder, type Session } from "../../lib/workshops";
+import { cleanDays, dayDate, endTime, PARTICIPANTS_MAX, plusDays, scheduleLine, staffWeek, weekStart, wsWords, type Group, type Reminder, type Session, type Staff } from "../../lib/workshops";
 
 type Person = { id: string; name: string; contact: string | null; ws_phone: string | null; email: string | null; ws_key: string | null; due_date: string | null; google_wallet: string | null; apple: number; present: number; held: number };
 type GroupRow = Group & { count: number; next: Session | null; held: number; left: number | null };
 type DaySession = Session & { group: string; marked: number; came: number; people: number };
-type Message = { id: string; text: string; grp: string | null; grp_name: string | null; recipients: number; emailed: number; created: string };
+type Message = { id: string; text: string; grp: string | null; grp_name: string | null; course: string | null; staff_name: string | null; recipients: number; emailed: number; created: string };
+type WeekSession = Session & { group: string; course: string | null; staff: string | null; teacher: string | null; minutes: number; people: number; marked: number; came: number };
+type WeekData = { start: string; today: string; sessions: WeekSession[]; people: Record<string, { id: string; name: string }[]> };
 type Data = {
   me: { name: string; email: string };
   business: { id: string; name: string; phone: string | null; lang: string };
   role: string;
   businesses: { id: string; name: string }[];
   groups: GroupRow[];
+  staff: Staff[];
   day: string;
   sessions: DaySession[];
   unassigned: Person[];
@@ -26,10 +29,20 @@ type Data = {
 type GroupDetail = { group: Group; participants: Person[]; sessions: (Session & { marked: number; came: number })[]; today: string; now: string };
 type Lang = "he" | "ar" | "en";
 type Act = (b: Record<string, unknown>) => Promise<ApiResult>;
-type Tab = "today" | "groups" | "payments" | "messages" | "reminders" | "settings";
+type Tab = "today" | "week" | "groups" | "staff" | "payments" | "messages" | "reminders" | "settings";
 
 const S = {
   he: {
+    week: "לוח שבועי", staff: "צוות", course: "חוג", colCourse: "חוג", noCourse: "בלי חוג", courseHint: "כמה קבוצות באותו חוג (למשל ״שחייה״ בימים ובשעות שונים). כל משתתף בקבוצה אחת, והכרטיס שלו מראה את הימים והשעות שלו.",
+    instructor: "מדריך/ה", noInstructor: "— בלי מדריך —", addTeamFirst: "אפשר להוסיף מדריכים בלשונית ״צוות״ ולבחור אותם כאן.",
+    prevWeek: "השבוע הקודם", nextWeek: "השבוע הבא", thisWeek: "השבוע", weekOf: (a: string, b: string) => `שבוע ${a} עד ${b}`, allStaff: "כל הצוות", allCourses: "כל החוגים",
+    people: (n: number) => n === 1 ? "משתתף אחד" : `${n} משתתפים`, noWeekSessions: "אין מפגשים בשבוע הזה.", messageGroup: "הודעה לקבוצה", nobodyYet: "עוד אין משתתפים בקבוצה.",
+    teamTitle: "צוות", teamIntro: "מדריכים ומאמנים: לכל אחד צבע בלוח השבועי. בוחרים מדריך לכל קבוצה, והשם שלו מופיע בכרטיס של המשתתפים.",
+    newStaff: "איש צוות חדש", staffName: "שם", role: "תפקיד (למשל מאמן)", color: "צבע בלוח", noStaff: "עוד אין אנשי צוות.", teaches: "מלמד/ת",
+    noGroupsYet: "עוד לא שויך לקבוצה. פותחים קבוצה ובוחרים אותו כמדריך.", weekLoad: (h: number, m: number) => `${h} שעות בשבוע · ${m} מפגשים`, edit: "עריכה",
+    confirmRemoveStaff: "להסיר מהצוות? הקבוצות שלו נשארות, בלי מדריך.", yesRemove: "כן, להסיר", orphanGroups: (n: number) => n === 1 ? "קבוצה אחת בלי מדריך" : `${n} קבוצות בלי מדריך`,
+    toGroups: "קבוצות", toCourses: "חוג שלם (כל הקבוצות שלו)", toStaff: "כל התלמידים של מדריך", msgOf: (x: string) => x,
+    varsOwn: "כל משתתף מקבל את הפרטים של הקבוצה שלו: {group}, {date} ו־{time} של המפגש הבא שלו.",
     today: "היום", groups: "קבוצות", payments: "תשלומים", messages: "הודעות", reminders: "תזכורות", settings: "הגדרות", signOut: "יציאה", loading: "טוען...",
     sessionsOn: "מפגשים ביום", noSessions: "אין מפגשים ביום הזה.", noGroups: "עוד אין קבוצות. בונים קבוצה עם ימים ושעה, מוסיפים משתתפים, וכל אחד מקבל כרטיס לארנק.",
     takeAttendance: "נוכחות", marked: (c: number, p: number) => `${c} נוכחים מתוך ${p}`, notMarked: "עוד לא סומנה", canceled: "בוטל",
@@ -59,10 +72,20 @@ const S = {
       bad_minutes: "אורך: 10 עד 600 דקות", bad_total: "מספר מפגשים: 1 עד 300", participant_name_required: "לכל משתתף צריך שם", bad_email: "אימייל לא תקין", bad_phone: "טלפון לא תקין",
       too_many_participants: `עד ${PARTICIPANTS_MAX} משתתפים בקבוצה`, bad_date: "תאריך לא תקין", date_past: "תאריך שכבר עבר", text_required: "חסר נוסח", bad_days: "מספר ימים לא תקין", bad_at: "שעה לא תקינה",
       bad_hours: "1 עד 48 שעות", no_recipients: "אין משתתפים", session_canceled: "המפגש בוטל", rate_limited: "יותר מדי פעולות, נסו שוב בעוד כמה דקות", mail_off: "אימייל לא מחובר",
-      forbidden: "רק בעלים או מנהל", generic: "משהו השתבש, נסו שוב", network: "אין חיבור, נסו שוב",
+      staff_name_required: "חסר שם", not_found: "לא נמצא", forbidden: "רק בעלים או מנהל", generic: "משהו השתבש, נסו שוב", network: "אין חיבור, נסו שוב",
     } as Record<string, string>,
   },
   ar: {
+    week: "الجدول الأسبوعي", staff: "الطاقم", course: "الحلقة", colCourse: "الحلقة", noCourse: "بلا حلقة", courseHint: "عدة مجموعات في الحلقة نفسها (مثلاً «سباحة» في أيام وساعات مختلفة). كل مشارك في مجموعة واحدة، وبطاقته تُظهر أيامه وساعاته.",
+    instructor: "المدرب/ة", noInstructor: "— بلا مدرب —", addTeamFirst: "يمكن إضافة مدربين في تبويب «الطاقم» واختيارهم هنا.",
+    prevWeek: "الأسبوع السابق", nextWeek: "الأسبوع التالي", thisWeek: "هذا الأسبوع", weekOf: (a: string, b: string) => `أسبوع ${a} حتى ${b}`, allStaff: "كل الطاقم", allCourses: "كل الحلقات",
+    people: (n: number) => n === 1 ? "مشارك واحد" : `${n} مشاركين`, noWeekSessions: "لا توجد لقاءات هذا الأسبوع.", messageGroup: "رسالة للمجموعة", nobodyYet: "لا يوجد مشاركون في المجموعة بعد.",
+    teamTitle: "الطاقم", teamIntro: "المدربون: لكل واحد لون في الجدول الأسبوعي. اختاروا مدرباً لكل مجموعة، ويظهر اسمه في بطاقة المشاركين.",
+    newStaff: "عضو طاقم جديد", staffName: "الاسم", role: "الدور (مثلاً مدرب)", color: "اللون في الجدول", noStaff: "لا يوجد طاقم بعد.", teaches: "يدرّس",
+    noGroupsYet: "لم يُربط بمجموعة بعد. افتحوا مجموعة واختاروه مدرباً.", weekLoad: (h: number, m: number) => `${h} ساعات أسبوعياً · ${m} لقاءات`, edit: "تعديل",
+    confirmRemoveStaff: "إزالة من الطاقم؟ تبقى مجموعاته بلا مدرب.", yesRemove: "نعم، أزل", orphanGroups: (n: number) => n === 1 ? "مجموعة واحدة بلا مدرب" : `${n} مجموعات بلا مدرب`,
+    toGroups: "المجموعات", toCourses: "حلقة كاملة (كل مجموعاتها)", toStaff: "كل طلاب مدرب", msgOf: (x: string) => x,
+    varsOwn: "يحصل كل مشارك على تفاصيل مجموعته: {group} و{date} و{time} للقائه القادم.",
     today: "اليوم", groups: "المجموعات", payments: "الدفعات", messages: "الرسائل", reminders: "التذكيرات", settings: "الإعدادات", signOut: "خروج", loading: "جارٍ التحميل...",
     sessionsOn: "لقاءات يوم", noSessions: "لا توجد لقاءات في هذا اليوم.", noGroups: "لا توجد مجموعات بعد. أنشئوا مجموعة بأيام وساعة، أضيفوا مشاركين، ويحصل كل واحد على بطاقة للمحفظة.",
     takeAttendance: "الحضور", marked: (c: number, p: number) => `${c} حاضرون من ${p}`, notMarked: "لم يُسجّل بعد", canceled: "أُلغي",
@@ -92,10 +115,20 @@ const S = {
       bad_minutes: "المدة: 10 إلى 600 دقيقة", bad_total: "عدد اللقاءات: 1 إلى 300", participant_name_required: "لكل مشارك اسم", bad_email: "البريد غير صحيح", bad_phone: "الهاتف غير صحيح",
       too_many_participants: `حتى ${PARTICIPANTS_MAX} مشاركاً في المجموعة`, bad_date: "تاريخ غير صحيح", date_past: "تاريخ مضى", text_required: "النص ناقص", bad_days: "عدد أيام غير صحيح", bad_at: "ساعة غير صحيحة",
       bad_hours: "من 1 إلى 48 ساعة", no_recipients: "لا يوجد مشاركون", session_canceled: "أُلغي اللقاء", rate_limited: "عمليات كثيرة، حاولوا بعد دقائق", mail_off: "البريد غير متصل",
-      forbidden: "للمالك أو المدير فقط", generic: "حدث خطأ، حاولوا مجدداً", network: "لا اتصال، حاولوا مجدداً",
+      staff_name_required: "الاسم ناقص", not_found: "غير موجود", forbidden: "للمالك أو المدير فقط", generic: "حدث خطأ، حاولوا مجدداً", network: "لا اتصال، حاولوا مجدداً",
     } as Record<string, string>,
   },
   en: {
+    week: "Week", staff: "Team", course: "Class", colCourse: "Class", noCourse: "No class", courseHint: "Several groups of the same class (say \"Swimming\" on different days and hours). Each participant is in one group, and their card shows their own days and times.",
+    instructor: "Instructor", noInstructor: "— No instructor —", addTeamFirst: "Add instructors in the Team tab and pick them here.",
+    prevWeek: "Previous week", nextWeek: "Next week", thisWeek: "This week", weekOf: (a: string, b: string) => `Week of ${a} to ${b}`, allStaff: "Whole team", allCourses: "All classes",
+    people: (n: number) => n === 1 ? "1 participant" : `${n} participants`, noWeekSessions: "No sessions this week.", messageGroup: "Message the group", nobodyYet: "No participants in this group yet.",
+    teamTitle: "Team", teamIntro: "Instructors and coaches: each has a color in the weekly calendar. Pick an instructor for each group, and their name shows on the participants' cards.",
+    newStaff: "New team member", staffName: "Name", role: "Role (e.g. coach)", color: "Calendar color", noStaff: "No team members yet.", teaches: "Teaches",
+    noGroupsYet: "Not in any group yet. Open a group and pick them as its instructor.", weekLoad: (h: number, m: number) => `${h} hours a week · ${m} sessions`, edit: "Edit",
+    confirmRemoveStaff: "Remove from the team? Their groups stay, with no instructor.", yesRemove: "Yes, remove", orphanGroups: (n: number) => n === 1 ? "1 group with no instructor" : `${n} groups with no instructor`,
+    toGroups: "Groups", toCourses: "A whole class (all its groups)", toStaff: "All of an instructor's students", msgOf: (x: string) => x,
+    varsOwn: "Each participant gets their own group's details: {group}, and the {date} and {time} of their next session.",
     today: "Today", groups: "Groups", payments: "Payments", messages: "Messages", reminders: "Reminders", settings: "Settings", signOut: "Sign out", loading: "Loading...",
     sessionsOn: "Sessions on", noSessions: "No sessions on this day.", noGroups: "No groups yet. Make a group with its days and time, add participants, and each gets a wallet card.",
     takeAttendance: "Attendance", marked: (c: number, p: number) => `${c} of ${p} present`, notMarked: "Not taken yet", canceled: "Canceled",
@@ -125,7 +158,7 @@ const S = {
       bad_minutes: "Length: 10 to 600 minutes", bad_total: "Sessions: 1 to 300", participant_name_required: "Every participant needs a name", bad_email: "Email isn't valid", bad_phone: "Phone isn't valid",
       too_many_participants: `Up to ${PARTICIPANTS_MAX} participants per group`, bad_date: "Date isn't valid", date_past: "That date has passed", text_required: "The text is missing", bad_days: "Number of days isn't valid", bad_at: "Time isn't valid",
       bad_hours: "1 to 48 hours", no_recipients: "No participants", session_canceled: "The session is canceled", rate_limited: "Too many actions, try again in a few minutes", mail_off: "Email isn't connected",
-      forbidden: "Owner or manager only", generic: "Something went wrong, try again", network: "No connection, try again",
+      staff_name_required: "A name is needed", not_found: "Not found", forbidden: "Owner or manager only", generic: "Something went wrong, try again", network: "No connection, try again",
     } as Record<string, string>,
   },
 };
@@ -159,6 +192,8 @@ export default function WorkshopsDesk({ business }: { business: string | null })
   const [openGroup, setOpenGroup] = useState<string | "new" | null>(null);
   const [openSession, setOpenSession] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  // The message screen opens on this audience when "Message the group" is tapped in the calendar.
+  const [msgTo, setMsgTo] = useState<string>("");
   const lang: Lang = data?.business.lang === "ar" ? "ar" : data?.business.lang === "en" ? "en" : "he";
   const s = S[lang];
 
@@ -209,7 +244,7 @@ export default function WorkshopsDesk({ business }: { business: string | null })
           <button className="trv-link" onClick={async () => { await post("/api/auth", { action: "logout" }); window.location.href = "/workshops/login"; }}>{s.signOut}</button>
         </div>
         <nav className="trv-tabs" aria-label={data.business.name}>
-          {(["today", "groups", "payments", "messages", "reminders", "settings"] as const).map((k) => (
+          {(["today", "week", "groups", "staff", "payments", "messages", "reminders", "settings"] as const).map((k) => (
             <button key={k} type="button" aria-current={tab === k ? "page" : undefined} className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{s[k]}</button>
           ))}
         </nav>
@@ -245,13 +280,14 @@ export default function WorkshopsDesk({ business }: { business: string | null })
             {!data.groups.length ? <p className="trv-empty">{s.noGroups}</p> : (
               <div className="trv-table-wrap">
                 <table className="trv-table">
-                  <thead><tr><th>{s.colGroup}</th><th>{s.colSchedule}</th><th>{s.colTeacher}</th><th>{s.colPeople}</th><th>{s.colNext}</th><th>{s.colProgress}</th><th><span className="trv-sr">{s.open}</span></th></tr></thead>
+                  <thead><tr><th>{s.colGroup}</th><th>{s.colCourse}</th><th>{s.colSchedule}</th><th>{s.colTeacher}</th><th>{s.colPeople}</th><th>{s.colNext}</th><th>{s.colProgress}</th><th><span className="trv-sr">{s.open}</span></th></tr></thead>
                   <tbody>
-                    {data.groups.map((g) => (
+                    {sortedGroups(data.groups).map((g) => (
                       <tr key={g.id}>
                         <td><b>{g.name}</b>{g.place && <small className="trv-sub">{g.place}</small>}</td>
+                        <td>{g.course ?? "—"}</td>
                         <td>{scheduleLine(g, lang)}</td>
-                        <td>{g.teacher ?? "—"}</td>
+                        <td><StaffTag data={data} g={g} /></td>
                         <td className="trv-num">{g.count}</td>
                         <td>{g.next ? `${dayDate(g.next.date, lang, data.today)} · ${g.next.time}` : "—"}</td>
                         <td>{s.held(g.held, g.left)}</td>
@@ -265,8 +301,13 @@ export default function WorkshopsDesk({ business }: { business: string | null })
             {data.unassigned.length > 0 && <Unassigned s={s} data={data} act={act} notify={setNotice} reload={() => load()} />}
           </section>
         )}
+        {tab === "week" && (
+          <Week s={s} lang={lang} data={data} onAttendance={(id) => setOpenSession(id)} onGroup={(id) => setOpenGroup(id)}
+            onMessage={(grp) => { setMsgTo(`g:${grp}`); setTab("messages"); }} />
+        )}
+        {tab === "staff" && <Team s={s} lang={lang} data={data} act={act} notify={setNotice} reload={() => load()} onGroup={(id) => setOpenGroup(id)} />}
         {tab === "payments" && <Payments s={s} data={data} act={act} notify={setNotice} />}
-        {tab === "messages" && <Messages s={s} data={data} act={act} onSent={(m) => { setNotice(m); load(); }} />}
+        {tab === "messages" && <Messages key={msgTo} s={s} data={data} act={act} initial={msgTo} onSent={(m) => { setNotice(m); load(); }} />}
         {tab === "reminders" && <Reminders s={s} data={data} act={act} reload={() => load()} notify={setNotice} />}
         {tab === "settings" && <Settings s={s} data={data} act={act} notify={setNotice} reload={() => load()} />}
       </main>
@@ -276,6 +317,248 @@ export default function WorkshopsDesk({ business }: { business: string | null })
       )}
       {openSession && <AttendancePanel s={s} lang={lang} id={openSession} business={data.business.id} today={data.today} act={act} onClose={() => setOpenSession(null)} onSaved={(m) => { setNotice(m); load(); }} />}
     </div>
+  );
+}
+
+/** Groups ordered by class, then by name: the groups of one class sit together. */
+function sortedGroups<T extends Pick<Group, "name" | "course">>(groups: T[]): T[] {
+  return [...groups].sort((a, b) => (a.course ?? "\uffff").localeCompare(b.course ?? "\uffff", "he") || a.name.localeCompare(b.name, "he"));
+}
+
+/** A group's instructor: the team member (with their color), or the name typed in groups made before the team. */
+function StaffTag({ data, g }: { data: Data; g: Pick<Group, "staff" | "teacher"> }) {
+  const t = g.staff ? data.staff.find((x) => x.id === g.staff) : undefined;
+  if (t) return <span className="wsk-staff"><i style={{ background: t.color }} aria-hidden="true" />{t.name}</span>;
+  return <>{g.teacher ?? "—"}</>;
+}
+
+/** "14.12": a short date in the calendar's headers. */
+function shortDate(date: string): string {
+  const [, m, d] = date.split("-").map(Number);
+  return `${d}.${m}`;
+}
+
+/**
+ * The weekly calendar for the manager: the seven days side by side, every session in its instructor's color with its
+ * group, class and participants. Filters by instructor or class; a session opens to show who is in it, with
+ * attendance and a message to just that group.
+ */
+function Week({ s, lang, data, onAttendance, onGroup, onMessage }: {
+  s: Str; lang: Lang; data: Data; onAttendance: (session: string) => void; onGroup: (group: string) => void; onMessage: (group: string) => void;
+}) {
+  const [start, setStart] = useState(() => weekStart(data.today));
+  const [wk, setWk] = useState<WeekData | null>(null);
+  const [who, setWho] = useState("");
+  const [course, setCourse] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const w = wsWords(lang);
+  const courses = [...new Set(data.groups.map((g) => g.course).filter((c): c is string => !!c))].sort();
+
+  useEffect(() => {
+    let stop = false;
+    (async () => {
+      const r = await fetch(`/api/workshops?${new URLSearchParams({ business: data.business.id, week: start })}`, { credentials: "same-origin" });
+      if (!stop && r.ok) setWk(await r.json());
+    })();
+    return () => { stop = true; };
+  }, [start, data.business.id]);
+
+  const staffOf = (id: string | null) => (id ? data.staff.find((t) => t.id === id) : undefined);
+  const shown = (wk?.sessions ?? []).filter((x) => (!who || (who === "none" ? !x.staff : x.staff === who)) && (!course || x.course === course));
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => plusDays(start, i));
+
+  return (
+    <section aria-labelledby="wsk-week-title">
+      <div className="trv-toolbar wsk-week-bar">
+        <h1 id="wsk-week-title">{s.weekOf(shortDate(start), shortDate(plusDays(start, 6)))}</h1>
+        <div className="wsk-week-nav">
+          <button type="button" className="trv-btn-soft" onClick={() => setStart(plusDays(start, -7))} aria-label={s.prevWeek}>{lang === "en" ? "‹" : "›"}</button>
+          {start !== weekStart(data.today) && <button type="button" className="trv-btn-soft" onClick={() => setStart(weekStart(data.today))}>{s.thisWeek}</button>}
+          <button type="button" className="trv-btn-soft" onClick={() => setStart(plusDays(start, 7))} aria-label={s.nextWeek}>{lang === "en" ? "›" : "‹"}</button>
+        </div>
+        {data.staff.length > 0 && (
+          <select value={who} onChange={(e) => setWho(e.target.value)} aria-label={s.instructor}>
+            <option value="">{s.allStaff}</option>
+            {data.staff.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            <option value="none">{s.noInstructor}</option>
+          </select>
+        )}
+        {courses.length > 0 && (
+          <select value={course} onChange={(e) => setCourse(e.target.value)} aria-label={s.course}>
+            <option value="">{s.allCourses}</option>
+            {courses.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        )}
+      </div>
+      {data.staff.length > 0 && (
+        <ul className="wsk-legend" aria-label={s.staff}>
+          {data.staff.map((t) => <li key={t.id}><i style={{ background: t.color }} aria-hidden="true" />{t.name}</li>)}
+        </ul>
+      )}
+      {!wk ? <p className="trv-empty" aria-busy="true">{s.loading}</p> : !shown.length ? <p className="trv-empty">{s.noWeekSessions}</p> : null}
+      {wk && (
+        <div className="wsk-week" role="list">
+          {days.map((d) => {
+            const list = shown.filter((x) => x.date === d);
+            return (
+              <div key={d} role="listitem" className={"wsk-wday" + (d === data.today ? " is-today" : "") + (list.length ? "" : " is-empty")}>
+                <h2 className="wsk-wday-head"><span>{w.days[weekdayOf(d)]}</span><small className="trv-num">{shortDate(d)}</small></h2>
+                <ul className="wsk-wday-list">
+                  {list.map((x) => {
+                    const t = staffOf(x.staff);
+                    const isOpen = open === x.id;
+                    const names = wk.people[x.grp] ?? [];
+                    return (
+                      <li key={x.id} className={"wsk-block" + (x.canceled ? " is-off" : "")} style={{ ["--c" as string]: t?.color ?? "#94A3B8" }}>
+                        <button type="button" className="wsk-block-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : x.id)}>
+                          <span className="wsk-block-time trv-num">{x.time}–{endTime(x.time, x.minutes)}</span>
+                          <b>{x.group}</b>
+                          {x.course && x.course !== x.group && <small>{x.course}</small>}
+                          <small>{t?.name ?? x.teacher ?? s.noInstructor}</small>
+                          <small>{x.canceled ? s.canceled : s.people(x.people)}{x.marked ? ` · ${s.marked(x.came, x.people)}` : ""}</small>
+                        </button>
+                        {isOpen && (
+                          <div className="wsk-block-body">
+                            {names.length ? <ol className="wsk-names">{names.map((p) => <li key={p.id}>{p.name}</li>)}</ol> : <p className="trv-hint">{s.nobodyYet}</p>}
+                            <div className="wsk-block-acts">
+                              {!x.canceled && <button type="button" className="trv-btn" onClick={() => onAttendance(x.id)}>{s.takeAttendance}</button>}
+                              {names.length > 0 && <button type="button" className="trv-btn-soft" onClick={() => onMessage(x.grp)}>{s.messageGroup}</button>}
+                              <button type="button" className="trv-btn-soft" onClick={() => onGroup(x.grp)}>{s.open}</button>
+                            </div>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Weekday of a date, Sunday = 0. */
+function weekdayOf(date: string): number {
+  return new Date(date + "T12:00:00Z").getUTCDay();
+}
+
+const EMPTY_STAFF = { name: "", role: "", phone: "", color: "" };
+
+/** The team: instructors and coaches, each with their groups, their regular hours, and their color in the calendar. */
+function Team({ s, lang, data, act, notify, reload, onGroup }: {
+  s: Str; lang: Lang; data: Data; act: Act; notify: (m: string) => void; reload: () => void; onGroup: (group: string) => void;
+}) {
+  const [edit, setEdit] = useState<string | "new" | null>(null);
+  const [f, setF] = useState(EMPTY_STAFF);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const manager = data.role === "owner" || data.role === "manager";
+  const orphans = data.groups.filter((g) => !g.staff);
+
+  function start(t: Staff | null) {
+    setEdit(t ? t.id : "new");
+    setF(t ? { name: t.name, role: t.role ?? "", phone: t.phone ?? "", color: t.color } : EMPTY_STAFF);
+    setError("");
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    const r = await act({ action: "save_staff", id: edit === "new" ? undefined : edit, staff: { ...f, color: f.color || undefined } });
+    setBusy(false);
+    if (!r.ok) { setError(err(s, r.code)); return; }
+    setEdit(null);
+    notify(s.saved);
+    reload();
+  }
+
+  async function remove(id: string) {
+    setBusy(true);
+    const r = await act({ action: "remove_staff", id });
+    setBusy(false);
+    setConfirm(null);
+    if (!r.ok) { notify(err(s, r.code)); return; }
+    notify(s.saved);
+    reload();
+  }
+
+  return (
+    <section aria-labelledby="wsk-team-title">
+      <div className="trv-toolbar">
+        <h1 id="wsk-team-title">{s.teamTitle}</h1>
+        {manager && <button className="trv-btn" type="button" onClick={() => start(null)}>+ {s.newStaff}</button>}
+      </div>
+      <p className="trv-hint">{s.teamIntro}</p>
+      {edit && (
+        <form className="trv-card wsk-staff-form" onSubmit={save}>
+          <div className="trv-grid trv-grid-4">
+            <label>{s.staffName}<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={60} autoFocus /></label>
+            <label>{s.role}<input value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} maxLength={30} /></label>
+            <label>{s.phone}<input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" dir="ltr" maxLength={20} /></label>
+            {edit !== "new" && <label>{s.color}<input type="color" value={f.color || "#7C5CFF"} onChange={(e) => setF({ ...f, color: e.target.value })} /></label>}
+          </div>
+          {error && <p className="trv-error" role="alert">{error}</p>}
+          <div className="wsk-block-acts">
+            <button className="trv-btn" disabled={busy}>{busy ? s.saving : s.save}</button>
+            <button type="button" className="trv-btn-soft" onClick={() => setEdit(null)}>{s.cancel}</button>
+          </div>
+        </form>
+      )}
+      {!data.staff.length ? <p className="trv-empty">{s.noStaff}</p> : (
+        <ul className="wsk-team">
+          {data.staff.map((t) => {
+            const mine = sortedGroups(data.groups.filter((g) => g.staff === t.id));
+            const load = staffWeek(mine);
+            const wa = waNumber(t.phone);
+            return (
+              <li key={t.id} className="trv-card wsk-member" style={{ ["--c" as string]: t.color }}>
+                <div className="wsk-member-head">
+                  <i className="wsk-swatch" aria-hidden="true" />
+                  <span><b>{t.name}</b>{t.role && <small className="trv-sub">{t.role}</small>}</span>
+                  {t.phone && (wa ? <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" dir="ltr">{t.phone}</a> : <span dir="ltr">{t.phone}</span>)}
+                  {manager && (
+                    <span className="wsk-member-acts">
+                      <button type="button" className="trv-btn-soft" onClick={() => start(t)}>{s.edit}</button>
+                      {confirm === t.id ? (
+                        <span className="trv-confirm">{s.confirmRemoveStaff}
+                          <button type="button" className="trv-btn" onClick={() => remove(t.id)} disabled={busy}>{s.yesRemove}</button>
+                          <button type="button" className="trv-btn-soft" onClick={() => setConfirm(null)}>{s.cancel}</button>
+                        </span>
+                      ) : <button type="button" className="trv-btn-soft" onClick={() => setConfirm(t.id)}>{s.remove}</button>}
+                    </span>
+                  )}
+                </div>
+                {!mine.length ? <p className="trv-hint">{s.noGroupsYet}</p> : (
+                  <>
+                    <p className="wsk-load">{s.weekLoad(load.hours, load.meetings)}</p>
+                    <ul className="wsk-member-groups">
+                      {mine.map((g) => (
+                        <li key={g.id}>
+                          <button type="button" className="trv-link" onClick={() => onGroup(g.id)}>
+                            <b>{g.course && g.course !== g.name ? `${g.course} · ${g.name}` : g.name}</b>
+                          </button>
+                          <span>{scheduleLine(g, lang)}–{endTime(g.time, g.minutes)}</span>
+                          <span>{s.people(g.count)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {data.staff.length > 0 && orphans.length > 0 && (
+        <p className="trv-hint wsk-orphans">{s.orphanGroups(orphans.length)}: {orphans.map((g) => g.name).join(", ")}</p>
+      )}
+    </section>
   );
 }
 
@@ -304,7 +587,7 @@ function Unassigned({ s, data, act, notify, reload }: { s: Str; data: Data; act:
 }
 
 type PForm = { id?: string; name: string; contact: string; phone: string; email: string; key?: string | null; inWallet?: boolean };
-const EMPTY_GROUP = { name: "", teacher: "", place: "", days: [] as number[], time: "17:00", minutes: "60", start_date: "", end_date: "", sessions_total: "", price: "" };
+const EMPTY_GROUP = { name: "", course: "", staff: "", teacher: "", place: "", days: [] as number[], time: "17:00", minutes: "60", start_date: "", end_date: "", sessions_total: "", price: "" };
 type GForm = typeof EMPTY_GROUP;
 
 function GroupPanel({ s, lang, id, data, origin, act, onClose, onSaved, onAttendance }: {
@@ -329,7 +612,7 @@ function GroupPanel({ s, lang, id, data, origin, act, onClose, onSaved, onAttend
     const d: GroupDetail = await r.json();
     setDetail(d);
     const g = d.group;
-    setF({ name: g.name, teacher: g.teacher ?? "", place: g.place ?? "", days: cleanDays(g.days), time: g.time, minutes: String(g.minutes), start_date: g.start_date, end_date: g.end_date ?? "", sessions_total: g.sessions_total ? String(g.sessions_total) : "", price: g.price ?? "" });
+    setF({ name: g.name, course: g.course ?? "", staff: g.staff ?? "", teacher: g.teacher ?? "", place: g.place ?? "", days: cleanDays(g.days), time: g.time, minutes: String(g.minutes), start_date: g.start_date, end_date: g.end_date ?? "", sessions_total: g.sessions_total ? String(g.sessions_total) : "", price: g.price ?? "" });
     setPeople(d.participants.map((p) => ({ id: p.id, name: p.name, contact: p.contact ?? "", phone: p.ws_phone ?? "", email: p.email ?? "", key: p.ws_key, inWallet: !!(p.apple || p.google_wallet) })));
   }, [id, data.business.id]);
 
@@ -345,7 +628,8 @@ function GroupPanel({ s, lang, id, data, origin, act, onClose, onSaved, onAttend
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const set = (k: Exclude<keyof GForm, "days">) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const set = (k: Exclude<keyof GForm, "days">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const courses = [...new Set(data.groups.map((g) => g.course).filter((c): c is string => !!c))].sort();
   const setP = (i: number, k: keyof PForm) => (e: React.ChangeEvent<HTMLInputElement>) => setPeople(people.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)));
 
   async function save(e: React.FormEvent) {
@@ -397,7 +681,21 @@ function GroupPanel({ s, lang, id, data, origin, act, onClose, onSaved, onAttend
         </div>
         <div className="trv-grid">
           <label className="trv-span2">{s.name}<input value={f.name} onChange={set("name")} required maxLength={60} /></label>
-          <label>{s.teacher}<input value={f.teacher} onChange={set("teacher")} maxLength={60} /></label>
+          <label>{s.course}
+            <input value={f.course} onChange={set("course")} maxLength={60} list="wsk-courses" />
+            <datalist id="wsk-courses">{courses.map((c) => <option key={c} value={c} />)}</datalist>
+          </label>
+          {data.staff.length > 0 ? (
+            <label>{s.instructor}
+              <select value={f.staff} onChange={set("staff")}>
+                <option value="">{s.noInstructor}</option>
+                {data.staff.map((t) => <option key={t.id} value={t.id}>{t.name}{t.role ? ` (${t.role})` : ""}</option>)}
+              </select>
+            </label>
+          ) : (
+            <label>{s.teacher}<input value={f.teacher} onChange={set("teacher")} maxLength={60} /><small className="trv-hint">{s.addTeamFirst}</small></label>
+          )}
+          <small className="trv-hint trv-span2">{s.courseHint}</small>
           <label className="trv-span2">{s.place}<input value={f.place} onChange={set("place")} maxLength={80} /></label>
           <label>{s.price}<input value={f.price} onChange={set("price")} maxLength={60} /></label>
         </div>
@@ -644,8 +942,17 @@ function Payments({ s, data, act, notify }: { s: Str; data: Data; act: Act; noti
   );
 }
 
-function Messages({ s, data, act, onSent }: { s: Str; data: Data; act: Act; onSent: (m: string) => void }) {
-  const [group, setGroup] = useState<string>(data.groups[0]?.id ?? "");
+/** A message's audience as one select value: "all", "g:<group>", "c:<class>" or "s:<instructor>". */
+function audienceBody(v: string): Record<string, unknown> {
+  if (v.startsWith("g:")) return { to: "group", id: v.slice(2) };
+  if (v.startsWith("c:")) return { to: "course", name: v.slice(2) };
+  if (v.startsWith("s:")) return { to: "staff", id: v.slice(2) };
+  return { to: "all" };
+}
+
+function Messages({ s, data, act, initial, onSent }: { s: Str; data: Data; act: Act; initial?: string; onSent: (m: string) => void }) {
+  const courses = [...new Set(data.groups.map((g) => g.course).filter((c): c is string => !!c))].sort();
+  const [group, setGroup] = useState<string>(initial || (data.groups[0] ? `g:${data.groups[0].id}` : "all"));
   const [text, setText] = useState("");
   const [email, setEmail] = useState(false);
   const [reach, setReach] = useState<{ people: number; emails: number } | null>(null);
@@ -656,7 +963,7 @@ function Messages({ s, data, act, onSent }: { s: Str; data: Data; act: Act; onSe
   useEffect(() => {
     let stop = false;
     (async () => {
-      const r = await act({ action: "count", group: group || null });
+      const r = await act({ action: "count", ...audienceBody(group) });
       if (!stop && r.ok) setReach(r.data);
     })();
     return () => { stop = true; };
@@ -665,7 +972,7 @@ function Messages({ s, data, act, onSent }: { s: Str; data: Data; act: Act; onSe
   async function send() {
     setBusy(true);
     setError("");
-    const r = await act({ action: "message", text, group: group || null, email });
+    const r = await act({ action: "message", text, ...audienceBody(group), email });
     setBusy(false);
     setConfirm(false);
     if (!r.ok) { setError(err(s, r.code)); return; }
@@ -680,13 +987,25 @@ function Messages({ s, data, act, onSent }: { s: Str; data: Data; act: Act; onSe
         <p className="trv-hint">{s.msgIntro}</p>
         <label>{s.to}
           <select value={group} onChange={(e) => setGroup(e.target.value)}>
-            {data.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-            <option value="">{s.everyone}</option>
+            <optgroup label={s.toGroups}>
+              {sortedGroups(data.groups).map((g) => <option key={g.id} value={`g:${g.id}`}>{g.course && g.course !== g.name ? `${g.course} · ${g.name}` : g.name} ({scheduleLine(g, data.business.lang)})</option>)}
+            </optgroup>
+            {courses.length > 0 && (
+              <optgroup label={s.toCourses}>
+                {courses.map((c) => <option key={c} value={`c:${c}`}>{c}</option>)}
+              </optgroup>
+            )}
+            {data.staff.length > 0 && (
+              <optgroup label={s.toStaff}>
+                {data.staff.map((t) => <option key={t.id} value={`s:${t.id}`}>{t.name}</option>)}
+              </optgroup>
+            )}
+            <option value="all">{s.everyone}</option>
           </select>
         </label>
         <p className={"trv-reach" + (reach && !reach.people ? " is-none" : "")} aria-live="polite">{reach ? (reach.people ? s.reach(reach.people, reach.emails) : s.nobody) : ""}</p>
         <label>{s.text}<textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={300} rows={4} required /></label>
-        <small className="trv-hint">{s.vars}</small>
+        <small className="trv-hint">{s.vars} {s.varsOwn}</small>
         <label className="trv-check"><input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} disabled={!data.mail} />{s.alsoEmail}</label>
         {error && <p className="trv-error" role="alert">{error}</p>}
         {!confirm ? (
@@ -705,7 +1024,7 @@ function Messages({ s, data, act, onSent }: { s: Str; data: Data; act: Act; onSe
             {data.messages.map((m) => (
               <li key={m.id}>
                 <p>{m.text}</p>
-                <small className="trv-hint">{new Date(m.created).toLocaleString(data.business.lang === "en" ? "en-GB" : "he-IL", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Jerusalem" })} · {m.grp_name ?? s.everyone} · {s.sentTo(m.recipients)}</small>
+                <small className="trv-hint">{new Date(m.created).toLocaleString(data.business.lang === "en" ? "en-GB" : "he-IL", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Jerusalem" })} · {m.grp_name ?? m.course ?? m.staff_name ?? s.everyone} · {s.sentTo(m.recipients)}</small>
               </li>
             ))}
           </ul>

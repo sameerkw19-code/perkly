@@ -9,7 +9,7 @@ import { mailReady, sendMail, simpleMail, type MailEnv } from "./mailer";
 import { israelDate } from "../library";
 import { passedDueStages } from "../programs";
 import {
-  AHEAD_WEEKS, cancelText, cleanReminder, dayDate, defaultReminders, fillWsText, plusDays, REMINDER_WINDOW_MS, reminderTime, scheduleDates, scheduleLine,
+  AHEAD_WEEKS, cancelText, cleanReminder, cleanStaff, type Audience, type Staff, dayDate, defaultReminders, fillWsText, plusDays, REMINDER_WINDOW_MS, reminderTime, scheduleDates, scheduleLine,
   sessionStart, wsWords, type Group, type GroupInput, type ParticipantInput, type Reminder, type Session, type WsState,
 } from "../workshops";
 
@@ -20,7 +20,7 @@ export type Participant = {
   due_date: string | null; google_wallet: string | null; apple: number; present: number; held: number;
 };
 
-const GROUP_COLS = "id, name, teacher, place, days, time, minutes, start_date, end_date, sessions_total, price";
+const GROUP_COLS = "id, name, teacher, place, days, time, minutes, start_date, end_date, sessions_total, price, course, staff";
 const SESSION_COLS = "id, grp, date, time, starts_at, place, note, source, canceled";
 
 export async function wsBusiness(db: D1Database, id: string): Promise<WsBusiness | null> {
@@ -144,12 +144,14 @@ export async function extendSchedules(db: D1Database, now = new Date()): Promise
 export async function saveGroup(db: D1Database, business: string, id: string | null, g: GroupInput, people: ParticipantInput[], now: Date): Promise<string> {
   const nowIso = now.toISOString();
   const groupId = id ?? crypto.randomUUID();
-  const values = [g.name, g.teacher, g.place, g.days, g.time, g.minutes, g.start_date, g.end_date, g.sessions_total, g.price];
+  // The instructor must be one of this business's team.
+  const staff = g.staff ? await db.prepare("SELECT id FROM ws_staff WHERE id = ? AND business = ? AND archived IS NULL").bind(g.staff, business).first<{ id: string }>() : null;
+  const values = [g.name, g.teacher, g.place, g.days, g.time, g.minutes, g.start_date, g.end_date, g.sessions_total, g.price, g.course, staff?.id ?? null];
   const stmts: D1PreparedStatement[] = [
     id
-      ? db.prepare("UPDATE ws_groups SET name = ?, teacher = ?, place = ?, days = ?, time = ?, minutes = ?, start_date = ?, end_date = ?, sessions_total = ?, price = ?, updated = ? WHERE id = ? AND business = ?")
+      ? db.prepare("UPDATE ws_groups SET name = ?, teacher = ?, place = ?, days = ?, time = ?, minutes = ?, start_date = ?, end_date = ?, sessions_total = ?, price = ?, course = ?, staff = ?, updated = ? WHERE id = ? AND business = ?")
         .bind(...values, nowIso, groupId, business)
-      : db.prepare("INSERT INTO ws_groups(id, business, name, teacher, place, days, time, minutes, start_date, end_date, sessions_total, price, created, updated) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      : db.prepare("INSERT INTO ws_groups(id, business, name, teacher, place, days, time, minutes, start_date, end_date, sessions_total, price, course, staff, created, updated) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(groupId, business, ...values, nowIso, nowIso),
   ];
   const existing = id ? ((await db.prepare("SELECT id FROM customers WHERE business = ? AND ws_group = ? AND archived IS NULL").bind(business, groupId).all<{ id: string }>()).results ?? []).map((r) => r.id) : [];
@@ -336,18 +338,21 @@ export async function wsState(db: D1Database, customerId: string, now = new Date
 /** The back of the Apple pass: the group's details, the coming sessions and the business's phone. */
 export async function wsBack(db: D1Database, customerId: string, lang: string, now = new Date()): Promise<{ key: string; label: string; value: string }[]> {
   const c = await db.prepare(
-    `SELECT c.ws_group, b.ws_phone, b.name AS biz, ${GROUP_COLS.split(", ").map((k) => "g." + k + " AS g_" + k).join(", ")}
-     FROM customers c JOIN businesses b ON b.id = c.business LEFT JOIN ws_groups g ON g.id = c.ws_group AND g.archived IS NULL WHERE c.id = ?`,
+    `SELECT c.ws_group, b.ws_phone, b.name AS biz, t.name AS staff_name, ${GROUP_COLS.split(", ").map((k) => "g." + k + " AS g_" + k).join(", ")}
+     FROM customers c JOIN businesses b ON b.id = c.business LEFT JOIN ws_groups g ON g.id = c.ws_group AND g.archived IS NULL
+       LEFT JOIN ws_staff t ON t.id = g.staff AND t.archived IS NULL WHERE c.id = ?`,
   ).bind(customerId).first<Record<string, string | number | null>>();
   if (!c) return [];
   const w = wsWords(lang);
   const today = israelDate(now);
   const out: { key: string; label: string; value: string }[] = [];
   if (c.g_id) {
-    out.push({ key: "wsGroup", label: w.group, value: String(c.g_name) });
+    out.push({ key: "wsGroup", label: w.group, value: c.g_course && c.g_course !== c.g_name ? `${c.g_course} · ${c.g_name}` : String(c.g_name) });
     out.push({ key: "wsSchedule", label: w.schedule, value: scheduleLine({ days: String(c.g_days ?? ""), time: String(c.g_time) }, lang) });
     if (c.g_place) out.push({ key: "wsPlace", label: w.place, value: String(c.g_place) });
-    if (c.g_teacher) out.push({ key: "wsTeacher", label: w.teacher, value: String(c.g_teacher) });
+    // The instructor from the team, or the name typed in groups made before the team existed.
+    const teacher = c.staff_name ?? c.g_teacher;
+    if (teacher) out.push({ key: "wsTeacher", label: w.teacher, value: String(teacher) });
     if (c.g_price) out.push({ key: "wsPrice", label: w.price, value: String(c.g_price) });
     const coming = (await db.prepare("SELECT date, time, canceled FROM ws_sessions WHERE grp = ? AND starts_at > ? ORDER BY starts_at LIMIT 6")
       .bind(c.g_id, new Date(now.getTime() - 3_600_000).toISOString()).all<{ date: string; time: string; canceled: string | null }>()).results ?? [];
@@ -373,6 +378,21 @@ async function recipients(db: D1Database, business: string, group: string | null
     .bind(business, group).all<Recipient>()).results ?? [];
 }
 
+/** The SQL that picks an audience's participants (customers c), and its values. */
+function audienceWhere(a: Audience): { sql: string; args: unknown[] } {
+  if (a.kind === "group") return { sql: "c.ws_group = ?", args: [a.id] };
+  if (a.kind === "course") return { sql: "c.ws_group IN (SELECT id FROM ws_groups WHERE business = c.business AND archived IS NULL AND course = ?)", args: [a.name] };
+  if (a.kind === "staff") return { sql: "c.ws_group IN (SELECT id FROM ws_groups WHERE business = c.business AND archived IS NULL AND staff = ?)", args: [a.id] };
+  return { sql: "1 = 1", args: [] };
+}
+
+/** An audience's participants, each with their own group (so {group} and {time} are theirs). */
+async function audienceRecipients(db: D1Database, business: string, a: Audience): Promise<(Recipient & { ws_group: string | null })[]> {
+  const w = audienceWhere(a);
+  return (await db.prepare(`SELECT c.id, c.name, c.email, c.google_wallet, c.ws_group FROM customers c WHERE c.business = ? AND c.archived IS NULL AND ${w.sql}`)
+    .bind(business, ...w.args).all<Recipient & { ws_group: string | null }>()).results ?? [];
+}
+
 /** One message on a participant's card (an iPhone notification, a Google notice), and by email when asked. */
 async function tell(db: D1Database, env: MailEnv, b: WsBusiness, p: Recipient, text: string, email: boolean, now: Date, tag: string): Promise<boolean> {
   const nowIso = now.toISOString();
@@ -386,31 +406,119 @@ async function tell(db: D1Database, env: MailEnv, b: WsBusiness, p: Recipient, t
   return sendMail(env, simpleMail(p.email, b.name, [text], [], undefined));
 }
 
-/** How many a message to a group (or to everyone: null) reaches. */
-export async function countRecipients(db: D1Database, business: string, group: string | null): Promise<{ people: number; emails: number }> {
-  const r = await db.prepare(`SELECT COUNT(*) AS people, COUNT(email) AS emails FROM customers WHERE business = ? AND archived IS NULL AND ${group ? "ws_group = ?" : "? IS NULL"}`)
-    .bind(business, group).first<{ people: number; emails: number }>();
+/** How many a message reaches: a group, a whole class, an instructor's groups, or everyone. */
+export async function countRecipients(db: D1Database, business: string, a: Audience): Promise<{ people: number; emails: number }> {
+  const w = audienceWhere(a);
+  const r = await db.prepare(`SELECT COUNT(*) AS people, COUNT(c.email) AS emails FROM customers c WHERE c.business = ? AND c.archived IS NULL AND ${w.sql}`)
+    .bind(business, ...w.args).first<{ people: number; emails: number }>();
   return { people: r?.people ?? 0, emails: r?.emails ?? 0 };
 }
 
-/** Sends the business's message to a group (or everyone); each participant gets it with their own name. */
-export async function sendMessage(db: D1Database, env: MailEnv, b: WsBusiness, group: Group | null, text: string, email: boolean, by: string, now: Date) {
+/**
+ * Sends the business's message to an audience: one group, a whole class, an instructor's groups, or everyone. Only
+ * those participants get it, each with their own name, group and next session ({group}, {date}, {time}, {place}).
+ */
+export async function sendMessage(db: D1Database, env: MailEnv, b: WsBusiness, a: Audience, text: string, email: boolean, by: string, now: Date) {
   const lang = await wsLang(db, b);
   const today = israelDate(now);
-  const people = await recipients(db, b.id, group?.id ?? null);
-  const all = group ? people : (await db.prepare("SELECT id, name, email, google_wallet FROM customers WHERE business = ? AND archived IS NULL").bind(b.id).all<Recipient>()).results ?? [];
+  const all = await audienceRecipients(db, b.id, a);
   const msgId = crypto.randomUUID();
   let emailed = 0;
-  const next = group ? await db.prepare("SELECT date, time, place FROM ws_sessions WHERE grp = ? AND canceled IS NULL AND starts_at > ? ORDER BY starts_at LIMIT 1").bind(group.id, now.toISOString()).first<{ date: string; time: string; place: string | null }>() : null;
+  // Each participant's own group and its next session.
+  const groupIds = [...new Set(all.map((p) => p.ws_group).filter((g): g is string => !!g))];
+  const groups = new Map<string, Group>();
+  const next = new Map<string, { date: string; time: string; place: string | null }>();
+  for (const id of groupIds) {
+    const g = await groupById(db, b.id, id);
+    if (g) groups.set(id, g);
+    const n = await db.prepare("SELECT date, time, place FROM ws_sessions WHERE grp = ? AND canceled IS NULL AND starts_at > ? ORDER BY starts_at LIMIT 1").bind(id, now.toISOString()).first<{ date: string; time: string; place: string | null }>();
+    if (n) next.set(id, n);
+  }
   for (const p of all) {
-    const t = fillWsText(text, { name: p.name, business: b.name, group: group?.name, date: next?.date, time: next?.time, place: next?.place ?? group?.place, lang, today });
+    const g = p.ws_group ? groups.get(p.ws_group) : undefined;
+    const n = p.ws_group ? next.get(p.ws_group) : undefined;
+    const t = fillWsText(text, { name: p.name, business: b.name, group: g?.name, date: n?.date, time: n?.time, place: n?.place ?? g?.place, lang, today });
     if (await tell(db, env, b, p, t, email, now, msgId)) emailed++;
   }
   if (all.length) {
-    await db.prepare("INSERT INTO ws_messages(id, business, grp, text, recipients, emailed, created, created_by) VALUES(?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(msgId, b.id, group?.id ?? null, text, all.length, emailed, now.toISOString(), by).run();
+    await db.prepare("INSERT INTO ws_messages(id, business, grp, course, staff, text, recipients, emailed, created, created_by) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(msgId, b.id, a.kind === "group" ? a.id : null, a.kind === "course" ? a.name : null, a.kind === "staff" ? a.id : null, text, all.length, emailed, now.toISOString(), by).run();
   }
   return { count: all.length, emailed };
+}
+
+// ---- The team and the weekly calendar ----
+
+const STAFF_COLS = "id, name, phone, role, color";
+
+export async function listStaff(db: D1Database, business: string): Promise<Staff[]> {
+  return (await db.prepare(`SELECT ${STAFF_COLS} FROM ws_staff WHERE business = ? AND archived IS NULL ORDER BY name COLLATE NOCASE`).bind(business).all<Staff>()).results ?? [];
+}
+
+export async function staffById(db: D1Database, business: string, id: unknown): Promise<Staff | null> {
+  if (typeof id !== "string" || !id) return null;
+  return db.prepare(`SELECT ${STAFF_COLS} FROM ws_staff WHERE id = ? AND business = ? AND archived IS NULL`).bind(id, business).first<Staff>();
+}
+
+/** Adds a team member or changes one. */
+export async function saveStaff(db: D1Database, business: string, id: string | null, p: Record<string, unknown>, now: Date): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const team = await listStaff(db, business);
+  const c = cleanStaff(p, team.filter((x) => x.id !== id).map((x) => x.color));
+  if (!c.ok) return c;
+  const nowIso = now.toISOString();
+  if (id) {
+    const r = await db.prepare("UPDATE ws_staff SET name = ?, phone = ?, role = ?, color = ? WHERE id = ? AND business = ? AND archived IS NULL")
+      .bind(c.staff.name, c.staff.phone, c.staff.role, c.staff.color, id, business).run();
+    if (!r.meta.changes) return { ok: false, error: "not_found" };
+    await refreshTeacherCards(db, business, id, now);
+    return { ok: true, id };
+  }
+  const newId = crypto.randomUUID();
+  await db.prepare("INSERT INTO ws_staff(id, business, name, phone, role, color, created) VALUES(?, ?, ?, ?, ?, ?, ?)")
+    .bind(newId, business, c.staff.name, c.staff.phone, c.staff.role, c.staff.color, nowIso).run();
+  return { ok: true, id: newId };
+}
+
+/** Removes a team member. Their groups stay, with no instructor until another is picked. */
+export async function removeStaff(db: D1Database, business: string, id: string, now: Date): Promise<boolean> {
+  const r = await db.prepare("UPDATE ws_staff SET archived = ? WHERE id = ? AND business = ? AND archived IS NULL").bind(now.toISOString(), id, business).run();
+  if (!r.meta.changes) return false;
+  await refreshTeacherCards(db, business, id, now);
+  await db.prepare("UPDATE ws_groups SET staff = NULL WHERE business = ? AND staff = ?").bind(business, id).run();
+  return true;
+}
+
+/** The instructor's name is on the back of their groups' cards: those cards update. */
+async function refreshTeacherCards(db: D1Database, business: string, staff: string, now: Date): Promise<void> {
+  const ids = ((await db.prepare("SELECT c.id FROM customers c JOIN ws_groups g ON g.id = c.ws_group WHERE c.business = ? AND c.archived IS NULL AND g.staff = ?")
+    .bind(business, staff).all<{ id: string }>()).results ?? []).map((r) => r.id);
+  for (const c of ids) await refreshCard(db, c, now);
+}
+
+export type WeekSession = Session & {
+  group: string; course: string | null; staff: string | null; teacher: string | null; minutes: number; people: number; marked: number; came: number;
+};
+
+/** The week from `start` (a Sunday): every session of every group, with its class, instructor and participants. */
+export async function weekSessions(db: D1Database, business: string, start: string): Promise<{ sessions: WeekSession[]; people: Record<string, { id: string; name: string }[]> }> {
+  const end = plusDays(start, 7);
+  const sessions = (await db.prepare(
+    `SELECT ${SESSION_COLS.split(", ").map((c) => "s." + c).join(", ")}, g.name AS "group", g.course, g.staff, g.teacher, g.minutes,
+       (SELECT COUNT(*) FROM customers c WHERE c.ws_group = s.grp AND c.archived IS NULL) AS people,
+       (SELECT COUNT(*) FROM ws_attendance a WHERE a.session = s.id) AS marked,
+       (SELECT COUNT(*) FROM ws_attendance a WHERE a.session = s.id AND a.present = 1) AS came
+     FROM ws_sessions s JOIN ws_groups g ON g.id = s.grp
+     WHERE s.business = ? AND s.date >= ? AND s.date < ? AND g.archived IS NULL ORDER BY s.date, s.time`,
+  ).bind(business, start, end).all<WeekSession>()).results ?? [];
+  // The participants of the week's groups, by group (the calendar shows who is in each session).
+  const groups = [...new Set(sessions.map((s) => s.grp))];
+  const people: Record<string, { id: string; name: string }[]> = {};
+  if (groups.length) {
+    const rows = (await db.prepare(`SELECT id, name, ws_group FROM customers WHERE business = ? AND archived IS NULL AND ws_group IN (${groups.map(() => "?").join(", ")}) ORDER BY name COLLATE NOCASE`)
+      .bind(business, ...groups).all<{ id: string; name: string; ws_group: string }>()).results ?? [];
+    for (const r of rows) (people[r.ws_group] ??= []).push({ id: r.id, name: r.name });
+  }
+  return { sessions, people };
 }
 
 /** Emails participants (with an email) the link to their card: a whole group, or only the ones given. */
