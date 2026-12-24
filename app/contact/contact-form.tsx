@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import "../landing/landing.css";
 import { hrefs, waLink, WHATSAPP_DISPLAY, type Lang } from "../landing/content";
-import { Logo } from "../landing/landing-client";
+import { Logo, PageLangs } from "../landing/landing-client";
 import { Icon } from "../landing/visuals";
 import { useRegion } from "../../components/region-context";
 import { withPrices } from "../../lib/pricing";
@@ -18,7 +18,7 @@ const T = {
     business: "שם העסק", contact: "שם איש הקשר", phone: "טלפון", email: "אימייל", optional: "(לא חובה)",
     kind: "סוג העסק", kindPick: "בחרו…", city: "עיר", note: "משהו שחשוב שנדע?",
     kinds: { cafe: "בית קפה", barber: "מספרה", food: "מסעדה או פיצרייה", icecream: "גלידרייה", studio: "סטודיו או חדר כושר", bar: "בר", other: "אחר" },
-    kit: "מעוניינים גם בערכת קופה ({$k} חד־פעמי): 2 פוסטרים וסטנד QR",
+    kit: "מעוניינים גם בערכת קופה (מתנה למנויים): 2 פוסטרים וסטנד QR",
     privacyBefore: "קראתי את ",
     privacyLink: "מדיניות הפרטיות",
     privacyAfter: " ואני מסכים/ה ש־Perkly תיצור איתי קשר",
@@ -47,7 +47,7 @@ const T = {
     business: "اسم المشروع", contact: "اسم الشخص المسؤول", phone: "الهاتف", email: "البريد الإلكتروني", optional: "(اختياري)",
     kind: "نوع المشروع", kindPick: "اختاروا…", city: "المدينة", note: "شيء مهم نعرفه؟",
     kinds: { cafe: "مقهى", barber: "صالون حلاقة", food: "مطعم أو بيتزا", icecream: "بوظة", studio: "ستوديو أو نادٍ رياضي", bar: "بار", other: "آخر" },
-    kit: "مهتمون أيضاً بطقم الصندوق ({$k} لمرة واحدة): ملصقان وحامل QR",
+    kit: "مهتمون أيضاً بطقم الصندوق (هدية للمشتركين): ملصقان وحامل QR",
     privacyBefore: "قرأت ",
     privacyLink: "سياسة الخصوصية",
     privacyAfter: " وأوافق على أن تتواصل معي Perkly",
@@ -76,7 +76,7 @@ const T = {
     business: "Business name", contact: "Contact name", phone: "Phone", email: "Email", optional: "(optional)",
     kind: "Type of business", kindPick: "Choose…", city: "City", note: "Anything we should know?",
     kinds: { cafe: "Café", barber: "Barbershop", food: "Restaurant or pizzeria", icecream: "Ice cream shop", studio: "Studio or gym", bar: "Bar", other: "Other" },
-    kit: "I'm also interested in a counter kit ({$k} one-time): 2 posters and a QR stand",
+    kit: "I'm also interested in a counter kit (a gift for subscribers): 2 posters and a QR stand",
     privacyBefore: "I've read the ",
     privacyLink: "privacy policy",
     privacyAfter: " (in Hebrew) and agree that Perkly may contact me",
@@ -109,9 +109,9 @@ const noSubscribe = () => () => {};
 function readLang(): Lang {
   try {
     const q = new URLSearchParams(window.location.search).get("lang");
-    if (q === "he" || q === "en") return q;
+    if (q === "he" || q === "ar" || q === "en") return q;
     const saved = localStorage.getItem("perkly-language");
-    if (saved === "en") return saved;
+    if (saved === "ar" || saved === "en") return saved;
   } catch {}
   return "he";
 }
@@ -207,6 +207,7 @@ export default function ContactForm() {
         </div>
       </header>
       <main className="lp-main lp-wrap su-main">
+        <p className="page-langs-row"><PageLangs lang={lang} path="/contact" label="Language / שפה / اللغة" /></p>
         {done ? (
           <section className="su-card su-done" aria-labelledby="done-title">
             <span className="su-done-icon" aria-hidden="true"><Icon name="check" size={40} stroke={2.8} /></span>

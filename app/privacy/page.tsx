@@ -1,25 +1,31 @@
 import type { Metadata } from "next";
-import LegalPage from "../legal/legal-page";
+import LegalPage, { legalLang } from "../legal/legal-page";
 import PrivacyEn from "./privacy-en";
+import PrivacyAr from "./privacy-ar";
 import { visitorRegion } from "../../lib/server/region";
 import { OPERATOR, OPERATOR_LINE } from "../legal/operator";
 
 export const dynamic = "force-dynamic";
 
-// Hebrew in Israel, English abroad (visitors outside Israel never see Hebrew).
-export async function generateMetadata(): Promise<Metadata> {
-  const { israel } = await visitorRegion();
-  return { title: israel ? "Perkly | מדיניות פרטיות" : "Perkly | Privacy Policy", alternates: { canonical: "/privacy" } };
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+// Hebrew in Israel (or Arabic/English when picked, ?lang=), English abroad (visitors outside Israel never see Hebrew).
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const lang = legalLang((await visitorRegion()).israel, (await searchParams).lang);
+  const title = lang === "ar" ? "Perkly | سياسة الخصوصية" : lang === "en" ? "Perkly | Privacy Policy" : "Perkly | מדיניות פרטיות";
+  return { title, alternates: { canonical: "/privacy" } };
 }
 
-export default async function PrivacyPage() {
-  return (await visitorRegion()).israel ? <PrivacyPageHe /> : <PrivacyEn />;
+export default async function PrivacyPage({ searchParams }: Props) {
+  const israel = (await visitorRegion()).israel;
+  const lang = legalLang(israel, (await searchParams).lang);
+  return lang === "ar" ? <PrivacyAr /> : lang === "en" ? <PrivacyEn israel={israel} /> : <PrivacyPageHe />;
 }
 
-// Reviewed by a lawyer on 25 October 2026; the analytics line (26 Oct) and the cashier line (18 Nov) still need review. Describes what the code actually does: keep it in sync.
+// Reviewed by a lawyer on 25 October 2026; the analytics line (26 Oct), the cashier line (18 Nov) and the sign-up details line (10 Dec) still need review. Describes what the code actually does: keep it in sync.
 function PrivacyPageHe() {
   return (
-    <LegalPage title="מדיניות פרטיות" updated="18 בנובמבר 2026">
+    <LegalPage path="/privacy" title="מדיניות פרטיות" updated="10 בדצמבר 2026">
       <p>מדיניות זו מסבירה איזה מידע Perkly ({OPERATOR_LINE}) אוספת, למה, איפה הוא נשמר ומה הזכויות שלכם.</p>
 
       <h2>מי אחראי על המידע</h2>
@@ -32,7 +38,7 @@ function PrivacyPageHe() {
       <ul>
         <li><strong>לקוחות של עסק:</strong> שם וטלפון שהלקוח מזין בהצטרפות, יום הולדת (יום וחודש בלבד, בלי שנה, רק אם העסק הפעיל את האפשרות והלקוח בחר למלא), הסכמה לקבל עדכונים מהעסק, מספר החותמות וההטבות, והיסטוריית הפעולות בכרטיס.</li>
         <li><strong>בעלי עסקים ועובדים:</strong> שם, אימייל וסיסמה (נשמרת בהצפנה חד־כיוונית, ואיננו יכולים לראות אותה), תפקיד וסניף, ופעולות שבוצעו (למשל מי הוסיף חותמת ומתי). פרטי העסק והגדרות הכרטיס.</li>
-        <li><strong>פניות בטופס יצירת הקשר:</strong> הפרטים שנמסרים בטופס (שם העסק, איש קשר, טלפון, ואימייל אם נמסר).</li>
+        <li><strong>פניות בטופס יצירת הקשר ובתחילת ההרשמה:</strong> הפרטים שנמסרים (שם העסק, איש קשר, טלפון, ואימייל אם נמסר). בהרשמה השם, הטלפון ושם העסק נשמרים כבר בצעד הראשון, כדי שנוכל לעזור גם למי שלא סיים.</li>
         <li><strong>תשלומים:</strong> התשלום על המנוי מתבצע אצל Polar, שהיא המוכרת הרשמית (Merchant of Record). פרטי כרטיס האשראי נמסרים ל־Polar בלבד ולא מגיעים אלינו. אנחנו שומרים רק את מצב המנוי.</li>
         <li><strong>מידע טכני:</strong> כתובת IP משמשת להגבלת ניסיונות חוזרים (הגנה מפני ניחוש סיסמאות). יומני שרת נשמרים לזמן קצר לצורך תפעול.</li>
       </ul>
@@ -43,7 +49,7 @@ function PrivacyPageHe() {
         <li>כדי שבעל העסק יראה את הלקוחות והפעילות בעסק שלו בלבד, ויוכל לתת הטבת יום הולדת אם הפעיל את האפשרות.</li>
         <li>לחיוב העסק על המנוי ולתמיכה.</li>
         <li>אבטחה ומניעת שימוש לרעה.</li>
-        <li>לחזור למי שפנה אלינו.</li>
+        <li>לחזור למי שפנה אלינו או התחיל להירשם.</li>
       </ul>
       <p>אנחנו לא מוכרים מידע ולא משתמשים בו לפרסום.</p>
 

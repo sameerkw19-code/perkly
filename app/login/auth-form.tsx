@@ -4,11 +4,30 @@ import { KeyRound, LogIn, MailCheck, UserPlus } from "lucide-react";
 import { errorText, useLang } from "../../lib/i18n";
 import { post } from "../../lib/api";
 import { LangSwitch } from "../../components/lang-switch";
+import { LibraryBrand, LibraryLogo } from "../../components/library-brand";
 import { Brand } from "../../components/brand";
 import { rememberWorkerPhone, rememberedWorkerPhone } from "../../components/install-app";
 
-export default function AuthForm({ needsCode, mailReady = false, next = "/", initialMode = "login" }: { needsCode: boolean; mailReady?: boolean; next?: string; initialMode?: "login" | "signup" }) {
-  const { lang, setLang, t, dir } = useLang();
+export default function AuthForm({ needsCode, mailReady = false, next = "/", initialMode = "login", library = false, travel = false, workshops = false, evently = false, suite }: { needsCode: boolean; mailReady?: boolean; next?: string; initialMode?: "login" | "signup"; /** My Library's sign-in: its own name, Arabic too, no sign-up. */ library?: boolean; /** Perkly Travel's sign-in: its logo, no sign-up. */ travel?: boolean; /** Perkly Workshops' sign-in: its logo, no sign-up. */ workshops?: boolean; /** Evently's sign-in: its logo, no sign-up. */ evently?: boolean; /** Perkly Clinic's or Perkly Vet's sign-in: its logo, no sign-up (then the business dashboard). */ suite?: "clinic" | "vet" }) {
+  const { lang, setLang, t, dir, langs } = useLang(library ? ["ar"] : []);
+  const suiteName = suite === "vet" ? "Perkly Vet" : "Perkly Clinic";
+  const brand = library ? <LibraryBrand t={t} /> : suite ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a static logo
+    <a className="trv-brand" href={`/${suite}`}><img src={`/${suite}/logo-960.png`} alt={suiteName} width={75} height={26} /></a>
+  ) : evently ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a static logo
+    <a className="trv-brand" href="/evently"><img src="/evently/logo-960.png" alt="Evently" width={96} height={30} /></a>
+  ) : workshops ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a static logo
+    <a className="trv-brand" href="/workshops"><img src="/workshops/logo-960.png" alt="Perkly Workshops" width={86} height={26} /></a>
+  ) : travel ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a static logo
+    <a className="trv-brand" href="/travel"><img src="/travel/logo-960.png" alt="Perkly Travel" width={180} height={26} /></a>
+  ) : <Brand href="/" />;
+  const workshopsHint = lang === "en" ? "Perkly opens your account. Not with us yet? See perkly.shop/workshops" : lang === "ar" ? "تفتح Perkly حسابكم. لستم معنا بعد؟ perkly.shop/workshops" : "את החשבון פותחים ב־Perkly. עוד לא איתנו? perkly.shop/workshops";
+  const eventlyHint = lang === "en" ? "Perkly opens your account. Not with us yet? See perkly.shop/evently" : lang === "ar" ? "تفتح Perkly حسابكم. لستم معنا بعد؟ perkly.shop/evently" : "את החשבון פותחים ב־Perkly. עוד לא איתנו? perkly.shop/evently";
+  const suiteHint = lang === "en" ? `Perkly opens your account. Not with us yet? See perkly.shop/${suite}` : lang === "ar" ? `تفتح Perkly حسابكم. لستم معنا بعد؟ perkly.shop/${suite}` : `את החשבון פותחים ב־Perkly. עוד לא איתנו? perkly.shop/${suite}`;
+  const travelHint = lang === "en" ? "Perkly opens your agency's account. Not with us yet? See perkly.shop/travel" : lang === "ar" ? "تفتح Perkly حساب الوكالة. لستم معنا بعد؟ perkly.shop/travel" : "את החשבון של הסוכנות פותחים ב־Perkly. עוד לא איתנו? perkly.shop/travel";
   const [mode, setMode] = useState<"login" | "signup" | "forgot" | "worker">(initialMode);
   // A worker's own phone remembers their number: the sign-in opens on phone + date of birth.
   const [savedPhone, setSavedPhone] = useState("");
@@ -88,7 +107,7 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
     const result = await post("/api/auth", { action: "worker_login", phone, birthDate: form.get("birthDate") });
     if (result.ok) {
       rememberWorkerPhone(phone);
-      window.location.href = "/?business=" + encodeURIComponent(result.data.business);
+      window.location.href = (library ? "/library" : travel ? "/travel" : workshops ? "/workshops" : evently ? "/evently" : "/") + "?business=" + encodeURIComponent(result.data.business);
       return;
     }
     setError(errorText(lang, result.code));
@@ -109,10 +128,10 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
 
   if (step) {
     return (
-      <div className="auth-page" dir={dir}>
+      <div className={"auth-page" + (library ? " mylib-auth" : "")} dir={dir}>
         <header className="auth-top">
-          <Brand href="/" />
-          <LangSwitch lang={lang} setLang={setLang} />
+          {brand}
+          <LangSwitch lang={lang} setLang={setLang} langs={langs} />
         </header>
         <main id="main" className="page-main">
         <form key="code-step" className="auth-card panel" onSubmit={submitCode}>
@@ -136,17 +155,19 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
 
   if (mode === "forgot") {
     return (
-      <div className="auth-page" dir={dir}>
+      <div className={"auth-page" + (library ? " mylib-auth" : "")} dir={dir}>
         <header className="auth-top">
-          <Brand href="/" />
-          <LangSwitch lang={lang} setLang={setLang} />
+          {brand}
+          <LangSwitch lang={lang} setLang={setLang} langs={langs} />
         </header>
         <main id="main" className="page-main">
         <form key="forgot-step" className="auth-card panel" onSubmit={submitForgot}>
           <span className="modal-icon"><KeyRound /></span>
           <h1>{t("forgotTitle")}</h1>
           <p className="form-hint">{t("forgotHint")}</p>
-          <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" autoFocus /></label>
+          {library
+            ? <label>{t("libEmailOrCode")}<input name="email" type="text" required maxLength={200} autoComplete="username" dir="ltr" autoCapitalize="none" autoFocus /></label>
+            : <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" autoFocus /></label>}
           {error && <p className="form-error" role="alert">{error}</p>}
           {info && <p className="form-hint" role="status">{info}</p>}
           <button className="btn primary wide" disabled={busy || !!info}>{busy ? t("loading") : t("forgotSubmit")}</button>
@@ -160,10 +181,10 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
   // At the counter: a worker signs in with their personal code instead of email and password.
   if (mode === "worker") {
     return (
-      <div className="auth-page" dir={dir}>
+      <div className={"auth-page" + (library ? " mylib-auth" : "")} dir={dir}>
         <header className="auth-top">
-          <Brand href="/" />
-          <LangSwitch lang={lang} setLang={setLang} />
+          {brand}
+          <LangSwitch lang={lang} setLang={setLang} langs={langs} />
         </header>
         <main id="main" className="page-main">
         <form key="worker-step" className="auth-card panel" onSubmit={submitWorker}>
@@ -182,19 +203,23 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
   }
 
   return (
-    <div className="auth-page" dir={dir}>
+    <div className={"auth-page" + (library ? " mylib-auth" : "")} dir={dir}>
       <header className="auth-top">
-        <Brand href="/" />
-        <LangSwitch lang={lang} setLang={setLang} />
+        {brand}
+        <LangSwitch lang={lang} setLang={setLang} langs={langs} />
       </header>
       <main id="main" className="page-main">
       <form className="auth-card panel" onSubmit={submit}>
-        <span className="modal-icon">{mode === "login" ? <LogIn /> : <UserPlus />}</span>
-        <h1>{mode === "login" ? t("signIn") : t("signUp")}</h1>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a static logo */}
+        {library ? <LibraryLogo size={190} /> : suite ? <img className="trv-auth-logo" src={`/${suite}/logo-960.png`} alt={suiteName} width={240} height={83} /> : evently ? <img className="trv-auth-logo" src="/evently/logo-960.png" alt="Evently" width={240} height={76} /> : workshops ? <img className="trv-auth-logo" src="/workshops/logo-960.png" alt="Perkly Workshops" width={240} height={73} /> : travel ? <img className="trv-auth-logo" src="/travel/logo-960.png" alt="Perkly Travel" width={260} height={37} /> : <span className="modal-icon">{mode === "login" ? <LogIn /> : <UserPlus />}</span>}
+        <h1>{mode === "login" ? (library ? t("libSignIn") : t("signIn")) : t("signUp")}</h1>
         {mode === "signup" && (
           <label>{t("yourName")}<input name="name" required maxLength={80} autoComplete="name" /></label>
         )}
-        <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" /></label>
+        {library ? (
+          <label>{t("libEmailOrCode")}<input name="email" type="text" required maxLength={200} autoComplete="username" dir="ltr" autoCapitalize="none" spellCheck={false} />
+            <small className="form-hint">{t("libCodeHint")}</small></label>
+        ) : <label>{t("email")}<input name="email" type="email" required maxLength={200} autoComplete="email" dir="ltr" /></label>}
         <label>
           {t("password")}
           <input name="password" type="password" required minLength={8} maxLength={200} autoComplete={mode === "login" ? "current-password" : "new-password"} dir="ltr" />
@@ -209,7 +234,7 @@ export default function AuthForm({ needsCode, mailReady = false, next = "/", ini
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="btn primary wide" disabled={busy}>{busy ? t("loading") : mode === "login" ? t("signIn") : t("signUp")}</button>
         {mode === "login" ? (
-          <a className="text-btn" href="/start">{t("noAccount")}</a>
+          library ? <p className="form-hint">{t("libLoginHint")}</p> : suite ? <p className="form-hint">{suiteHint}</p> : evently ? <p className="form-hint">{eventlyHint}</p> : workshops ? <p className="form-hint">{workshopsHint}</p> : travel ? <p className="form-hint">{travelHint}</p> : <a className="text-btn" href="/start">{t("noAccount")}</a>
         ) : (
           <button type="button" className="text-btn" onClick={() => { setMode("login"); setError(""); }}>{t("haveAccount")}</button>
         )}

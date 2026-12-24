@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, BarChart3, Mail } from "lucide-react";
+import { ArrowRight, BarChart3, ListOrdered, Mail } from "lucide-react";
 import { Brand } from "../../components/brand";
 import { errorText, useLang } from "../../lib/i18n";
 import { formatMoney } from "../../lib/cashback";
@@ -76,6 +76,7 @@ export default function ReportView() {
             <h1><BarChart3 size={26} /> {t("rpTitle")}</h1>
             <p className="muted">{t("rpIntro")}</p>
           </div>
+          <a className="btn soft small" href={`/report/activity${r ? `?b=${encodeURIComponent(r.business.id)}` : ""}`}><ListOrdered size={14} />{t("acOpen")}</a>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {data && r && (

@@ -13,7 +13,7 @@ type Labels = { forLabel: string; memberLabel: string; member: string; prev: str
 
 const ICONS: Record<string, string> = {
   stamps: "stamp", cashback: "percent", average: "cart", appointments: "calendar", library: "book",
-  pass: "ticket", gift: "gift", club: "crown", service: "wrench", coupon: "ticket", attendance: "check",
+  pass: "ticket", gift: "gift", club: "crown", service: "wrench", coupon: "ticket", attendance: "check", entry: "users",
 };
 
 function Strip({ item }: { item: ProductItem }) {

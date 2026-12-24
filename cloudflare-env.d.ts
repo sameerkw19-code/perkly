@@ -56,6 +56,29 @@ declare namespace Cloudflare {
     APPLE_PASS_CERT?: string;
     /** mTLS binding with the Pass Type ID certificate, for Apple Wallet update pushes. */
     APPLE_APNS?: Fetcher;
+    /**
+     * Perkly Travel client files. TRAVEL_DATA_KEY: 32 random bytes in base64, the key that seals ID and passport
+     * numbers, passport photos and documents (without it they are not kept). TRAVEL_HOOK_SECRET: signs the address
+     * AeroAPI pushes flight events to. All secrets.
+     */
+    TRAVEL_DATA_KEY?: string;
+    TRAVEL_HOOK_SECRET?: string;
+    /** Live flight data: FlightAware AeroAPI first, Aviationstack and AeroDataBox as backups. Secrets. */
+    AEROAPI_KEY?: string;
+    AVIATIONSTACK_KEY?: string;
+    AERODATABOX_KEY?: string;
+    AERODATABOX_HOST?: string;
+    /** Flight data queries a month per source (default 3000). */
+    FLIGHT_QUERY_CAP?: string;
+    /** Local tests only: stand-ins for the flight data APIs and Pulseem. */
+    AEROAPI_BASE?: string;
+    AVIATIONSTACK_BASE?: string;
+    AERODATABOX_BASE?: string;
+    /** SMS through Pulseem: the API key (secret) and the default sender name (3-11 letters or digits). */
+    PULSEEM_API_KEY?: string;
+    PULSEEM_FROM?: string;
+    PULSEEM_API_BASE?: string;
+    PUBLIC_ORIGIN?: string;
     /** Cloudflare Images: converts pictures to PNG for Apple Wallet passes. */
     IMAGES?: ImagesBinding;
   }

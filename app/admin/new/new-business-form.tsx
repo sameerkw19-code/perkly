@@ -1,14 +1,31 @@
 "use client";
 import { useMemo, useState } from "react";
-import { BookOpen, CalendarClock, Check, ClipboardCheck, Crown, Gift, ShoppingCart, Stamp, Ticket, TicketPercent, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarClock, PawPrint, Stethoscope, Check, ClipboardCheck, Crown, DoorOpen, Gift, PartyPopper, Plane, ShoppingCart, Stamp, Ticket, TicketPercent, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { post } from "../../../lib/api";
 import { LoyaltyCard } from "../../../components/loyalty-card";
 import { useLang } from "../../../lib/i18n";
 import { startDesign, type Kind } from "../../../lib/start-design";
 import { formatMoney } from "../../../lib/cashback";
 import { isSimple, sampleFace, type SimpleProgram } from "../../../lib/programs";
+import { seatText, ticketFace } from "../../../lib/evently";
+import { travelFace, type Trip } from "../../../lib/travel";
 
-type Program = "stamps" | "cashback" | "average" | "appointments" | "library" | SimpleProgram;
+/** A made-up trip for the preview of a Perkly Travel card: what a passenger's card shows (the next flight). */
+const SAMPLE_TRIP: Trip = { id: "sample", ref: null, dest: "רומא", out_flight: "LY381", out_from: "TLV", out_to: "FCO", out_date: "2026-06-14", out_time: "07:40",
+  ret_flight: "LY382", ret_from: "FCO", ret_to: "TLV", ret_date: "2026-06-21", ret_time: "13:15", hotel: null, notes: null, file: null };
+const SAMPLE_NOW = new Date("2026-06-01T09:00:00Z");
+
+type Program = "stamps" | "cashback" | "average" | "appointments" | "library" | "travel" | "evently" | "clinic" | "vet" | SimpleProgram;
+
+/** Perkly Clinic is the appointments card and Perkly Vet the periodic-treatment card with the pet file (both with booking). */
+const SUITE_CARD: Partial<Record<Program, "appointments" | "service">> = { clinic: "appointments", vet: "service" };
+
+/** What a Perkly Vet client's card shows: the next visit, with the animal and what it is for. */
+function vetSampleFace(lang: "he" | "ar" | "en") {
+  return lang === "en" ? { label: "Next visit", value: "Tue 14 Jan · 10:30", sub: "Rex · Vaccine" }
+    : lang === "ar" ? { label: "العلاج القادم", value: "الثلاثاء 14.1 · 10:30", sub: "ركس · تطعيم" }
+    : { label: "הטיפול הבא", value: "יום ג׳, 14.1 · 10:30", sub: "רקס · חיסון" };
+}
 
 // Every card type: its name, who it is for, the line that starts the card, and what it does.
 type CardType = { key: Program; icon: LucideIcon; name: string; fits: string; line: string; hint: string };
@@ -27,12 +44,26 @@ const CARD: Record<Program, CardType> = {
     hint: "קונים בקופה: העובד טוען סכום ושולח את הקישור למקבל המתנה. היתרה יורדת בכל קנייה עד שנגמרת." },
   coupon: { key: "coupon", icon: TicketPercent, name: "שובר חד־פעמי", fits: "קמפיין, פתיחה, אירוע", line: "קפה חינם",
     hint: "כל מי שמצטרף מהקישור או מה־QR מקבל את השובר פעם אחת. העובד מממש אותו בעמדה. תאריך התוקף בהגדרות העסק." },
+  clinic: { key: "clinic", icon: Stethoscope, name: "Perkly Clinic", fits: "קליניקות, מרפאות, מטפלים", line: "התור הבא שלכם",
+    hint: "מוצר לקליניקות: כרטיס תורים בארנק לכל מטופל (התור הבא ותזכורות יום לפני, בבוקר ושעה לפני), זימון תורים אונליין עם כמה מטפלים, ובקשת ביקורת עם הקישור של הקליניקה כמה שעות אחרי ביקור. על הכרטיס ובתזכורות אין שם טיפול ואין מידע רפואי. נכנסים בכתובת perkly.shop/clinic/login." },
+  vet: { key: "vet", icon: PawPrint, name: "Perkly Vet", fits: "מרפאות וטרינריות", line: "הטיפול הבא של החיות שלכם",
+    hint: "מוצר למרפאות וטרינריות: תיק לכל חיה (חיסונים, טיפולים תקופתיים, משקל, היסטוריה רפואית ותעודת חיסונים), תזכורות חודש, שבוע ויום לפני המועד, ותזכורת שבוע ושלושה שבועות אחרי מועד שעבר. זימון תורים אונליין, כרטיס בארנק לכל לקוח עם הטיפול הבא, ובקשת ביקורת אחרי ביקור. נכנסים בכתובת perkly.shop/vet/login." },
   appointments: { key: "appointments", icon: CalendarClock, name: "כרטיס תורים", fits: "מספרות, קליניקות, קוסמטיקה", line: "תזכורת לפני כל תור",
     hint: "בלי חותמות והנחות: בכרטיס של הלקוח מופיע התור הבא שלו, והוא מקבל תזכורת יום לפני, בבוקר של אותו יום ושעה לפני. את התור קובעים בעמדת העובד." },
   service: { key: "service", icon: Wrench, name: "טיפול תקופתי", fits: "מוסכים, וטרינרים, מזגנים", line: "תזכורת לפני הטיפול הבא",
     hint: "בכרטיס מופיע תאריך הטיפול הבא, עם תזכורת חודש ושבוע לפני. \"הטיפול בוצע\" בעמדה קובע את הבא לפי מספר החודשים בהגדרות." },
   library: { key: "library", icon: BookOpen, name: "כרטיס ספרייה", fits: "ספריות והשאלת ציוד", line: "תזכורת לפני החזרת כל ספר",
     hint: "בלי חותמות: בכרטיס של הקורא מופיעים הספרים שאצלו ותאריך ההחזרה. תזכורת שבוע לפני, יום לפני וביום ההחזרה, והקורא יכול להאריך מהכרטיס. את ההשאלה רושמים בעמדת העובד." },
+  travel: { key: "travel", icon: Plane, name: "Perkly Travel", fits: "סוכנויות תיירות", line: "כרטיס נסיעה לכל נוסע",
+    hint: "מוצר נפרד בכתובת perkly.shop/travel: תיק לקוח לכל לקוח (מספר לקוח, המשפחה עם הדרכונים, שמורים מוצפנים), עסקאות עם מחיר וביטוח, כרטסת תשלומים ומסמכים. הטיסות נבדקות מול נתוני טיסות אמיתיים, וכשטיסה משתנה זה מופיע בתיק והנוסעים מקבלים התראה בארנק, מייל ו־SMS." },
+  events: { key: "events", icon: PartyPopper, name: "מועדון אירועים", fits: "הפקות, תרבות, הרצאות", line: "האירועים הקרובים שלנו",
+    hint: "החברה מפרסמת אירועים עם תאריך, שעה, מקום, מספר מקומות ומחיר. החבר נרשם מהכרטיס (או הצוות רושם אותו), משלם לחברה, והכרטיס מראה את האירוע. הקוד בכרטיס הוא אישור הכניסה: סורקים בכניסה. אירוע מלא: רשימת המתנה. תזכורת יום לפני." },
+  entry: { key: "entry", icon: DoorOpen, name: "כרטיס כניסה / מנוי", fits: "בריכות, חדרי כושר, קאנטרי", line: "מנוי לבריכה",
+    hint: "מנוי עונתי עד תאריך (כניסות ללא הגבלה) או כניסות מראש, כניסות אורח, כמה בני משפחה בכרטיס אחד ותמונה בשער. בכניסה סורקים ורואים מיד אם בתוקף, ומי נכנס. אזהרה כשאותו כרטיס נכנס שוב תוך זמן קצר." },
+  evently: { key: "evently", icon: PartyPopper, name: "Evently", fits: "מסיבות, הופעות, סטנדאפ, כנסים", line: "כרטיס לאירוע בארנק",
+    hint: "מוצר נפרד בכתובת perkly.shop/evently: המארגן בונה אירוע עם אזורים (עמידה, או מקומות ממוספרים בשורות על מפת האולם, אפשר עם תמונה של האולם), ומקבל דף מכירה לקהל. הקהל שומר מקומות, המארגן מסמן 'שולם', וכל כרטיס נכנס לארנק עם האירוע, המקום וקוד לסריקה בכניסה. בגרסה הזו בלי סליקה ובלי עמלה." },
+  workshops: { key: "workshops", icon: ClipboardCheck, name: "Perkly Workshops", fits: "חוגים, סדנאות, צהרונים", line: "המפגש הבא, נוכחות ותשלום",
+    hint: "מוצר נפרד בכתובת perkly.shop/workshops: העסק בונה קבוצות עם לוח מפגשים ורושם משתתפים. בכרטיס של כל משתתף: המפגש הבא, נוכחות, כמה מפגשים נשארו ותאריך התשלום הבא, עם תזכורת לפני כל מפגש ויום לפני התשלום. נוכחות מסמנים ברשימה לכל מפגש, והודעות שולחים לקבוצה." },
   attendance: { key: "attendance", icon: ClipboardCheck, name: "נוכחות בחוגים", fits: "חוגים ושיעורים קבועים", line: "נוכחות ותזכורת תשלום",
     hint: "העובד מסמן נוכחות בכל שיעור, וההורה רואה כמה שיעורים היו החודש ומתי התשלום הבא. תזכורת יום לפני התשלום." },
 };
@@ -40,8 +71,9 @@ const CARD: Record<Program, CardType> = {
 // The card types in three groups, in the order the arrow keys move through them.
 const GROUPS: { id: string; title: string; keys: Program[] }[] = [
   { id: "loyal", title: "נאמנות", keys: ["stamps", "cashback", "average", "club"] },
-  { id: "prepaid", title: "תשלום מראש ומתנות", keys: ["pass", "gift", "coupon"] },
-  { id: "remind", title: "תזכורות", keys: ["appointments", "service", "library", "attendance"] },
+  { id: "prepaid", title: "תשלום מראש ומתנות", keys: ["pass", "entry", "gift", "coupon"] },
+  { id: "clinics", title: "קליניקות ומרפאות", keys: ["clinic", "vet"] },
+  { id: "remind", title: "תזכורות ואירועים", keys: ["appointments", "service", "library", "workshops", "evently", "events", "travel"] },
 ];
 
 // The business kind sets the starting design and suggests a card.
@@ -61,19 +93,21 @@ const ERRORS: Record<string, string> = {
 };
 
 /** The details of a business Perkly builds for a client, with a live preview of the starting card. */
-export default function NewBusinessForm() {
+export default function NewBusinessForm({ startProgram }: { startProgram?: "library" | "travel" | "workshops" | "evently" | "events" | "clinic" | "vet" } = {}) {
   const { t } = useLang();
   const [kind, setKind] = useState<Kind>("cafe");
   const [name, setName] = useState("");
-  const [reward, setReward] = useState("");
+  const [reward, setReward] = useState(startProgram ? CARD[startProgram].line : "");
   // The card line was filled in by the card type (not typed), so a new card type may replace it.
   const [rewardAuto, setRewardAuto] = useState(true);
   const [target, setTarget] = useState(9);
   const [market, setMarket] = useState<"il" | "intl">("il");
-  const [cardLang, setCardLang] = useState<"he" | "en">("he");
-  const [program, setProgram] = useState<Program>("stamps");
+  const [cardLang, setCardLang] = useState<"he" | "en" | "ar">("he");
+  const [program, setProgram] = useState<Program>(startProgram ?? "stamps");
+  // Every card type can be in Arabic.
+  const arabicOk = true;
   // Until the admin picks a card type, the business kind picks the suggested one.
-  const [picked, setPicked] = useState(false);
+  const [picked, setPicked] = useState(!!startProgram);
   const [pct, setPct] = useState(2);
   const [cbMin, setCbMin] = useState(0);
   // The balance card's line follows the percentage until the admin writes their own.
@@ -105,7 +139,7 @@ export default function NewBusinessForm() {
     const r = await post<{ id: string }>("/api/loyalty", {
       action: "create_business", forClient: true, kind, name: name.trim(), reward: reward.trim(), target, color: design.colors.bg, rewardMode: "bank",
       lang: cardLang, market, setupDays: Number(f.get("setupDays")),
-      program, cashbackBp: Math.round(pct * 100), cashbackMin: Math.round(Number(f.get("cashbackMin") || 0) * 100), avgCap: Math.round(Number(f.get("avgCap") || 0) * 100),
+      program: SUITE_CARD[program] ?? program, suite: SUITE_CARD[program] ? program : undefined, cashbackBp: Math.round(pct * 100), cashbackMin: Math.round(Number(f.get("cashbackMin") || 0) * 100), avgCap: Math.round(Number(f.get("avgCap") || 0) * 100),
       branchName: String(f.get("branchName") ?? "").trim() || name.trim(), branchAddress: String(f.get("branchAddress") ?? "").trim(),
     });
     if (r.ok && r.data?.id) {
@@ -194,9 +228,10 @@ export default function NewBusinessForm() {
               </select>
             </label>
             <label>שפת הכרטיס
-              <select value={cardLang} onChange={(e) => setCardLang(e.target.value as "he" | "en")}>
+              <select value={cardLang} onChange={(e) => setCardLang(e.target.value as "he" | "en" | "ar")}>
                 <option value="he">עברית</option>
                 <option value="en">English</option>
+                {arabicOk && <option value="ar">العربية</option>}
               </select>
             </label>
             <label>תקופת הקמה חינם
@@ -218,9 +253,12 @@ export default function NewBusinessForm() {
         <LoyaltyCard design={design} lang={cardLang} stamps={usesTarget ? Math.min(3, target) : 0} target={target} customerName={t("sampleCustomer")} t={t}
           balance={program === "cashback" ? { text: formatMoney(2450, currency, cardLang), pct: `${pct}%`, min: cbMin > 0 ? formatMoney(Math.round(cbMin * 100), currency, cardLang) : undefined } : undefined}
           average={program === "average" ? { soFar: formatMoney(3800, currency, cardLang) } : undefined}
-          appointment={program === "appointments" ? { text: null } : undefined}
+          appointment={program === "appointments" || program === "clinic" ? { text: null } : undefined}
           library={program === "library" ? { next: null, count: 0 } : undefined}
-          face={isSimple(program) ? sampleFace(program, cardLang, (m) => formatMoney(m, currency, cardLang), { club_pct: 10, reward }) : undefined} />
+          face={isSimple(program) ? sampleFace(program, cardLang, (m) => formatMoney(m, currency, cardLang), { club_pct: 10, reward })
+            : program === "evently" ? ticketFace({ title: cardLang === "en" ? "Stand-up night" : cardLang === "ar" ? "أمسية ستاند أب" : "ערב סטנדאפ", date: "2026-12-24", time: "21:00" }, seatText(cardLang, cardLang === "en" ? "Hall" : cardLang === "ar" ? "القاعة" : "אולם", { row_label: "C", seat_no: 7 }), "valid", cardLang)
+            : program === "travel" ? travelFace(SAMPLE_TRIP, cardLang, SAMPLE_NOW)
+            : program === "vet" ? vetSampleFace(cardLang) : undefined} />
       </div>
     </div>
   );

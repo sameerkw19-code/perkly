@@ -22,17 +22,17 @@ export async function POST(request: Request) {
   const c = key
     ? await db
         .prepare(
-          `SELECT c.id, c.business, c.stamps, c.target, c.scan_code, c.google_wallet, c.balance, b.loan_days, b.loan_ext_days, b.loan_max_ext
+          `SELECT c.id, c.business, c.stamps, c.target, c.scan_code, c.google_wallet, c.balance, b.loan_days, b.loan_ext_days, b.loan_max_ext, b.loan_remind
            FROM customers c JOIN businesses b ON b.id = c.business
            WHERE c.loan_key = ? AND c.archived IS NULL AND b.archived IS NULL AND b.suspended IS NULL AND b.program = 'library'`,
         )
         .bind(key)
-        .first<{ id: string; business: string; stamps: number; target: number; scan_code: string; google_wallet: string | null; balance: number; loan_days: number; loan_ext_days: number; loan_max_ext: number }>()
+        .first<{ id: string; business: string; stamps: number; target: number; scan_code: string; google_wallet: string | null; balance: number; loan_days: number; loan_ext_days: number; loan_max_ext: number; loan_remind: string | null }>()
     : null;
   if (!c) return fail("unknown_card", 404, "This link is not active");
   if (!(await allow(db, `renew:${c.id}`, 20, 3600))) return fail("rate_limited", 429, "Too many attempts");
   const r = await extendLoan(db, {
-    business: { id: c.business, loan_days: c.loan_days, loan_ext_days: c.loan_ext_days, loan_max_ext: c.loan_max_ext },
+    business: { id: c.business, loan_days: c.loan_days, loan_ext_days: c.loan_ext_days, loan_max_ext: c.loan_max_ext, loan_remind: c.loan_remind },
     customerId: c.id, loanId: body.loan, requestId: body.requestId, actor: "reader", role: "customer", now: new Date().toISOString(), limit: true,
   });
   if (!r.ok) {

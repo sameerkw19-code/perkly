@@ -1,3 +1,4 @@
+import { STAFF_LINK_SIZES } from "../../../lib/workers";
 import { env, waitUntil } from "cloudflare:workers";
 import { getD1 } from "../../../db";
 import { getMembership, getMemberships, getUser, isPlatformAdmin, normalizeEmail } from "../../../lib/server/auth";
@@ -5,7 +6,8 @@ import { randomCode, randomToken, sha256 } from "../../../lib/server/crypto";
 import { fail, json, readJson, sameOrigin, str } from "../../../lib/server/http";
 import { allow } from "../../../lib/server/rate-limit";
 import { formatPhone, maskPhone, normalizePhone } from "../../../lib/phone";
-import { assetIds, defaultDesign, designChecks, is3d, sanitizeDesign } from "../../../lib/design";
+import { arabicProgram, assetIds, defaultDesign, designChecks, is3d, sanitizeDesign, STAMP_ICONS, type PresetIcon } from "../../../lib/design";
+import { programFields } from "../../../lib/program-fields";
 import { assetMeta, liveDesign, ownsAssets, passLook, publishedDesign } from "../../../lib/server/designs";
 import { originalPhone, releaseArchivedPhone } from "../../../lib/server/customers";
 import { AMOUNT_MAX, AVG_TARGET_MAX, BP_MAX, BP_MIN, type Program } from "../../../lib/cashback.ts";
@@ -28,10 +30,16 @@ import { getSettings } from "../../../lib/server/settings";
 import { normalizeSocial, parseSocial } from "../../../lib/social";
 import { regionFrom } from "../../../lib/server/region";
 import { isKind, startDesign } from "../../../lib/start-design";
+import { isSelfProgram } from "../../../lib/leads";
 import { activeBranches, cardAction, cardState, type Business, type Customer } from "../../../lib/server/card-actions";
 import { recentTitles } from "../../../lib/server/loans";
-import { LOAN_DAYS_MAX, LOAN_EXT_DAYS_MAX, LOAN_MAX_EXT_MAX, validDate } from "../../../lib/library";
-import { CLUB_PCT_MAX, PASS_DAYS_MAX, PASS_SIZE_MAX, SERVICE_MONTHS_MAX, isSimple } from "../../../lib/programs";
+import { libraryAction, markPassedReminders, readerDetails } from "../../../lib/server/library-admin";
+import { EVENT_ACTIONS, eventsAction } from "../../../lib/server/events-admin";
+import { ENTRY_ACTIONS, entryAction } from "../../../lib/server/entry";
+import { LOAN_DAYS_MAX, LOAN_EXT_DAYS_MAX, LOAN_MAX_EXT_MAX, israelDate, validDate, validRemind } from "../../../lib/library";
+import { CLUB_PCT_MAX, PASS_DAYS_MAX, PASS_SIZE_MAX, REPASS_MAX, SERVICE_MONTHS_MAX, isSimple } from "../../../lib/programs";
+import { isSuite } from "../../../lib/clinic";
+import { ensureBookingSetup } from "../../../lib/server/booking";
 import { cameBackSql } from "../../../lib/server/returning";
 import { greetBirthday } from "../../../lib/server/customer-messages";
 import { validOpenHours } from "../../../lib/open-hours.ts";
@@ -49,7 +57,7 @@ function validTarget(v: unknown, program?: string): v is number {
 
 async function loadBusiness(db: D1Database, id: string) {
   const row = await db
-    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, pass_size, pass_days, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours FROM businesses WHERE id = ?")
+    .prepare("SELECT id, name, reward, target, color, join_code, staff_adjust, reward_mode, reward_expiry_days, birthdays, social, owner_designs, program, cashback_bp, cashback_min, currency, avg_cap, pos_only, near_text, near_text_evening, near_morning_from, near_evening_from, referral_stamps, report_email, appt_extra, appt_points, work_hours, appt_slot, services, loan_days, loan_ext_days, loan_max_ext, loan_remind, loan_max_books, loan_block_late, hold_days, lib_until, lib_after, lib_frozen, pass_size, pass_days, entry_repass, club_pct, service_months, coupon_until, booking_on, booking_key, vet_on, open_hours, gift_text, suite FROM businesses WHERE id = ?")
     .bind(id)
     .first<Omit<Business, "social"> & { social: string | null }>();
   return row ? { ...row, social: parseSocial(row.social) } : null;
@@ -58,8 +66,8 @@ async function loadBusiness(db: D1Database, id: string) {
 /** A platform admin opening a business they are not a member of: owner permissions (plus the admin-only actions). */
 async function adminMembership(db: D1Database, businessId: unknown) {
   if (typeof businessId !== "string" || !businessId) return null;
-  const b = await db.prepare("SELECT id, name FROM businesses WHERE id = ? AND archived IS NULL").bind(businessId).first<{ id: string; name: string }>();
-  return b ? { business: b.id, businessName: b.name, role: "owner" as const, branch: null as string | null } : null;
+  const b = await db.prepare("SELECT id, name, program FROM businesses WHERE id = ? AND archived IS NULL").bind(businessId).first<{ id: string; name: string; program: string }>();
+  return b ? { business: b.id, businessName: b.name, role: "owner" as const, branch: null as string | null, program: b.program } : null;
 }
 
 /**
@@ -101,6 +109,28 @@ export async function GET(request: Request) {
     if (own >= 0) memberships.splice(own, 1);
     memberships.push(managed);
   }
+  // Perkly Travel (/travel) has its own screens: a travel agency never opens in the dashboards here.
+  if (memberships.some((m) => m.business === wanted && m.program === "travel") || (memberships.length > 0 && memberships.every((m) => m.program === "travel"))) {
+    return json({ redirect: `/travel${wanted ? `?business=${encodeURIComponent(wanted)}` : ""}` });
+  }
+  for (let i = memberships.length - 1; i >= 0; i--) if (memberships[i].program === "travel") memberships.splice(i, 1);
+  // Evently (/evently): events and tickets have their own screens; an organizer never opens in the dashboards here.
+  if (memberships.some((m) => m.business === wanted && m.program === "evently") || (memberships.length > 0 && memberships.every((m) => m.program === "evently"))) {
+    return json({ redirect: `/evently${wanted ? `?business=${encodeURIComponent(wanted)}` : ""}` });
+  }
+  for (let i = memberships.length - 1; i >= 0; i--) if (memberships[i].program === "evently") memberships.splice(i, 1);
+  // Perkly Workshops (/workshops) too, unless Perkly opens it from the control center (to design its card).
+  const designing = url.searchParams.get("from") === "admin" && isPlatformAdmin(user, env);
+  if (!designing && (memberships.some((m) => m.business === wanted && m.program === "workshops") || (memberships.length > 0 && memberships.every((m) => m.program === "workshops")))) {
+    return json({ redirect: `/workshops${wanted ? `?business=${encodeURIComponent(wanted)}` : ""}` });
+  }
+  // My Library (/library) shows only libraries; the main dashboard shows the rest (a library there opens in My Library).
+  const libraryMode = url.searchParams.get("mode") === "library";
+  // A library asked for (or only libraries here) on the main dashboard: it opens in My Library.
+  if (!libraryMode && (memberships.some((m) => m.business === wanted && m.program === "library") || (memberships.length > 0 && memberships.every((m) => m.program === "library")))) {
+    return json({ redirect: `/library${wanted ? `?business=${encodeURIComponent(wanted)}` : ""}` });
+  }
+  for (let i = memberships.length - 1; i >= 0; i--) if ((memberships[i].program === "library") !== libraryMode) memberships.splice(i, 1);
   const membership = memberships.find((m) => m.business === wanted) ?? memberships[0];
   // The admin control center is not linked from the site, so nothing here says who is an admin.
   const me = { name: user.name, email: user.email };
@@ -274,7 +304,7 @@ export async function GET(request: Request) {
        WHERE m.business = ? ORDER BY m.role, m.created`,
     ).bind(business!.id),
     db.prepare(
-      `SELECT id, label, role, created, expires, branch FROM invites
+      `SELECT id, label, role, created, expires, branch, max_uses, uses FROM invites
        WHERE business = ? AND used IS NULL AND revoked IS NULL AND expires > ? ORDER BY created DESC`,
     ).bind(business!.id, new Date().toISOString()),
     db.prepare(
@@ -309,7 +339,7 @@ export async function GET(request: Request) {
   let editor = null;
   if (canDesign) {
     const draftRow = await db.prepare("SELECT design_draft FROM businesses WHERE id = ?").bind(business!.id).first<{ design_draft: string | null }>();
-    const draft = (draftRow?.design_draft && sanitizeDesign(JSON.parse(draftRow.design_draft))) || published?.design || defaultDesign(business!);
+    const draft = (draftRow?.design_draft && sanitizeDesign(JSON.parse(draftRow.design_draft), arabicProgram(business!.program))) || published?.design || defaultDesign(business!);
     const images = await db.prepare("SELECT id, kind, width, height FROM assets WHERE business = ? AND kind NOT IN ('banner', 'apple_banner', 'wallet_logo') ORDER BY created DESC LIMIT 60").bind(business!.id).all();
     editor = {
       draft,
@@ -380,9 +410,17 @@ export async function POST(request: Request) {
     const trialDays = forClient ? setupDays : earlier?.n ? 0 : Math.max(sys.trialDays, START_DAYS);
     const region = regionFrom(request.headers);
     const currency = forClient ? (p.market === "intl" ? "USD" : "ILS") : region.currency;
-    const cardLang = forClient || region.israel ? (p.lang === "en" ? "en" : "he") : "en";
     // The kind of card: stamps (default) or a balance card with a percentage back (Perkly picks it for a client).
-    const program: Program = forClient && (p.program === "cashback" || p.program === "average" || p.program === "appointments" || p.program === "library" || isSimple(p.program)) ? p.program as Program : "stamps";
+    // Perkly picks any card type for a client; an owner signing up picks one of the types that work without a call.
+    // Perkly Clinic and Perkly Vet (Perkly builds them for a client): Clinic is the appointments card, Vet the
+    // periodic-treatment card with the pet file; both with online booking.
+    const suite = forClient && isSuite(p.suite) ? p.suite : null;
+    if (suite) p.program = suite === "vet" ? "service" : "appointments";
+    const program: Program = forClient && (p.program === "cashback" || p.program === "average" || p.program === "appointments" || p.program === "library" || p.program === "travel" || p.program === "evently" || isSimple(p.program))
+      ? p.program as Program
+      : !forClient && isSelfProgram(p.program) ? p.program : "stamps";
+    // The card's language: Hebrew, Arabic or English in Israel (an Arabic sign-up gets an Arabic card); English abroad.
+    const cardLang = forClient || region.israel ? (p.lang === "en" ? "en" : p.lang === "ar" ? "ar" : "he") : "en";
     const avgCap = program === "average" && Number.isInteger(p.avgCap) && (p.avgCap as number) >= 0 && (p.avgCap as number) <= AMOUNT_MAX ? (p.avgCap as number) : 0;
     const bp = program === "cashback" && Number.isInteger(p.cashbackBp) && (p.cashbackBp as number) >= BP_MIN && (p.cashbackBp as number) <= BP_MAX ? (p.cashbackBp as number) : 200;
     const minUse = program === "cashback" && Number.isInteger(p.cashbackMin) && (p.cashbackMin as number) >= 0 && (p.cashbackMin as number) <= AMOUNT_MAX ? (p.cashbackMin as number) : 0;
@@ -390,16 +428,20 @@ export async function POST(request: Request) {
       // The currency follows where the owner signs up: shekels in Israel, dollars abroad.
       // Owners design their own card (owner_designs = 1); Perkly can switch that off per business.
       db.prepare("INSERT INTO businesses(id, owner, name, reward, target, color, created, join_code, reward_mode, currency, program, cashback_bp, cashback_min, avg_cap, owner_designs) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)")
-        .bind(id, user.id, name, reward, p.target, p.color, now, randomCode(10), program === "average" || program === "appointments" || program === "library" || isSimple(program) ? "bank" : mode, currency, program, bp, minUse, avgCap),
+        .bind(id, user.id, name, reward, p.target, p.color, now, randomCode(10), program === "average" || program === "appointments" || program === "library" || program === "travel" || program === "evently" || isSimple(program) ? "bank" : mode, currency, program, bp, minUse, avgCap),
       // The starting card: the example look for the business type, in the sign-up language (English abroad).
       // After this the owner (and Perkly) edit it in the design screen.
       db.prepare("INSERT INTO card_designs(id, business, version, data, published, published_by) VALUES(?, ?, 1, ?, ?, ?)")
-        .bind(crypto.randomUUID(), id, JSON.stringify(isKind(p.kind) ? startDesign(p.kind, name, reward, cardLang) : defaultDesign({ name, reward, color: p.color }, cardLang)), now, user.id),
+        .bind(crypto.randomUUID(), id, JSON.stringify(isKind(p.kind) ? startDesign(p.kind, name, reward, cardLang, { palette: isKind(p.palette) ? p.palette : undefined, icon: (STAMP_ICONS as readonly string[]).includes(p.icon as string) ? p.icon as PresetIcon : undefined }) : defaultDesign({ name, reward, color: p.color }, cardLang)), now, user.id),
       db.prepare("INSERT INTO memberships(id, business, user, role, created) VALUES(?, ?, ?, 'owner', ?)")
         .bind(crypto.randomUUID(), id, user.id, now),
       // Every business starts with its first branch: a name (the business name when none is given) and an address.
       db.prepare("INSERT INTO branches(id, business, name, address, created) VALUES(?, ?, ?, ?, ?)")
         .bind(crypto.randomUUID(), id, str(p.branchName, 60) || name, str(p.branchAddress, 160) || null, now),
+      // Opened from sign-up: its lead (the contact details given first) now points at the business.
+      ...(!forClient && typeof p.lead === "string" && /^[A-Za-z0-9-]{8,64}$/.test(p.lead)
+        ? [db.prepare("UPDATE leads SET business_id = ?, stage = 'business', program = ?, updated = ? WHERE id = ? AND source IN ('start', 'sms') AND business_id IS NULL").bind(id, program, now, p.lead)]
+        : []),
       // With "require subscription": a free trial, then a subscription is needed (status 'none' is not entitled).
       ...(sys.requireSubscription
         ? [
@@ -412,7 +454,12 @@ export async function POST(request: Request) {
       ...(!sys.requireSubscription && trialDays > 0
         ? [db.prepare("UPDATE businesses SET comp_until = ? WHERE id = ?").bind(new Date(Date.now() + trialDays * 86_400_000).toISOString(), id)]
         : []),
+      // Perkly Clinic: online booking on. Perkly Vet: also the pet file and the reminders after a missed date.
+      ...(suite
+        ? [db.prepare("UPDATE businesses SET suite = ?, booking_on = 1, vet_on = ?, recall_on = ? WHERE id = ?").bind(suite, suite === "vet" ? 1 : 0, suite === "vet" ? 1 : 0, id)]
+        : []),
     ]);
+    if (suite) await ensureBookingSetup(db, { id, name });
     return json({ id });
   }
 
@@ -438,7 +485,9 @@ export async function POST(request: Request) {
   // - No subscription: free up to FREE_CUSTOMERS customers; beyond that no new stamps, adjustments or customers.
   // - Suspended by a platform admin: nothing changes except redeeming, looking up and removing customers.
   const action = String(p.action);
-  const SUB_GATED = ["stamp", "adjust", "register_customer", "purchase", "adjust_balance"];
+  const SUB_GATED = ["stamp", "adjust", "register_customer", "purchase", "adjust_balance", "gift", "ev_save", "ev_book"];
+// Closed while a library's contract is frozen or over (returns and looking things up still work).
+const LIB_GATED = ["lend", "renew", "register_customer", "book_save", "book_import", "hold_add", "family_add", "stock_start", "stock_seen"];
   const ALLOWED_WHILE_SUSPENDED = ["lookup", "redeem", "spend", "archive_customer"];
   if (action !== "redeem" && action !== "spend") {
     const access = await businessAccess(db, business.id);
@@ -448,10 +497,26 @@ export async function POST(request: Request) {
     if (!access.ok && access.code === "subscription_required" && SUB_GATED.includes(action)) {
       return fail(access.code, 402, "Subscription is not active");
     }
+    // A library whose contract ended or was frozen: books can still come back, but nothing new goes out.
+    if (!access.ok && (access.code === "library_frozen" || access.code === "library_ended") && LIB_GATED.includes(action)) {
+      return fail(access.code, 402, "The library's access is closed");
+    }
     // Without a subscription: up to FREE_CUSTOMERS customers, then a subscription is needed for more.
     if (action === "register_customer" && freeLimitReached(access)) {
       return fail("free_limit", 402, "Free customer limit reached");
     }
+  }
+
+  // The entry card: family members on a card, and today's count at the gate (lib/server/entry.ts).
+  if ((ENTRY_ACTIONS as readonly string[]).includes(action)) {
+    if (business.program !== "entry") return fail("wrong_program", 409, "Only for the entry card");
+    const branch = role === "staff" && membership.branch ? membership.branch : typeof p.branch === "string" && p.branch ? p.branch : null;
+    return entryAction({ db, p, business, branch });
+  }
+  // The events card: events, bookings, payment and the door (lib/server/events-admin.ts).
+  if ((EVENT_ACTIONS as readonly string[]).includes(action)) {
+    if (business.program !== "events") return fail("wrong_program", 409, "Only for the events card");
+    return eventsAction({ db, p, business, role });
   }
 
   switch (p.action) {
@@ -510,11 +575,30 @@ export async function POST(request: Request) {
 
     case "register_customer": {
       if (!(await allow(db, `register:${user.id}`, 60, 3600))) return fail("rate_limited", 429);
-      const name = str(p.name, 80);
-      const phone = normalizePhone(p.phone);
+      // A library reader: first and last name and the full date of birth (all required).
+      const reader = business.program === "library" ? readerDetails(p, israelDate(new Date())) : null;
+      if (reader && "error" in reader) return fail("bad_details", 400, reader.error);
+      const name = reader ? reader.name : str(p.name, 80);
+      // A library family: a child reader on the parent's phone ("<phone>#2", "#3"...), with a card of their own.
+      let parentId: string | null = null;
+      let childPhone: string | null = null;
+      if (reader && p.parent !== undefined) {
+        const parent = typeof p.parent === "string"
+          ? await db.prepare("SELECT id, phone FROM customers WHERE id = ? AND business = ? AND archived IS NULL AND parent IS NULL").bind(p.parent, business.id).first<{ id: string; phone: string }>()
+          : null;
+        if (!parent) return fail("not_found", 404, "Parent reader not found");
+        const kids = await db.prepare("SELECT phone FROM customers WHERE business = ? AND phone LIKE ?").bind(business.id, parent.phone + "#%").all<{ phone: string }>();
+        const used = new Set((kids.results ?? []).map((k) => Number(k.phone.split("#")[1])));
+        let n = 2;
+        while (used.has(n)) n++;
+        if (n > 20) return fail("family_max", 409, "At most 20 readers on one phone");
+        parentId = parent.id;
+        childPhone = `${parent.phone}#${n}`;
+      }
+      const phone = childPhone ?? normalizePhone(p.phone);
       if (!name || !phone) return fail("bad_details", 400, "Invalid name or phone");
-      // Ignored when the business has birthdays turned off.
-      const birthday = business.birthdays ? parseBirthday(p.birthday) : null;
+      // Ignored when the business has birthdays turned off. A reader's day and month come from the full date.
+      const birthday = !business.birthdays ? null : reader ? reader.birthDate.slice(5) : parseBirthday(p.birthday);
       if (birthday === "invalid") return fail("bad_details", 400, "Invalid birthday");
       const id = crypto.randomUUID();
       const scan = randomToken(16);
@@ -525,7 +609,10 @@ export async function POST(request: Request) {
            VALUES(?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 0, ?, ?)`,
         )
         .bind(id, business.id, name, phone, scan, business.target, now, card.hash, scan, role, birthday, user.id);
-      const [, r] = await db.batch([releaseArchivedPhone(db, business.id, phone), insert]);
+      const [, r] = await db.batch([
+        releaseArchivedPhone(db, business.id, phone), insert,
+        ...(reader ? [db.prepare("UPDATE customers SET last_name = ?, birth_date = ?, parent = ? WHERE id = ?").bind(reader.last, reader.birthDate, parentId, id)] : []),
+      ]);
       if (!r.meta.changes) return fail("phone_exists", 409, "Phone already registered");
       return json({ id, cardUrl: `${origin}/c/${card.secret}` });
     }
@@ -557,18 +644,27 @@ export async function POST(request: Request) {
     case "loan_titles": {
       // The library card: books lent lately, as quick picks when lending (owners and staff).
       if (business.program !== "library") return fail("wrong_program", 409, "Only for the library card");
-      return json({ titles: await recentTitles(db, business.id) });
+      const books = await db
+        .prepare(
+          `SELECT b.id, b.number, b.title, b.author, b.isbn, b.copies,
+             (SELECT COUNT(*) FROM loans l WHERE l.book = b.id AND l.returned IS NULL) AS outN,
+             (SELECT COUNT(*) FROM holds h WHERE h.book = b.id AND h.ready IS NOT NULL AND h.done IS NULL AND h.canceled IS NULL) AS heldN
+           FROM books b WHERE b.business = ? AND b.archived IS NULL ORDER BY b.number COLLATE NOCASE LIMIT 20000`,
+        )
+        .bind(business.id)
+        .all<{ id: string; number: string; title: string; author: string | null; isbn: string | null; copies: number; outN: number; heldN: number }>();
+      return json({ titles: await recentTitles(db, business.id), books: books.results });
     }
     case "loan_list": {
       // The library card: every book out now, nearest return date first (late ones on top). Staff see a masked phone.
       if (business.program !== "library") return fail("wrong_program", 409, "Only for the library card");
       const rows = await db
         .prepare(
-          `SELECT l.id, l.title, l.due, l.extensions, c.id AS customer, c.name, c.phone FROM loans l JOIN customers c ON c.id = l.customer
+          `SELECT l.id, l.title, l.book_no AS number, l.due, l.extensions, l.created, c.id AS customer, c.name, c.phone FROM loans l JOIN customers c ON c.id = l.customer
            WHERE l.business = ? AND l.returned IS NULL AND c.archived IS NULL ORDER BY l.due, l.created LIMIT 3000`,
         )
         .bind(business.id)
-        .all<{ id: string; title: string; due: string; extensions: number; customer: string; name: string; phone: string }>();
+        .all<{ id: string; title: string; number: string | null; due: string; extensions: number; created: string; customer: string; name: string; phone: string }>();
       return json({ loans: rows.results.map((l) => ({ ...l, phone: role === "owner" ? formatPhone(l.phone) : maskPhone(l.phone) })) });
     }
     case "set_program": {
@@ -588,6 +684,10 @@ export async function POST(request: Request) {
       } else if (prog === "service") {
         if (!int(p.serviceMonths, 1, SERVICE_MONTHS_MAX)) return fail("bad_details", 400, `1-${SERVICE_MONTHS_MAX} months`);
         await db.prepare("UPDATE businesses SET service_months = ? WHERE id = ?").bind(p.serviceMonths, business.id).run();
+      } else if (prog === "entry") {
+        // Prepaid entries (size and days, as on the pass card) and the "came in already" warning.
+        if (!int(p.passSize, 1, PASS_SIZE_MAX) || !int(p.passDays, 0, PASS_DAYS_MAX) || !int(p.entryRepass, 0, REPASS_MAX)) return fail("bad_details", 400, `Entries 1-${PASS_SIZE_MAX}, days 0-${PASS_DAYS_MAX}, minutes 0-${REPASS_MAX}`);
+        await db.prepare("UPDATE businesses SET pass_size = ?, pass_days = ?, entry_repass = ? WHERE id = ?").bind(p.passSize, p.passDays, p.entryRepass, business.id).run();
       } else if (prog === "coupon") {
         const until = p.couponUntil === null || p.couponUntil === "" ? null : p.couponUntil;
         if (until !== null && !validDate(until)) return fail("bad_details", 400, "Invalid date");
@@ -598,6 +698,28 @@ export async function POST(request: Request) {
       }
       return json({ ok: true });
     }
+    case "book_list":
+    case "book_save":
+    case "book_delete":
+    case "book_import":
+    case "reader_list":
+    case "reader_card":
+    case "reader_save":
+    case "reader_history":
+    case "book_find":
+    case "book_history":
+    case "hold_add":
+    case "hold_cancel":
+    case "hold_list":
+    case "lib_report":
+    case "lib_rules":
+    case "stock_list":
+    case "stock_start":
+    case "stock_seen":
+    case "stock_status":
+    case "stock_finish":
+      if (business.program !== "library") return fail("wrong_program", 409, "Only for the library card");
+      return libraryAction({ db, p, business, role, origin, actor: user.id });
     case "set_loans": {
       // The library card: loan length, one extension, extensions a reader may do from the card (the owner's choice).
       const denied = ownerOnly(); if (denied) return denied;
@@ -606,7 +728,13 @@ export async function POST(request: Request) {
       if (!int(p.days, 1, LOAN_DAYS_MAX)) return fail("bad_details", 400, `Loan length: 1-${LOAN_DAYS_MAX} days`);
       if (!int(p.extDays, 1, LOAN_EXT_DAYS_MAX)) return fail("bad_details", 400, `One extension: 1-${LOAN_EXT_DAYS_MAX} days`);
       if (!int(p.maxExt, 0, LOAN_MAX_EXT_MAX)) return fail("bad_details", 400, `Extensions: 0-${LOAN_MAX_EXT_MAX}`);
-      await db.prepare("UPDATE businesses SET loan_days = ?, loan_ext_days = ?, loan_max_ext = ? WHERE id = ?").bind(p.days, p.extDays, p.maxExt, business.id).run();
+      // The reminders (optional in the request): which go out, how early, at what hour.
+      const remind = p.remind === undefined ? undefined : validRemind(p.remind);
+      if (remind === null) return fail("bad_details", 400, "Invalid reminder settings");
+      await db.prepare("UPDATE businesses SET loan_days = ?, loan_ext_days = ?, loan_max_ext = ?, loan_remind = COALESCE(?, loan_remind) WHERE id = ?")
+        .bind(p.days, p.extDays, p.maxExt, remind ? JSON.stringify(remind) : null, business.id).run();
+      // Books already out: reminders whose new time has passed are marked, so a change never sends one late.
+      if (remind) await markPassedReminders(db, business.id, remind, new Date());
       return json({ ok: true });
     }
     case "appt_list": {
@@ -646,6 +774,7 @@ export async function POST(request: Request) {
     case "purchase":
     case "spend":
     case "adjust_balance":
+    case "gift":
     case "appt_set":
     case "appt_clear":
     case "visit":
@@ -660,6 +789,8 @@ export async function POST(request: Request) {
     case "due_set":
     case "due_clear":
     case "coupon_use":
+    case "guest_add":
+    case "enter":
       return cardAction({ db, p, business, actorId: user.id, role, memberBranch: membership.branch, now, origin });
 
     case "new_card_link": {
@@ -686,9 +817,9 @@ export async function POST(request: Request) {
       return json({ inviteUrl: `${origin}/invite/${token}`, expires });
     }
 
-    // The owner sends a staff-station link to a worker's phone: it works once, for whoever opens it first,
-    // and lasts 3 days. The worker signs up with name, email and password and gets a personal worker code.
-    // (Removing a worker stays with Perkly.)
+    // The owner sends a staff-station link to a worker's phone (or to the team's group): it works for up to `count`
+    // workers (1 by default), for 3 days (7 for a team link). Each worker signs up with name, phone and date of birth,
+    // and an email and password if they have one. (Removing a worker stays with Perkly.)
     case "staff_link": {
       const denied = ownerOnly(); if (denied) return denied;
       if (!(await allow(db, `invite-create:${user.id}`, 30, 86_400))) return fail("rate_limited", 429);
@@ -700,11 +831,13 @@ export async function POST(request: Request) {
         if (typeof p.branch !== "string" || !list.some((b) => b.id === p.branch)) return fail("branch_required", 400, "Choose a branch");
         branch = p.branch;
       }
+      const count = Math.round(Number(p.count) || 1);
+      if (!(STAFF_LINK_SIZES as readonly number[]).includes(count)) return fail("bad_request", 400, "Invalid number of workers");
       const token = randomToken(24);
-      const expires = new Date(Date.now() + 3 * 86_400_000).toISOString();
-      await db.prepare("INSERT INTO invites(id, business, role, label, created_by, created, expires, branch, email) VALUES(?, ?, 'staff', ?, ?, ?, ?, ?, NULL)")
-        .bind(await sha256(token), business.id, label, user.id, now, expires, branch).run();
-      return json({ inviteUrl: `${origin}/invite/${token}`, expires });
+      const expires = new Date(Date.now() + (count > 1 ? 7 : 3) * 86_400_000).toISOString();
+      await db.prepare("INSERT INTO invites(id, business, role, label, created_by, created, expires, branch, email, max_uses) VALUES(?, ?, 'staff', ?, ?, ?, ?, ?, NULL, ?)")
+        .bind(await sha256(token), business.id, label, user.id, now, expires, branch, count).run();
+      return json({ inviteUrl: `${origin}/invite/${token}`, expires, count });
     }
 
     case "revoke_invite": {
@@ -730,6 +863,14 @@ export async function POST(request: Request) {
             .prepare("UPDATE customers SET archived = ?, card_hash = NULL WHERE id = ? AND business = ? AND archived IS NULL")
             .bind(now, p.customer ?? "", business.id).run();
       if (!r.meta.changes) return fail("unknown_card", 404, "Customer not found");
+      // Erased: the entry card's photos and family members go too (personal data).
+      if (p.erase === true) {
+        await db.batch([
+          db.prepare("DELETE FROM member_photos WHERE customer = ? AND business = ?").bind(p.customer, business.id),
+          db.prepare("DELETE FROM entry_members WHERE customer = ? AND business = ?").bind(p.customer, business.id),
+          db.prepare("UPDATE customers SET photo = NULL WHERE id = ?").bind(p.customer),
+        ]);
+      }
       return json({ ok: true });
     }
 
@@ -988,7 +1129,7 @@ export async function POST(request: Request) {
 
     case "save_design": {
       const denied = designOnly(); if (denied) return denied;
-      const design = sanitizeDesign(p.design);
+      const design = sanitizeDesign(p.design, arabicProgram(business!.program));
       if (!design) return fail("bad_details", 400, "Invalid design");
       if (!(await ownsAssets(db, business.id, design))) return fail("not_found", 404, "Image not found");
       // The bright and icon-only stamp styles, the stamp banner in the wallet, the pizza progress and 3D stamps are
@@ -1000,7 +1141,7 @@ export async function POST(request: Request) {
       if (!hasPaidDesign(await businessAccess(db, business.id))) {
         const kept = new Set(assetIds((await publishedDesign(db, business.id))?.design ?? defaultDesign(business)));
         const draftRow = await db.prepare("SELECT design_draft FROM businesses WHERE id = ?").bind(business.id).first<{ design_draft: string | null }>();
-        const draft = draftRow?.design_draft ? sanitizeDesign(JSON.parse(draftRow.design_draft)) : null;
+        const draft = draftRow?.design_draft ? sanitizeDesign(JSON.parse(draftRow.design_draft), arabicProgram(business!.program)) : null;
         if (draft) assetIds(draft).forEach((id) => kept.add(id));
         if (assetIds(design).some((id) => !kept.has(id))) return fail("paid_feature", 402, "Available with a subscription");
       }
@@ -1011,10 +1152,10 @@ export async function POST(request: Request) {
     case "publish_design": {
       const denied = designOnly(); if (denied) return denied;
       const row = await db.prepare("SELECT design_draft FROM businesses WHERE id = ?").bind(business.id).first<{ design_draft: string | null }>();
-      const design = row?.design_draft ? sanitizeDesign(JSON.parse(row.design_draft)) : null;
+      const design = row?.design_draft ? sanitizeDesign(JSON.parse(row.design_draft), arabicProgram(business!.program)) : null;
       if (!design) return fail("nothing_to_publish", 400, "Save a draft first");
       if (!(await ownsAssets(db, business.id, design))) return fail("not_found", 404, "Image not found");
-      const checks = designChecks(design, await assetMeta(db, business.id, assetIds(design)));
+      const checks = designChecks(design, await assetMeta(db, business.id, assetIds(design)), programFields(business.program, (business as { appt_extra?: string | null }).appt_extra));
       if (checks.some((c) => c.level === "bad")) return json({ error: "design_checks", code: "design_checks", checks }, 409);
       // New immutable version. Stamps and rewards are not touched.
       await db

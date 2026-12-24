@@ -10,7 +10,7 @@ const TOLERANCE_SECONDS = 300;
 export type PolarEnv = {
   POLAR_ACCESS_TOKEN?: string;
   POLAR_PRODUCT_ID?: string;
-  /** Optional: the yearly product (999 ILS a year, counter kit included). Without it only the monthly plan is offered. */
+  /** Optional: the yearly product (999 ILS a year). Without it only the monthly plan is offered. */
   POLAR_PRODUCT_ID_YEARLY?: string;
   /** Optional: the one-year commitment product (99 ILS a month, charged monthly). Without it that plan isn't offered. */
   POLAR_PRODUCT_ID_COMMIT?: string;

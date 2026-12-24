@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getD1 } from "../../../db";
-import { getMemberships, getUser, isPlatformAdmin, type User } from "../../../lib/server/auth";
+import { getUser } from "../../../lib/server/auth";
+import { reportBusiness } from "../../../lib/server/report-access";
 import { fail, json, readJson, sameOrigin } from "../../../lib/server/http";
 import { allow } from "../../../lib/server/rate-limit";
 import { mailReady, sendMail } from "../../../lib/server/mailer";
@@ -8,17 +9,6 @@ import { lastMonth, monthlyReport, reportMail, validMonth } from "../../../lib/s
 import { reportMonths, thisMonth } from "../../../lib/report-month";
 
 export const dynamic = "force-dynamic";
-
-/** The owner's own businesses, plus (for a platform admin) the one asked for. */
-async function reportBusiness(db: D1Database, user: User, wanted: string | null) {
-  const owned = (await getMemberships(db, user.id)).filter((m) => m.role === "owner").map((m) => ({ id: m.business, name: m.businessName }));
-  let pick = wanted ? owned.find((b) => b.id === wanted) : owned[0];
-  if (!pick && wanted && isPlatformAdmin(user, env)) {
-    const b = await db.prepare("SELECT id, name FROM businesses WHERE id = ? AND archived IS NULL").bind(wanted).first<{ id: string; name: string }>();
-    if (b) { pick = b; owned.push(b); }
-  }
-  return { owned, pick };
-}
 
 /** Months with a report: this month so far, then back to the business's first month (newest first, at most 12). */
 async function months(db: D1Database, business: string): Promise<{ list: string[]; first: string }> {

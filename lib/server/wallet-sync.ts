@@ -29,8 +29,11 @@ export function syncGoogleWallet(
       // The balance card has no stamp banner: the pass shows the balance and the business's banner image.
       // The average card shows the purchases this round and what the free purchase is worth.
       const { balance, average, appointment, apptExtra, library, face, extraLinks } = await passProgram(db, c.id, origin);
+      // The stamp banner (and the stamp notifications) are for the stamp cards; a purchase on a balance card has its
+      // own notification ("thanks, you earned X"), on the balance card or the appointments card's balance.
+      const stampCard = balance === undefined && appointment === undefined && library === undefined && face === undefined;
       const full = business
-        ? await passLook(db, business, origin, balance === undefined && appointment === undefined && library === undefined && face === undefined ? { stamps: c.stamps, target: c.target, notice } : undefined).catch(() => undefined)
+        ? await passLook(db, business, origin, stampCard ? { stamps: c.stamps, target: c.target, notice } : undefined, notice?.kind === "purchase" ? notice : undefined).catch(() => undefined)
         : undefined;
       const { notice: message, ...look } = full ?? { notice: null };
       const result = await updateLoyaltyObject(

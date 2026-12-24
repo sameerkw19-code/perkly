@@ -9,10 +9,16 @@ export const CARD_LANGS = ["he", "ar", "en", "ru", "de", "fr"] as const;
 export type Lang = (typeof CARD_LANGS)[number];
 
 /**
- * Card languages offered in the editor for now. Arabic, Russian, German and French are kept in the code
+ * Card languages offered in the editor: Hebrew, Arabic and English. Russian, German and French are kept in the code
  * and come back by adding them here. A language that is already on a card stays selectable until it is switched off.
  */
-export const OFFERED_CARD_LANGS: Lang[] = ["he", "en"];
+export const OFFERED_CARD_LANGS: Lang[] = ["he", "ar", "en"];
+/** The library card and the events club also offer Arabic (their members and staff may read Arabic only). */
+export const LIBRARY_CARD_LANGS: Lang[] = ["he", "ar", "en"];
+/** Card types whose card, join page, messages and dashboard are in Arabic too. */
+export function arabicProgram(program: string | null | undefined): boolean {
+  return program === "library" || program === "events";
+}
 
 /** Right-to-left card languages. */
 export function isRtl(l: Lang): boolean {
@@ -77,6 +83,8 @@ export type Texts = {
   welcome: string; birthday: string;
   /** "We miss you" to a customer who hasn't visited for MISS_YOU_DAYS. Empty: the default wording. */
   missYou: string;
+  /** After a purchase on a balance card: thanks, what was earned and the balance. Empty: the default wording. */
+  purchase: string;
 };
 
 /** Fonts a business can pick. All are free Google Fonts; "system" needs no download. */
@@ -191,6 +199,8 @@ export type Design = {
   birthdayGift: boolean;
   /** "We miss you" to a customer who hasn't visited for MISS_YOU_DAYS (Apple and Google Wallet). Off unless turned on. */
   walletMissYou: boolean;
+  /** After each purchase on a balance card: "thanks, you earned X for your next purchase" (Apple and Google Wallet). Off unless turned on. */
+  walletPurchase: boolean;
   /** Languages the card is shown in, in card order. Set by the business; a language not listed never appears. */
   langs: Lang[];
   texts: Record<Lang, Texts>;
@@ -200,7 +210,7 @@ export type Design = {
   look: CardLook;
 };
 
-export const LIMITS = { title: 40, subtitle: 40, reward: 80, gift: 14, promo: 60, notify: 120, notifyReward: 120, welcome: 120, birthday: 120, missYou: 120 };
+export const LIMITS = { title: 40, subtitle: 40, reward: 80, gift: 14, promo: 60, notify: 120, notifyReward: 120, welcome: 120, birthday: 120, missYou: 120, purchase: 120 };
 /** Days without a visit before the "we miss you" message. */
 export const MISS_YOU_DAYS = 30;
 export const BIRTHDAY_GIFT_DAYS = 7;
@@ -253,9 +263,13 @@ const GIFT: Record<Lang, string> = { he: "מתנה", ar: "مجاناً", en: "FR
  * A missing list means an older design: Hebrew, Arabic and English, which then leaves Hebrew and English.
  * Other languages stay in the stored texts and come back when they are offered again.
  */
-export function sanitizeLangs(input: unknown): Lang[] {
-  const picked = input === undefined || input === null ? ["he", "ar", "en"] : Array.isArray(input) ? input : [];
-  const langs = CARD_LANGS.filter((l) => picked.includes(l) && OFFERED_CARD_LANGS.includes(l));
+// `library` is kept for older callers: every card type now offers Arabic when it is picked.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function sanitizeLangs(input: unknown, library = false): Lang[] {
+  // An old design without a list shows Hebrew and English: Arabic is never added to a card by itself.
+  const picked = input === undefined || input === null ? ["he", "en"] : Array.isArray(input) ? input : [];
+  const offered = OFFERED_CARD_LANGS;
+  const langs = CARD_LANGS.filter((l) => picked.includes(l) && offered.includes(l));
   return langs.length ? langs : ["he"];
 }
 
@@ -267,7 +281,7 @@ export function cardLang(d: Design, wanted?: string | null): Lang {
 
 /** `lang`: the card's language (English for businesses abroad). */
 export function defaultDesign(b: { name: string; reward: string; color: string }, lang: Lang = "he"): Design {
-  const t = (l: Lang): Texts => ({ title: b.name.slice(0, LIMITS.title), subtitle: "", reward: b.reward.slice(0, LIMITS.reward), gift: GIFT[l], promo: "", notify: "", notifyReward: "", welcome: "", birthday: "", missYou: "" });
+  const t = (l: Lang): Texts => ({ title: b.name.slice(0, LIMITS.title), subtitle: "", reward: b.reward.slice(0, LIMITS.reward), gift: GIFT[l], promo: "", notify: "", notifyReward: "", welcome: "", birthday: "", missYou: "", purchase: "" });
   return {
     v: 1,
     layout: "gradient",
@@ -285,6 +299,7 @@ export function defaultDesign(b: { name: string; reward: string; color: string }
     birthdayApprove: false,
     birthdayGift: false,
     walletMissYou: false,
+    walletPurchase: false,
     progressImage: null,
     langs: [lang],
     texts: Object.fromEntries(CARD_LANGS.map((l) => [l, t(l)])) as Record<Lang, Texts>,
@@ -299,7 +314,8 @@ function cleanText(v: unknown, max: number): string {
 }
 
 /** Strict server-side cleanup. Returns null if the shape is wrong. Asset ownership is checked separately. */
-export function sanitizeDesign(input: unknown): Design | null {
+/** `library`: the library card, which may also be in Arabic. */
+export function sanitizeDesign(input: unknown, library = false): Design | null {
   if (!input || typeof input !== "object") return null;
   // Untrusted JSON: every field is checked below before use.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -323,6 +339,7 @@ export function sanitizeDesign(input: unknown): Design | null {
       welcome: cleanText(t.welcome, LIMITS.welcome),
       birthday: cleanText(t.birthday, LIMITS.birthday),
       missYou: cleanText(t.missYou, LIMITS.missYou),
+      purchase: cleanText(t.purchase, LIMITS.purchase),
     };
   }
   return {
@@ -345,8 +362,9 @@ export function sanitizeDesign(input: unknown): Design | null {
     birthdayApprove: d.birthdayApprove === true,
     birthdayGift: d.birthdayGift === true,
     walletMissYou: d.walletMissYou === true,
+    walletPurchase: d.walletPurchase === true,
     progressImage: asset(d.progressImage),
-    langs: sanitizeLangs(d.langs),
+    langs: sanitizeLangs(d.langs, library),
     texts,
     showCustomerName: d.showCustomerName !== false,
     showTitle: d.showTitle !== false,
@@ -429,15 +447,21 @@ export function onColor(hex: string): string {
 export type Check = { level: "ok" | "warn" | "bad" | "info"; key: string; vars?: Record<string, string | number> };
 export type AssetMeta = { id: string; width: number; height: number };
 
-/** Checks shown in the editor. The server refuses to publish while any check is "bad". */
-export function designChecks(d: Design, assets: AssetMeta[]): Check[] {
+/**
+ * Checks shown in the editor. The server refuses to publish while any check is "bad".
+ * `card`: what the kind of card uses (lib/program-fields.ts). A card without stamps skips the stamp checks, and one
+ * without a reward (a balance card, a library) doesn't need the reward text.
+ */
+export function designChecks(d: Design, assets: AssetMeta[], card: { stamps?: boolean; reward?: boolean } = {}): Check[] {
+  const usesStamps = card.stamps !== false;
+  const usesReward = card.reward !== false;
   const out: Check[] = [];
   // With a gradient the text sits on both colors, so the weaker one counts.
   const backs = d.layout === "gradient" ? [d.colors.bg, d.look.bg2] : [d.colors.bg];
   const text = Math.min(...backs.map((b) => contrast(d.colors.fg, b)));
   out.push({ level: text >= 4.5 ? "ok" : text >= 3 ? "warn" : "bad", key: text >= 4.5 ? "chkTextOk" : text >= 3 ? "chkTextWarn" : "chkTextBad", vars: { r: text.toFixed(1) } });
   const stamp = Math.min(...backs.map((b) => contrast(d.colors.stamp, b)));
-  out.push({ level: stamp >= 3 ? "ok" : stamp >= 1.6 ? "warn" : "bad", key: stamp >= 3 ? "chkStampOk" : "chkStampWarn", vars: { r: stamp.toFixed(1) } });
+  if (usesStamps) out.push({ level: stamp >= 3 ? "ok" : stamp >= 1.6 ? "warn" : "bad", key: stamp >= 3 ? "chkStampOk" : "chkStampWarn", vars: { r: stamp.toFixed(1) } });
 
   const meta = (id: string | null) => (id ? assets.find((a) => a.id === id) : undefined);
   const logo = meta(d.logo);
@@ -455,8 +479,8 @@ export function designChecks(d: Design, assets: AssetMeta[]): Check[] {
   const wallet = meta(d.walletHero);
   if (d.walletHero && !wallet) out.push({ level: "bad", key: "chkMissingImage" });
   else if (wallet && wallet.width < IMAGE_MIN.wallet) out.push({ level: "warn", key: "chkWalletSmall", vars: { w: wallet.width } });
-  if (d.stamp.icon === "logo" && !d.logo) out.push({ level: "bad", key: "chkStampLogoMissing" });
-  if (d.stamp.icon === "image") {
+  if (usesStamps && d.stamp.icon === "logo" && !d.logo) out.push({ level: "bad", key: "chkStampLogoMissing" });
+  if (usesStamps && d.stamp.icon === "image") {
     const img = meta(d.stamp.image);
     if (!img) out.push({ level: "bad", key: "chkStampImageMissing" });
     else if (Math.min(img.width, img.height) < IMAGE_MIN.stamp) out.push({ level: "warn", key: "chkStampImageSmall" });
@@ -464,7 +488,7 @@ export function designChecks(d: Design, assets: AssetMeta[]): Check[] {
 
   // Only the languages the business picked are checked. Other languages are not shown anywhere.
   const langs = d.langs;
-  const missing = langs.filter((l) => !d.texts[l].title || !d.texts[l].reward);
+  const missing = langs.filter((l) => !d.texts[l].title || (usesReward && !d.texts[l].reward));
   if (missing.length) for (const l of missing) out.push({ level: "bad", key: "chkMissingText", vars: { l } });
   else out.push({ level: "ok", key: "chkAllLangs" });
   if (langs.some((l) => d.texts[l].title.length > WALLET_LIMITS.title || d.texts[l].reward.length > WALLET_LIMITS.reward)) {
@@ -496,6 +520,7 @@ export function textsFor(d: Design, lang: Lang): Texts {
     welcome: d.texts[l].welcome ?? "",
     birthday: d.texts[l].birthday ?? "",
     missYou: d.texts[l].missYou ?? "",
+    purchase: d.texts[l].purchase ?? "",
   };
 }
 
@@ -503,11 +528,14 @@ export function textsFor(d: Design, lang: Lang): Texts {
 export type StampNotice =
   | { kind: "stamp"; added: number; left: number; name: string }
   | { kind: "reward"; name: string }
-  | { kind: "welcome"; name: string }
+  /** `program`: the kind of card, so the default wording fits it (a library, an appointment, a class...). */
+  | { kind: "welcome"; name: string; program?: string }
   | { kind: "birthday"; name: string; gift: boolean }
-  | { kind: "missyou"; name: string }
+  | { kind: "missyou"; name: string; program?: string }
   /** A message the business scheduled for a special day; `text` is its own wording. */
-  | { kind: "special"; name: string; text: string };
+  | { kind: "special"; name: string; text: string }
+  /** A purchase on a balance card: `earned` and `balance` are already written as money ("₪4.50"). */
+  | { kind: "purchase"; name: string; earned: string; balance: string };
 
 /** Whether the business turned on this kind of notification. Special days are always sent: the business scheduled them. */
 export function noticeOn(d: Design, kind: StampNotice["kind"]): boolean {
@@ -515,6 +543,7 @@ export function noticeOn(d: Design, kind: StampNotice["kind"]): boolean {
   if (kind === "welcome") return d.walletWelcome;
   if (kind === "birthday") return d.walletBirthday;
   if (kind === "missyou") return d.walletMissYou;
+  if (kind === "purchase") return d.walletPurchase;
   return true;
 }
 
@@ -544,8 +573,71 @@ const MISS_YOU_DEFAULTS: Record<Lang, string> = {
   fr: "Vous nous manquez, {name} ! 💜 Revenez chez {business} : chaque visite vous rapproche de {reward}",
 };
 
-/** The default wording for welcome, birthday and "we miss you" messages (shown greyed out in the editor). */
-export function noticeDefault(lang: Lang, kind: "welcome" | "birthday" | "missyou", gift = false): string {
+/**
+ * The welcome and "we miss you" wording for each kind of card (Hebrew, Arabic, English), when it isn't a stamps card:
+ * a library speaks of books, an appointments card of the next appointment, a class of the next session. The stamps
+ * wording ("every purchase brings you closer to...") stays for the stamps and average cards, and the other languages.
+ */
+type ByLang = { he: string; ar: string; en: string };
+const PROGRAM_NOTICES: Record<string, { welcome: ByLang; missyou: ByLang }> = {
+  cashback: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! מכל קנייה חוזר לך חלק ליתרה בכרטיס", ar: "أهلاً بك في {business}، {name}! من كل شراء يعود لك جزء إلى رصيد البطاقة", en: "Welcome to {business}, {name}! Part of every purchase comes back to your card's balance" },
+    missyou: { he: "התגעגענו אליך {name}! 💜 היתרה שלך ב{business} מחכה לך", ar: "اشتقنا لك {name}! 💜 رصيدك في {business} بانتظارك", en: "We miss you, {name}! 💜 Your balance at {business} is waiting for you" },
+  },
+  appointments: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! התור הבא שלך יופיע בכרטיס, עם תזכורת לפני", ar: "أهلاً بك في {business}، {name}! سيظهر موعدك القادم في البطاقة، مع تذكير قبله", en: "Welcome to {business}, {name}! Your next appointment shows on the card, with a reminder before it" },
+    missyou: { he: "התגעגענו אליך {name}! 💜 אולי הגיע הזמן לקבוע תור ב{business}?", ar: "اشتقنا لك {name}! 💜 ربما حان وقت حجز موعد في {business}؟", en: "We miss you, {name}! 💜 Time to book your next appointment at {business}?" },
+  },
+  library: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! 📚 הספרים שלך ותאריכי ההחזרה יופיעו בכרטיס", ar: "أهلاً بك في {business}، {name}! 📚 ستظهر كتبك ومواعيد إرجاعها في البطاقة", en: "Welcome to {business}, {name}! 📚 Your books and their return dates show on the card" },
+    missyou: { he: "{name}, מזמן לא ביקרת ב{business} 📚 ספרים חדשים מחכים לך", ar: "{name}، لم تزرنا منذ مدة في {business} 📚 كتب جديدة بانتظارك", en: "{name}, it's been a while since your last visit to {business} 📚 New books are waiting for you" },
+  },
+  pass: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! הכניסות שנשארו לך בכרטיסייה יופיעו בכרטיס", ar: "أهلاً بك في {business}، {name}! ستظهر الدخولات المتبقية في البطاقة", en: "Welcome to {business}, {name}! The entries left on your pass show on the card" },
+    missyou: { he: "התגעגענו אליך {name}! 💜 עוד יש לך כניסות בכרטיסייה של {business}", ar: "اشتقنا لك {name}! 💜 ما زالت لديك دخولات في بطاقة {business}", en: "We miss you, {name}! 💜 You still have entries on your {business} pass" },
+  },
+  entry: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! המנוי והכניסות שלך בכרטיס. מציגים אותו בכניסה", ar: "أهلاً بك في {business}، {name}! اشتراكك ودخولاتك في البطاقة. اعرضها عند الدخول", en: "Welcome to {business}, {name}! Your membership and entries are on the card. Show it at the entrance" },
+    missyou: { he: "התגעגענו אליך {name}! 💜 מחכים לך ב{business}", ar: "اشتقنا لك {name}! 💜 ننتظرك في {business}", en: "We miss you, {name}! 💜 See you soon at {business}" },
+  },
+  gift: {
+    welcome: { he: "{name}, כרטיס המתנה של {business} בארנק שלך 🎁 היתרה מופיעה בכרטיס", ar: "{name}، بطاقة هدية {business} في محفظتك 🎁 الرصيد يظهر في البطاقة", en: "{name}, your {business} gift card is in your wallet 🎁 The balance shows on the card" },
+    missyou: { he: "{name}, כרטיס המתנה שלך ב{business} עוד מחכה לך 🎁", ar: "{name}، بطاقة هديتك في {business} ما زالت بانتظارك 🎁", en: "{name}, your {business} gift card is still waiting for you 🎁" },
+  },
+  club: {
+    welcome: { he: "ברוכים הבאים למועדון של {business}, {name}! ההטבה שלך: {reward}", ar: "أهلاً بك في نادي {business}، {name}! ميزتك: {reward}", en: "Welcome to the {business} club, {name}! Your benefit: {reward}" },
+    missyou: { he: "התגעגענו אליך {name}! 💜 ההטבה שלך ב{business} מחכה לך: {reward}", ar: "اشتقنا لك {name}! 💜 ميزتك في {business} بانتظارك: {reward}", en: "We miss you, {name}! 💜 Your benefit at {business} is waiting: {reward}" },
+  },
+  service: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! מועד הטיפול הבא יופיע בכרטיס, עם תזכורת לפני", ar: "أهلاً بك في {business}، {name}! سيظهر موعد الخدمة القادمة في البطاقة، مع تذكير قبله", en: "Welcome to {business}, {name}! Your next service date shows on the card, with a reminder before it" },
+    missyou: { he: "{name}, מזמן לא ראינו אותך ב{business}. אולי הגיע הזמן לטיפול?", ar: "{name}، لم نرك منذ مدة في {business}. ربما حان وقت الخدمة؟", en: "{name}, we haven't seen you at {business} for a while. Time for a service?" },
+  },
+  coupon: {
+    welcome: { he: "{name}, השובר של {business} בארנק שלך: {reward}", ar: "{name}، قسيمة {business} في محفظتك: {reward}", en: "{name}, your {business} coupon is in your wallet: {reward}" },
+    missyou: { he: "{name}, השובר שלך ב{business} עוד מחכה לך: {reward}", ar: "{name}، قسيمتك في {business} ما زالت بانتظارك: {reward}", en: "{name}, your {business} coupon is still waiting: {reward}" },
+  },
+  events: {
+    welcome: { he: "ברוכים הבאים למועדון האירועים של {business}, {name}! 🎉 האירועים הקרובים וההרשמה שלך בכרטיס", ar: "أهلاً بك في نادي فعاليات {business}، {name}! 🎉 الفعاليات القادمة وحجزك في البطاقة", en: "Welcome to the {business} events club, {name}! 🎉 Upcoming events and your booking are on the card" },
+    missyou: { he: "{name}, יש אירועים חדשים ב{business} 🎉 מוזמנים להירשם מהכרטיס", ar: "{name}، هناك فعاليات جديدة في {business} 🎉 يمكنك الحجز من البطاقة", en: "{name}, there are new events at {business} 🎉 Book from your card" },
+  },
+  workshops: {
+    welcome: { he: "ברוכים הבאים ל{business}, {name}! המפגש הבא, הנוכחות ומועד התשלום יופיעו בכרטיס", ar: "أهلاً بك في {business}، {name}! اللقاء القادم والحضور وموعد الدفع في البطاقة", en: "Welcome to {business}, {name}! The next session, attendance and payment date show on the card" },
+    missyou: { he: "{name}, התגעגענו אליך ב{business}! 💜 נתראה במפגש הבא", ar: "{name}، اشتقنا لك في {business}! 💜 نراك في اللقاء القادم", en: "{name}, we miss you at {business}! 💜 See you at the next session" },
+  },
+  travel: {
+    welcome: { he: "{name}, כרטיס הנסיעה מ{business} בארנק שלך ✈️ הטיסה, התאריכים והפרטים בכרטיס", ar: "{name}، بطاقة رحلتك من {business} في محفظتك ✈️ الرحلة والتواريخ والتفاصيل في البطاقة", en: "{name}, your trip card from {business} is in your wallet ✈️ The flight, dates and details are on the card" },
+    missyou: { he: "{name}, נשמח לתכנן איתך את הנסיעה הבאה ב{business} ✈️", ar: "{name}، يسعدنا التخطيط لرحلتك القادمة مع {business} ✈️", en: "{name}, we'd love to plan your next trip at {business} ✈️" },
+  },
+};
+// The class attendance card (before Perkly Workshops) speaks as Workshops.
+PROGRAM_NOTICES.attendance = PROGRAM_NOTICES.workshops;
+
+/** The default wording for welcome, birthday and "we miss you" messages (shown greyed out in the editor), for the kind of card. */
+export function noticeDefault(lang: Lang, kind: "welcome" | "birthday" | "missyou", gift = false, program?: string | null): string {
+  if (kind !== "birthday") {
+    const own = program && (lang === "he" || lang === "ar" || lang === "en") ? PROGRAM_NOTICES[program]?.[kind] : undefined;
+    if (own) return own[lang as "he" | "ar" | "en"];
+  }
   if (kind === "missyou") return MISS_YOU_DEFAULTS[lang] ?? MISS_YOU_DEFAULTS.en;
   return kind === "welcome" ? (WELCOME_DEFAULTS[lang] ?? WELCOME_DEFAULTS.en) : (BIRTHDAY_DEFAULTS[lang] ?? BIRTHDAY_DEFAULTS.en)[gift ? "gift" : "plain"];
 }
@@ -560,15 +652,26 @@ export const NOTICE_DEFAULTS: Record<Lang, { one: string; many: string; reward: 
   fr: { one: "Merci pour votre achat chez {business} ! Tampon ajouté, plus que {left} avant : {reward}", many: "Merci pour votre achat chez {business} ! {added} tampons ajoutés, plus que {left} avant : {reward}", reward: "🎉 Récompense chez {business} : {reward} ! À utiliser lors de votre prochaine visite" },
 };
 
+/** Default wording after a purchase on a balance card. {earned} and {balance} are filled in as money. */
+export const PURCHASE_DEFAULTS: Record<Lang, string> = {
+  he: "תודה שקנית ב{business}! צברת {earned} לקנייה הבאה. היתרה שלך: {balance}",
+  ar: "شكراً لشرائك من {business}! جمعت {earned} للشراء القادم. رصيدك: {balance}",
+  en: "Thanks for shopping at {business}! You earned {earned} for your next purchase. Your balance: {balance}",
+  ru: "Спасибо за покупку в {business}! Вы накопили {earned} на следующую покупку. Баланс: {balance}",
+  de: "Danke für deinen Einkauf bei {business}! Du hast {earned} für den nächsten Einkauf gesammelt. Guthaben: {balance}",
+  fr: "Merci pour votre achat chez {business} ! Vous avez cumulé {earned} pour votre prochain achat. Solde : {balance}",
+};
+
 /** The notification text in one language: the business's own wording, or the default. */
 export function noticeText(texts: Texts, lang: Lang, notice: StampNotice): string {
   const d = NOTICE_DEFAULTS[lang] ?? NOTICE_DEFAULTS.en;
   const template =
     notice.kind === "reward" ? texts.notifyReward || d.reward
-    : notice.kind === "welcome" ? texts.welcome || noticeDefault(lang, "welcome")
+    : notice.kind === "welcome" ? texts.welcome || noticeDefault(lang, "welcome", false, notice.program)
     : notice.kind === "birthday" ? texts.birthday || noticeDefault(lang, "birthday", notice.gift)
-    : notice.kind === "missyou" ? texts.missYou || noticeDefault(lang, "missyou")
+    : notice.kind === "missyou" ? texts.missYou || noticeDefault(lang, "missyou", false, notice.program)
     : notice.kind === "special" ? notice.text
+    : notice.kind === "purchase" ? texts.purchase || (PURCHASE_DEFAULTS[lang] ?? PURCHASE_DEFAULTS.en)
     : texts.notify || (notice.added === 1 ? d.one : d.many);
   const name = notice.name.trim().split(/\s+/)[0] ?? "";
   const vars: Record<string, string> = {
@@ -577,9 +680,11 @@ export function noticeText(texts: Texts, lang: Lang, notice: StampNotice): strin
     reward: texts.reward,
     business: texts.title,
     name,
+    earned: notice.kind === "purchase" ? notice.earned : "",
+    balance: notice.kind === "purchase" ? notice.balance : "",
   };
   return template
-    .replace(/\{(added|left|reward|business|name)\}/g, (_, k: string) => vars[k])
+    .replace(/\{(added|left|reward|business|name|earned|balance)\}/g, (_, k: string) => vars[k])
     .replace(/\s+([,،!.])/g, "$1")
     .replace(/([,،])(?=[!.])/g, "")
     .replace(/^[,،]\s*/, "")

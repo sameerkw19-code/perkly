@@ -1,26 +1,33 @@
 import type { Metadata } from "next";
-import LegalPage from "../legal/legal-page";
+import LegalPage, { legalLang } from "../legal/legal-page";
 import TermsEn from "./terms-en";
+import TermsAr from "./terms-ar";
 import { visitorRegion } from "../../lib/server/region";
 import { OPERATOR, OPERATOR_LINE } from "../legal/operator";
 
 export const dynamic = "force-dynamic";
 
-// Hebrew in Israel, English abroad (visitors outside Israel never see Hebrew).
-export async function generateMetadata(): Promise<Metadata> {
-  const { israel } = await visitorRegion();
-  return { title: israel ? "Perkly | תנאי שימוש" : "Perkly | Terms of Use", alternates: { canonical: "/terms" } };
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+// Hebrew in Israel (or Arabic/English when picked, ?lang=), English abroad (visitors outside Israel never see Hebrew).
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const lang = legalLang((await visitorRegion()).israel, (await searchParams).lang);
+  const title = lang === "ar" ? "Perkly | شروط الاستخدام" : lang === "en" ? "Perkly | Terms of Use" : "Perkly | תנאי שימוש";
+  return { title, alternates: { canonical: "/terms" } };
 }
 
-export default async function TermsPage() {
-  return (await visitorRegion()).israel ? <TermsPageHe /> : <TermsEn />;
+export default async function TermsPage({ searchParams }: Props) {
+  const israel = (await visitorRegion()).israel;
+  const lang = legalLang(israel, (await searchParams).lang);
+  return lang === "ar" ? <TermsAr /> : lang === "en" ? <TermsEn israel={israel} /> : <TermsPageHe />;
 }
 
 // Reviewed by a lawyer on 25 October 2026. Pending review: the trial, free-start and design-extras lines in section 5,
 // and the one-year commitment plan (its early-cancellation clause: two more months, or to the end of the 12 if fewer remain).
+// December 2026 (pending review): the counter kit left the commitment plan and is sold separately, outside Polar.
 function TermsPageHe() {
   return (
-    <LegalPage title="תנאי שימוש" updated="9 בנובמבר 2026">
+    <LegalPage path="/terms" title="תנאי שימוש" updated="9 בנובמבר 2026">
       <p>
         התנאים חלים על השימוש באתר perkly.shop ובשירות Perkly, המופעל על ידי {OPERATOR_LINE}. השימוש בשירות מהווה הסכמה
         לתנאים ול<a href="/privacy">מדיניות הפרטיות</a>.
@@ -54,12 +61,12 @@ function TermsPageHe() {
       <h2>5. מחיר ותשלום</h2>
       <ul>
         <li>מנוי: 199 ₪ לחודש בלי התחייבות, בלי דמי הקמה.</li>
-        <li>מסלול התחייבות לשנה: 99 ₪ לחודש, בחיוב חודשי, בהתחייבות ל־12 חודשים מתחילת החיוב. ערכת קופה (2 פוסטרים וסטנד QR) כלולה ונשלחת אחרי החיוב הראשון. אחרי 12 החודשים המנוי ממשיך באותו מחיר עד לביטול. המחיר המוזל ניתן בתמורה להתחייבות. בביטול לפני תום 12 החודשים, החיוב החודשי נמשך עוד חודשיים ממועד הביטול, או עד תום 12 החודשים אם נותרו פחות מחודשיים, והמנוי מסתיים בסופם.</li>
-        <li>ערכת קופה (2 פוסטרים וסטנד QR): 299 ₪ חד־פעמי, לבחירה, גם בלי מנוי.</li>
+        <li>מסלול התחייבות לשנה: 99 ₪ לחודש, בחיוב חודשי, בהתחייבות ל־12 חודשים מתחילת החיוב. אחרי 12 החודשים המנוי ממשיך באותו מחיר עד לביטול. המחיר המוזל ניתן בתמורה להתחייבות. בביטול לפני תום 12 החודשים, החיוב החודשי נמשך עוד חודשיים ממועד הביטול, או עד תום 12 החודשים אם נותרו פחות מחודשיים, והמנוי מסתיים בסופם.</li>
+        <li>ערכת קופה (2 פוסטרים וסטנד QR): מתנה מ־Perkly לכל עסק בישראל עם מנוי משלם, בכל מסלול, פעם אחת לכל עסק, ונשלחת אחרי החיוב הראשון. הערכה אינה חלק ממה שנמכר דרך Polar: Perkly נותנת ושולחת אותה ישירות.</li>
         <li>בלי מנוי אפשר להשתמש בשירות עבור עד 10 לקוחות, עם העיצובים, הצבעים והאייקונים המוכנים. כדי לצרף לקוחות נוספים, ולהעלות לוגו, תמונת רקע או חותמת מתמונה, נדרש מנוי.</li>
         <li>למנוי חדש יש 14 ימי ניסיון חינם. פרטי האשראי נמסרים בתחילת הניסיון, והחיוב הראשון מתבצע בתום 14 הימים. ביטול לפני תום הניסיון אינו כרוך בחיוב.</li>
         <li>התשלום על המנוי מתבצע אצל Polar, שהיא המוכרת הרשמית (Merchant of Record), ומתחדש בכל חודש עד לביטול.</li>
-        <li>אפשר לבטל בכל עת. הביטול נכנס לתוקף בסוף תקופת החיוב הנוכחית.</li>
+        <li>אפשר לבטל בכל עת. הביטול נכנס לתוקף בסוף תקופת החיוב הנוכחית, ובמסלול ההתחייבות לשנה לפי התנאים שלו שלמעלה.</li>
         <li>אם המנוי לא פעיל, אפשר עדיין לצפות בנתונים ולממש הטבות שנצברו, אבל אי אפשר להוסיף חותמות או לקוחות חדשים.</li>
         <li>על שינוי מחיר נודיע לבעלי העסקים לפחות 30 יום מראש.</li>
       </ul>

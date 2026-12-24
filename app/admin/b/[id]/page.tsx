@@ -1,13 +1,14 @@
+import { shownEmail } from "../../../../lib/workers";
 import { AdminHeader } from "../../admin-header";
 import { notFound } from "next/navigation";
 import { getD1 } from "../../../../db";
 import { liveDesign } from "../../../../lib/server/designs";
 import { STATUS_LABEL, adminStatus, requireAdminPage, shortDate, shortDateTime } from "../../../../lib/server/admin";
-import { AdminActions, ExportBusiness, PolarSync, PaymentLink, StartPayment, TzAdmin, PosKeys, AdminCardPreview, ApplePushTest, GoogleSyncTest, KitSentButton, OwnerDesignSwitch, BookingSwitch, VetSwitch, WhatsAppSwitch } from "./admin-actions";
+import { AdminActions, LibraryContract, LibrarySignIn, ExportBusiness, PolarSync, PaymentLink, StartPayment, TzAdmin, PosKeys, AdminCardPreview, ApplePushTest, GoogleSyncTest, KitSentButton, OwnerDesignSwitch, BookingSwitch, VetSwitch, WhatsAppSwitch } from "./admin-actions";
 import { waConfig } from "../../../../lib/server/whatsapp";
 import { pctLabel } from "../../../../lib/cashback";
 
-const SIMPLE_NAMES: Record<string, string> = { pass: "כרטיסייה מראש", gift: "כרטיס מתנה", club: "חבר מועדון", service: "טיפול תקופתי", coupon: "שובר חד־פעמי", attendance: "נוכחות בחוגים" };
+const SIMPLE_NAMES: Record<string, string> = { entry: "כרטיס כניסה / מנוי", pass: "כרטיסייה מראש", gift: "כרטיס מתנה", club: "חבר מועדון", events: "מועדון אירועים", travel: "Perkly Travel", workshops: "Perkly Workshops", evently: "Evently", service: "טיפול תקופתי", coupon: "שובר חד־פעמי", attendance: "נוכחות בחוגים" };
 import { env } from "cloudflare:workers";
 import { planOf, TRIAL_DAYS } from "../../../../lib/server/billing";
 import { commitConfigured, trialDaysFor } from "../../../../lib/server/polar";
@@ -16,13 +17,14 @@ import { isPlatformAdmin } from "../../../../lib/server/auth";
 import { formatPhone, maskPhone } from "../../../../lib/phone";
 import { mailReady } from "../../../../lib/server/mailer";
 import { BuildSteps } from "./build-steps";
+import { PRODUCTS, deskHref, productOf } from "../../../../lib/products";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false }, title: "Perkly · ניהול עסק" };
 
 const KIND_LABEL: Record<string, string> = {
   stamp: "חותמת", redeem: "מימוש הטבה", adjust: "תיקון ידני",
-  earn: "קנייה (צבירה)", spend: "שימוש ביתרה", balance_adjust: "תיקון יתרה",
+  earn: "קנייה (צבירה)", spend: "שימוש ביתרה", balance_adjust: "תיקון יתרה", gift: "מתנה",
 };
 const ACTOR_LABEL: Record<string, string> = { owner: "בעלים", staff: "עובד", pos: "קופה" };
 const ROLE_LABEL: Record<string, string> = { owner: "בעלים", staff: "עובד" };
@@ -50,7 +52,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
 
   const b = await db
     .prepare(
-      `SELECT b.id, b.owner, b.name, b.reward, b.target, b.color, b.created, b.reward_mode, b.suspended, b.suspend_reason, b.comp_until, b.archived, b.kit_due, b.kit_sent, b.owner_designs, b.currency, b.pos_only, b.booking_on, b.booking_key, b.vet_on, b.wa_on, b.program, b.near_text, b.cashback_bp, b.cashback_min,
+      `SELECT b.id, b.owner, b.name, b.reward, b.target, b.color, b.created, b.reward_mode, b.suspended, b.suspend_reason, b.comp_until, b.archived, b.kit_due, b.kit_sent, b.owner_designs, b.currency, b.pos_only, b.booking_on, b.booking_key, b.vet_on, b.wa_on, b.program, b.suite, b.near_text, b.cashback_bp, b.cashback_min, b.lib_until, b.lib_after, b.lib_frozen, b.lib_code,
          s.status, s.plan, s.current_period_end, s.external_subscription, s.updated AS sub_updated, s.provider, s.ends_at, s.fails, s.next_try, u.email AS owner_email, u.phone AS owner_phone
        FROM businesses b LEFT JOIN subscriptions s ON s.business = b.id LEFT JOIN users u ON u.id = b.owner WHERE b.id = ?`,
     )
@@ -60,7 +62,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
       owner: string; suspended: string | null; suspend_reason: string | null; comp_until: string | null; archived: string | null; owner_email: string | null; owner_phone: string | null;
       status: string | null; current_period_end: string | null; external_subscription: string | null; sub_updated: string | null;
       provider: string | null; ends_at: string | null; fails: number | null; next_try: string | null;
-      plan: string | null; kit_due: string | null; kit_sent: string | null; owner_designs: number; currency: string; pos_only: number; booking_on: number; booking_key: string | null; vet_on: number; wa_on: number | null; program: string; near_text: string | null; cashback_bp: number; cashback_min: number;
+      plan: string | null; kit_due: string | null; kit_sent: string | null; owner_designs: number; currency: string; pos_only: number; booking_on: number; booking_key: string | null; vet_on: number; wa_on: number | null; program: string; suite: string | null; near_text: string | null; cashback_bp: number; cashback_min: number; lib_until: string | null; lib_after: string; lib_frozen: string | null; lib_code: string | null;
     }>();
   if (!b) notFound();
 
@@ -110,9 +112,9 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
   ]);
   // Invites still waiting to be opened: the owner's and the workers'.
   const invites = await db
-    .prepare("SELECT id, role, label, email, expires FROM invites WHERE business = ? AND used IS NULL AND revoked IS NULL AND expires > ? ORDER BY created")
+    .prepare("SELECT id, role, label, email, expires, max_uses, uses FROM invites WHERE business = ? AND used IS NULL AND revoked IS NULL AND expires > ? ORDER BY created")
     .bind(id, nowIso)
-    .all<{ id: string; role: string; label: string | null; email: string | null; expires: string }>();
+    .all<{ id: string; role: string; label: string | null; email: string | null; expires: string; max_uses: number; uses: number }>();
 
   const st = adminStatus(b, nowIso);
   // Built by Perkly and not handed over yet: the business is still under an admin's account.
@@ -140,18 +142,18 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
     withPerkly,
     ownerEmail: b.owner_email,
     ownerInvite: ownerInvite ? { email: ownerInvite.email, expires: ownerInvite.expires } : null,
-    staff: team.results.filter((m) => m.role === "staff" && !m.revoked).map((m) => ({ user: m.user, name: m.name, email: m.email, branch: m.branch })),
-    staffInvites: invites.results.filter((i) => i.role === "staff").map((i) => ({ id: i.id, name: i.label, email: i.email, expires: i.expires })),
+    staff: team.results.filter((m) => m.role === "staff" && !m.revoked).map((m) => ({ user: m.user, name: m.name, email: shownEmail(m.email), branch: m.branch })),
+    staffInvites: invites.results.filter((i) => i.role === "staff").map((i) => ({ id: i.id, name: i.label, email: i.email, expires: i.expires, maxUses: i.max_uses, uses: i.uses })),
     mail: mailReady(env),
   };
-  const dash = (hash = "") => `/?business=${encodeURIComponent(b.id)}&from=admin${hash}`;
+  const dash = (hash = "") => deskHref(b.program, b.id, hash);
   const access = compActive ? (compForever ? "גישה חינם ללא הגבלת זמן" : `גישה חינם עד ${shortDate(b.comp_until)}`) : live ? "מנוי פעיל" : "בלי גישה חינם ובלי מנוי";
 
   return (
     <div className="admin" dir="rtl">
       <AdminHeader active="/admin" />
       <main id="main" tabIndex={-1}>
-        <p className="admin-crumbs"><a href="/admin">← כל העסקים</a></p>
+        <p className="admin-crumbs"><a href="/admin">← כל העסקים</a>{productOf(b) && <> · <a href={`/admin/p/${productOf(b)}`}>{PRODUCTS[productOf(b)!].name}</a></>}</p>
         <div className="page-head">
           <div>
             <h1>{b.name} <span className={"admin-chip st-" + (b.archived ? "none" : st)}>{b.archived ? "סגור" : STATUS_LABEL[st]}</span></h1>
@@ -162,8 +164,9 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
           </div>
           {!b.archived && (
             <div className="head-actions">
-              <a className="btn soft" href={dash()}>לוח העסק</a>
-              <a className="btn soft" href={dash("#station")}>עמדת עובד</a>
+              <a className="btn primary" href={dash()}>{b.program === "library" ? "כניסה להספרייה שלי" : b.program === "travel" ? "כניסה ל־Perkly Travel" : b.program === "workshops" ? "כניסה ל־Perkly Workshops" : b.program === "evently" ? "כניסה ל־Evently" : "לוח העסק"}</a>
+              {b.program === "workshops" && <a className="btn soft" href={dash("#design")}>עיצוב הכרטיס</a>}
+              {b.program !== "travel" && b.program !== "workshops" && b.program !== "evently" && <a className="btn soft" href={dash("#station")}>עמדת עובד</a>}
             </div>
           )}
         </div>
@@ -181,14 +184,22 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
 
         <div className="admin-layout">
           <div className="admin-col">
-            <section className="panel">
+            {b.program === "library" && !b.archived && (
+              <section className="panel">
+                <h2>חוזה הספרייה</h2>
+                <p className="form-hint">ספרייה משלמת מחוץ לאתר: אין לה מנוי, תשלום או הודעות תשלום. הגישה נקבעת כאן.</p>
+                <LibraryContract business={b.id} until={b.lib_until} after={b.lib_after === "continue" ? "continue" : "freeze"} frozen={b.lib_frozen} />
+                <LibrarySignIn business={b.id} code={b.lib_code} ownerEmail={b.owner_email} />
+              </section>
+            )}
+            {b.program !== "library" && <section className="panel">
               <h2>מנוי ותשלום</h2>
               <dl className="admin-dl">
                 <dt>{tz ? "סטטוס (טרנזילה)" : "סטטוס ב־Polar"}</dt><dd>{POLAR_LABEL[b.status ?? "none"] ?? b.status}{tz && b.fails ? ` · ${b.fails} חיובים נכשלו` : ""}</dd>
                 {tz && <><dt>כרטיס</dt><dd>{tz.card ? <bdi dir="ltr">•••• {tz.card.last4 ?? "----"} ({String(tz.card.exp_month).padStart(2, "0")}/{String(tz.card.exp_year).slice(-2)})</bdi> : "—"}</dd></>}
                 {tz && b.ends_at && <><dt>מסתיים</dt><dd>{shortDate(b.ends_at)} (בוטל)</dd></>}
                 {tz && b.next_try && <><dt>ניסיון חיוב חוזר</dt><dd>{shortDateTime(b.next_try)}</dd></>}
-                <dt>מסלול</dt><dd>{b.status ? ({ yearly: "שנתי (ערכת קופה כלולה)", commit: "התחייבות לשנה (99 ₪ לחודש)", monthly: "חודשי" } as const)[planOf(b.plan, env)] : "—"}</dd>
+                <dt>מסלול</dt><dd>{b.status ? ({ yearly: "שנתי", commit: "התחייבות לשנה (99 ₪ לחודש)", monthly: "חודשי" } as const)[planOf(b.plan, env)] : "—"}</dd>
                 <dt>{tz ? "החיוב הבא" : "סוף תקופה"}</dt><dd>{shortDate(b.current_period_end)}</dd>
                 <dt>גישה חינם</dt><dd>{compActive ? (compForever ? "ללא הגבלת זמן" : `עד ${shortDate(b.comp_until)}`) : "לא"}</dd>
                 {(b.kit_due || b.kit_sent) && <><dt>ערכת קופה</dt><dd>{b.kit_sent ? `נשלחה ${shortDate(b.kit_sent)}` : <>מגיעה מאז {shortDate(b.kit_due)} <KitSentButton business={b.id} /></>}</dd></>}
@@ -227,7 +238,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
                 </dl>
                 <PolarSync business={b.id} />
               </details>}
-            </section>
+            </section>}
 
             <section className="panel">
               <h2>פרטים, בעלות וצוות</h2>
@@ -245,7 +256,7 @@ export default async function AdminBusinessPage({ params }: { params: Promise<{ 
                     {team.results.map((m, i) => (
                       <tr key={i} className={m.revoked ? "muted" : ""}>
                         <td>{m.name}{m.revoked ? " (הוסר)" : ""}</td>
-                        <td dir="ltr" className="admin-email">{m.email}</td>
+                        <td dir="ltr" className="admin-email">{shownEmail(m.email) || "בלי אימייל"}</td>
                         <td>{ROLE_LABEL[m.role] ?? m.role}</td>
                         <td>{m.branch ?? "—"}</td>
                         <td>{shortDate(m.created)}</td>

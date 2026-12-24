@@ -1,3 +1,6 @@
+import { hasRealEmail, noEmailAddress } from "../../../lib/workers";
+import { cleanLibraryCode } from "../../../lib/library-contract";
+import { isPlatformAdmin } from "../../../lib/server/auth";
 import { env, waitUntil } from "cloudflare:workers";
 import { getD1 } from "../../../db";
 import {
@@ -103,10 +106,12 @@ export async function POST(request: Request) {
     }
 
     case "login": {
-      const email = normalizeEmail(body.email);
+      // A library signs in with its email or its library code (no "@"): the code leads to the library's manager.
+      const libCode = typeof body.email === "string" && !body.email.includes("@") ? cleanLibraryCode(body.email) : "";
+      const email = libCode ? await libraryManagerEmail(db, libCode, env) : normalizeEmail(body.email);
       // Only wrong passwords count toward the per-email limits, so nobody can lock an account by
       // guessing on purpose from one place: 8 per email from one network, 50 per email in total.
-      const failKey = `login-fail:${email ?? "invalid"}`;
+      const failKey = `login-fail:${libCode ? `lib:${libCode}` : email ?? "invalid"}`;
       const okIp = await allow(db, `login-ip:${ip}`, 30, 600);
       if (!okIp || (await limited(db, `${failKey}:${ip}`, 8, 600)) || (await limited(db, failKey, 50, 600))) {
         return fail("rate_limited", 429, "Too many attempts. Try again in 10 minutes.");
@@ -191,7 +196,11 @@ export async function POST(request: Request) {
     // "Forgot password": emails a reset link. The answer is the same whether or not the email has an account.
     case "forgot_password": {
       if (!mailReady(env)) return fail("mail_unavailable", 503, "Password reset by email is not available yet");
-      const email = normalizeEmail(body.email);
+      // A library code sends the link to the library manager's email (the answer is the same either way).
+      const libCode = typeof body.email === "string" && !body.email.includes("@") ? cleanLibraryCode(body.email) : "";
+      if (libCode && !(await allow(db, `forgot-ip:${ip}`, 5, 3600))) return fail("rate_limited", 429, "Too many attempts");
+      const email = libCode ? await libraryManagerEmail(db, libCode, env) : normalizeEmail(body.email);
+      if (libCode && !email) return json({ ok: true });
       if (!email) return fail("bad_details", 400, "Invalid email");
       if (!(await allow(db, `forgot-ip:${ip}`, 5, 3600))) return fail("rate_limited", 429, "Too many attempts");
       if (!(await allow(db, `forgot-email:${email}`, 3, 3600))) return json({ ok: true });
@@ -302,11 +311,11 @@ export async function POST(request: Request) {
       // Invites to archived businesses do not work.
       const invite = await db
         .prepare(
-          `SELECT i.business, i.role, i.branch, i.email, b.name AS business_name FROM invites i JOIN businesses b ON b.id = i.business
+          `SELECT i.business, i.role, i.branch, i.email, i.max_uses, b.name AS business_name FROM invites i JOIN businesses b ON b.id = i.business
            WHERE i.id = ? AND i.used IS NULL AND i.revoked IS NULL AND i.expires > ? AND b.archived IS NULL`,
         )
         .bind(inviteId, now)
-        .first<{ business: string; role: string; branch: string | null; email: string | null; business_name: string }>();
+        .first<{ business: string; role: string; branch: string | null; email: string | null; max_uses: number; business_name: string }>();
       if (!tokenText || !invite) return fail("invite_invalid", 404, "Invite expired or already used");
 
       let user = await getUser(db, request.headers.get("cookie"));
@@ -316,11 +325,14 @@ export async function POST(request: Request) {
       if (user && invite.email && user.email !== invite.email) return fail("invite_other_email", 403, "This invite is for another email");
       if (!user) {
         const name = str(body.name, 80);
-        const email = normalizeEmail(body.email);
+        // A worker without an email (staff links only): phone + date of birth are the sign-in, nothing else.
+        const noEmail = body.noEmail === true && invite.role !== "owner" && !invite.email;
+        const email = noEmail ? noEmailAddress() : normalizeEmail(body.email);
+        const password = noEmail ? randomToken(24) : typeof body.password === "string" ? body.password : "";
         if (!name || !email) return fail("bad_details", 400, "Invalid name or email");
         if (invite.email && email !== invite.email) return fail("invite_other_email", 403, "This invite is for another email");
-        if (!validPassword(body.password)) return fail("weak_password", 400, "Password must be 8+ characters");
-      if (!strongEnough(body.password, email)) return fail("common_password", 400, "This password is too easy to guess");
+        if (!noEmail && !validPassword(password)) return fail("weak_password", 400, "Password must be 8+ characters");
+        if (!noEmail && !strongEnough(password, email)) return fail("common_password", 400, "This password is too easy to guess");
         // Staff: phone + date of birth, for signing in at the counter.
         if (invite.role !== "owner") {
           const wl = await workerLoginFields(body.phone, body.birthDate);
@@ -328,17 +340,23 @@ export async function POST(request: Request) {
           if (await db.prepare("SELECT 1 FROM users WHERE worker_phone = ?").bind(wl.phone).first()) return fail("worker_phone_taken", 409, "This phone already belongs to another worker");
           workerLogin = wl;
         }
-        const userId = await newUser(db, name, email, body.password);
+        const userId = await newUser(db, name, email, password);
         if (!userId) return fail("email_taken_signin", 409, "Email already registered. Sign in first, then open the invite again.");
         user = { id: userId, email, name };
         if (workerLogin) await db.prepare("UPDATE users SET worker_phone = ?, worker_secret = ? WHERE id = ?").bind(workerLogin.phone, workerLogin.secret, userId).run();
         setCookie = sessionCookie(await createSession(db, userId, WORKER_SESSION_DAYS), request, WORKER_SESSION_DAYS);
       }
 
-      // Use the invite and add the membership in one atomic step.
+      // Use the invite and add the membership in one atomic step. A team link counts its joins and is used up with the
+      // last one; a person already on this team doesn't take a place.
+      if (invite.max_uses > 1 && await db.prepare("SELECT 1 FROM memberships WHERE business = ? AND user = ? AND revoked IS NULL").bind(invite.business, user.id).first()) {
+        return json({ ok: true, business: invite.business, workerPhone: null });
+      }
       const result = await db.batch([
-        db.prepare("UPDATE invites SET used = ?, used_by = ? WHERE id = ? AND used IS NULL AND revoked IS NULL AND expires > ?")
-          .bind(now, user.id, inviteId, now),
+        db.prepare(
+          `UPDATE invites SET uses = uses + 1, used = CASE WHEN uses + 1 >= max_uses THEN ?1 ELSE NULL END, used_by = ?2
+           WHERE id = ?3 AND used IS NULL AND revoked IS NULL AND expires > ?1 AND uses < max_uses`,
+        ).bind(now, user.id, inviteId),
         db.prepare(
           `INSERT INTO memberships(id, business, user, role, created, branch)
            SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1
@@ -364,7 +382,7 @@ export async function POST(request: Request) {
           .prepare("SELECT u.email FROM memberships m JOIN users u ON u.id = m.user WHERE m.business = ? AND m.role = 'owner' AND m.revoked IS NULL")
           .bind(invite.business)
           .all<{ email: string }>();
-        const who = `${user.name} (${user.email})`;
+        const who = `${user.name} (${hasRealEmail(user.email) ? user.email : workerLogin ? formatPhone(workerLogin.phone) : "בלי אימייל"})`;
         const origin = new URL(request.url).origin;
         waitUntil(Promise.all((owners.results ?? []).map((o) => sendMail(env, simpleMail(
           o.email,
@@ -540,4 +558,20 @@ export async function POST(request: Request) {
 
 async function ownsAnyBusiness(db: D1Database, userId: string): Promise<boolean> {
   return !!(await db.prepare("SELECT 1 FROM memberships WHERE user = ? AND role = 'owner' AND revoked IS NULL").bind(userId).first());
+}
+
+/**
+ * The email of a library's manager, from its library code: the library's first owner who is not Perkly (a platform
+ * admin who built it never signs in by the library's code). Null when there is none.
+ */
+async function libraryManagerEmail(db: D1Database, code: string, cfg: { PLATFORM_ADMIN_USER_IDS?: string; PLATFORM_ADMIN_EMAILS?: string }): Promise<string | null> {
+  const { results } = await db
+    .prepare(
+      `SELECT u.id, u.email, u.name, u.created FROM businesses b JOIN memberships m ON m.business = b.id AND m.role = 'owner' AND m.revoked IS NULL
+       JOIN users u ON u.id = m.user WHERE b.lib_code = ? AND b.program = 'library' AND b.archived IS NULL ORDER BY m.created`,
+    )
+    .bind(code)
+    .all<{ id: string; email: string; name: string; created: string }>();
+  const manager = (results ?? []).find((u) => !isPlatformAdmin(u as unknown as Parameters<typeof isPlatformAdmin>[0], cfg) && hasRealEmail(u.email));
+  return manager?.email ?? null;
 }

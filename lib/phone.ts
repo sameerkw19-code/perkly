@@ -19,7 +19,9 @@ export function normalizePhone(input: unknown): string | null {
 }
 
 /** Local display: +972501234567 -> 050-123-4567. */
-export function formatPhone(phone: string): string {
+export function formatPhone(raw: string): string {
+  // A library child reader is on the parent's phone: "+972501234567#2" shows as the parent's number.
+  const phone = raw.replace(/#\d+$/, "");
   const m = /^\+972(\d{2})(\d{3})(\d{4})$/.exec(phone);
   if (m) return `0${m[1]}-${m[2]}-${m[3]}`;
   const l = /^\+972(\d)(\d{3})(\d{4})$/.exec(phone);
@@ -29,5 +31,5 @@ export function formatPhone(phone: string): string {
 
 /** What staff see: only the last 4 digits. */
 export function maskPhone(phone: string): string {
-  return "•••-" + phone.slice(-4);
+  return "•••-" + phone.replace(/#\d+$/, "").slice(-4);
 }

@@ -15,6 +15,21 @@ function rememberLang(lang: Lang) {
   } catch {}
 }
 
+/** Hebrew, Arabic, English: links to this page in each language (`path`: the page, e.g. "/start"). */
+export function PageLangs({ lang, path, label }: { lang: Lang; path: string; label: string }) {
+  if (useRegion().intl) return null;
+  const href = (l: Lang) => (l === "he" ? path : `${path}?lang=${l}`);
+  return (
+    <span className="lp-langs page-langs" role="group" aria-label={label}>
+      {(["he", "ar", "en"] as const).map((l) => (
+        <a key={l} href={href(l)} lang={l} hrefLang={l} aria-current={lang === l ? "true" : undefined} onClick={() => rememberLang(l)}>
+          {l === "he" ? "עברית" : l === "ar" ? "العربية" : "English"}
+        </a>
+      ))}
+    </span>
+  );
+}
+
 export function Logo({ label }: { label: string }) {
   return (
     <span className="lp-logo" role="img" aria-label={label}>
@@ -55,6 +70,7 @@ export function SiteNav({ lang }: { lang: Lang }) {
   const langLinks = intl ? null : (
     <span className="lp-langs" role="group" aria-label={c.lang}>
       <a href="/" lang="he" hrefLang="he" aria-current={lang === "he" ? "true" : undefined} onClick={() => rememberLang("he")}>עברית</a>
+      <a href="/ar" lang="ar" hrefLang="ar" aria-current={lang === "ar" ? "true" : undefined} onClick={() => rememberLang("ar")}>العربية</a>
       <a href="/en" lang="en" hrefLang="en" aria-current={lang === "en" ? "true" : undefined} onClick={() => rememberLang("en")}>English</a>
     </span>
   );
@@ -351,11 +367,11 @@ function LaunchOffer({ text }: { text: { tag: string; text: string; copy: string
 export function PricingPlans({ lang, currency = "ILS", commit: commitOn = false, children }: { lang: Lang; currency?: Currency; commit?: boolean; children?: React.ReactNode }) {
   const c = copyFor(lang, currency).pricing;
   const h = hrefs(lang);
-  const [cycle, setCycle] = useState<"monthly" | "yearly" | "commit">("monthly");
   // The yearly plan isn't sold at the moment (YEARLY_SOLD); the counter kit card is for Israel. The one-year
-  // commitment plan ({$c} a month) is offered where it is set up (Israel).
+  // commitment plan ({$c} a month) is offered where it is set up (Israel), and is the plan shown first there.
   const withYearly = YEARLY_SOLD && kitOffered(currency);
   const withCommit = commitOn && !withYearly;
+  const [cycle, setCycle] = useState<"monthly" | "yearly" | "commit">(withCommit ? "commit" : "monthly");
   const yearly = withYearly && cycle === "yearly";
   const committed = withCommit && cycle === "commit";
   const join = (plan: string) => h.signup + (h.signup.includes("?") ? "&" : "?") + "plan=" + plan;
@@ -375,7 +391,7 @@ export function PricingPlans({ lang, currency = "ILS", commit: commitOn = false,
       </div>}
       {withCommit && <div className="lp-cycle">
         <div className="lp-cycle-switch" role="group" aria-label={c.cycle.label}>
-          {(["monthly", "commit"] as const).map((k) => (
+          {(["commit", "monthly"] as const).map((k) => (
             <button key={k} type="button" aria-pressed={cycle === k} className={cycle === k ? "is-on" : ""} onClick={() => setCycle(k)}>
               {k === "commit" ? c.cycle.commit : c.cycle.noCommit}
             </button>
@@ -409,10 +425,11 @@ export function PricingPlans({ lang, currency = "ILS", commit: commitOn = false,
             <strong>{yearly ? c.yearly.price : committed ? c.commit.price : c.sub.price}</strong><span>{yearly ? c.yearly.per : committed ? c.commit.per : c.sub.per}</span>
           </p>
           <p className="lp-plan-sub">{yearly ? c.yearly.sub : committed ? c.commit.sub : c.sub.monthlySub}</p>
-          <a href={yearly ? join("yearly") : committed ? join("commit") : h.signup} className="lp-btn lp-btn-primary lp-btn-wide">{c.sub.cta}</a>
+          {/* The early-cancellation terms, before the button that leads to the checkout. */}
+          {committed && <p className="lp-plan-cancel">{c.commit.cancel}</p>}
+          <a href={yearly ? join("yearly") : committed ? join("commit") : withCommit ? join("monthly") : h.signup} className="lp-btn lp-btn-primary lp-btn-wide">{c.sub.cta}</a>
           <p className="lp-plan-trial">{c.sub.note}</p>
           <ul className="lp-list lp-plan-list">
-            {(yearly || committed) && <li className="lp-plan-gift"><Icon name="gift" size={18} stroke={2.2} />{c.yearly.gift}</li>}
             {c.sub.features.map((f) => <li key={f}><Icon name="check" size={18} stroke={2.6} />{f}</li>)}
           </ul>
         </article>

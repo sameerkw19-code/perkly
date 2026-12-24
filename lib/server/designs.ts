@@ -1,4 +1,4 @@
-import { assetIds, cardLang, defaultDesign, noticeOn, noticeText, sanitizeDesign, textsFor, walletStampPicture, type AssetMeta, type Design, type Lang, type StampNotice } from "../design";
+import { arabicProgram, assetIds, cardLang, defaultDesign, noticeOn, noticeText, sanitizeDesign, textsFor, walletStampPicture, type AssetMeta, type Design, type Lang, type StampNotice } from "../design";
 import { parseSocial, passLinks } from "../social";
 
 /** Google Wallet language tags for each card language. */
@@ -11,11 +11,14 @@ type BusinessLike = { id: string; name: string; reward: string; color: string };
 
 export async function publishedDesign(db: D1Database, businessId: string): Promise<{ design: Design; version: number; published: string } | null> {
   const row = await db
-    .prepare("SELECT data, version, published FROM card_designs WHERE business = ? ORDER BY version DESC LIMIT 1")
+    .prepare(
+      `SELECT d.data, d.version, d.published, (SELECT program FROM businesses WHERE id = d.business) AS program
+       FROM card_designs d WHERE d.business = ? ORDER BY d.version DESC LIMIT 1`,
+    )
     .bind(businessId)
-    .first<{ data: string; version: number; published: string }>();
+    .first<{ data: string; version: number; published: string; program: string | null }>();
   if (!row) return null;
-  const design = sanitizeDesign(JSON.parse(row.data));
+  const design = sanitizeDesign(JSON.parse(row.data), arabicProgram(row.program));
   return design ? { design, version: row.version, published: row.published } : null;
 }
 
@@ -59,7 +62,8 @@ export async function businessPlaces(db: D1Database, businessId: string): Promis
   return rows.results;
 }
 
-export async function passLook(db: D1Database, business: BusinessLike, origin: string, card?: { stamps: number; target: number; notice?: StampNotice }) {
+/** `purchase`: a purchase on a balance card, for its "thanks, you earned X" notification (no stamp banner). */
+export async function passLook(db: D1Database, business: BusinessLike, origin: string, card?: { stamps: number; target: number; notice?: StampNotice }, purchase?: StampNotice) {
   const design = await liveDesign(db, business);
   const first = cardLang(design);
   const text = textsFor(design, first);
@@ -90,11 +94,12 @@ export async function passLook(db: D1Database, business: BusinessLike, origin: s
     }
   }
   let notice: PassNotice | null = null;
-  if (card?.notice && noticeOn(design, card.notice.kind)) {
+  const happened = card?.notice ?? purchase;
+  if (happened && noticeOn(design, happened.kind)) {
     const forLang = (l: Lang) => {
       const t = textsFor(design, l);
       const title = (t.title || business.name).slice(0, 60);
-      return { header: title, body: noticeText({ ...t, title, reward: t.reward || business.reward }, l, card.notice!) };
+      return { header: title, body: noticeText({ ...t, title, reward: t.reward || business.reward }, l, happened) };
     };
     notice = {
       ...forLang(first),

@@ -1,5 +1,6 @@
 // Apple Wallet store cards for customers: the pass content, its images, and the per-pass token the
 // iPhone uses to fetch updates from the web service (app/api/wallet/apple-ws).
+import { GIFT_SHOW_DAYS } from "../gift.ts";
 import { passAverage, passBalance } from "./balance-pass";
 import { progressStrip } from "./progress-strip";
 import { env } from "cloudflare:workers";
@@ -42,8 +43,10 @@ type CustomerRow = {
   id: string; business: string; name: string; stamps: number; target: number; scan_code: string; created: string;
   business_name: string; reward: string; color: string; rewards: number; balance: number; program: string; currency: string;
   round_total: number; avg_cap: number; ready_value: number | null; missyou_at?: string | null; bday_at?: string | null; last_event?: string | null; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number | null; near_evening_from?: number | null; news_text?: string | null; news_at?: string | null;
-  appt_at?: string | null; appt_msg?: string | null; appt_extra?: string | null; social?: string | null; loan_key?: string | null;
+  appt_at?: string | null; appt_msg?: string | null; lib_msg?: string | null; lib_msg_at?: string | null; gift_msg?: string | null; gift_at?: string | null; buy_earned?: number | null; buy_at?: string | null; appt_extra?: string | null; social?: string | null; loan_key?: string | null;
   booking_on?: number | null; booking_key?: string | null; vet_on?: number | null; pet_key?: string | null;
+  /** The entry card: the member's photo (member_photos id), shown on the pass. */
+  photo?: string | null;
 };
 
 /** The vet's labels on the back of the pass. */
@@ -52,6 +55,11 @@ function careLabel(lang: string): string {
 }
 function petsLabel(lang: string): string {
   return lang === "en" ? "Pet booklet" : lang === "ar" ? "دفتر الحيوانات" : "פנקס החיות";
+}
+
+/** The gift's label on the back of the pass. */
+function giftLabel(lang: string): string {
+  return lang === "en" ? "A gift for you" : lang === "ar" ? "هدية لك" : "מתנה בשבילך";
 }
 
 /** The booking link's label on the back of the pass. */
@@ -63,7 +71,7 @@ function bookLabel(lang: string): string {
 export async function customerForPass(db: D1Database, serial: string): Promise<CustomerRow | null> {
   return db
     .prepare(
-      `SELECT c.id, c.business, c.name, c.stamps, c.target, c.scan_code, c.created, c.balance, c.round_total, c.missyou_at, c.bday_at, c.appt_at, c.appt_msg, c.loan_key, c.pet_key, (SELECT MAX(e.created) FROM events e WHERE e.customer = c.id) AS last_event, b.program, b.appt_extra, b.booking_on, b.booking_key, b.vet_on, b.currency, b.avg_cap, b.near_text, b.near_text_evening, b.near_morning_from, b.near_evening_from, b.news_text, b.news_at, b.social, b.name AS business_name, b.reward, b.color,
+      `SELECT c.id, c.business, c.name, c.photo, c.stamps, c.target, c.scan_code, c.created, c.balance, c.round_total, c.missyou_at, c.bday_at, c.appt_at, c.appt_msg, c.lib_msg, c.lib_msg_at, c.gift_msg, c.gift_at, c.buy_earned, c.buy_at, c.loan_key, c.pet_key, (SELECT MAX(e.created) FROM events e WHERE e.customer = c.id) AS last_event, b.program, b.appt_extra, b.booking_on, b.booking_key, b.vet_on, b.currency, b.avg_cap, b.near_text, b.near_text_evening, b.near_morning_from, b.near_evening_from, b.news_text, b.news_at, b.social, b.name AS business_name, b.reward, b.color,
          (SELECT value FROM rewards r WHERE r.customer = c.id AND r.redeemed IS NULL AND (r.expires IS NULL OR r.expires > ?2) ORDER BY earned, id LIMIT 1) AS ready_value,
          (SELECT COUNT(*) FROM rewards r WHERE r.customer = c.id AND r.redeemed IS NULL AND (r.expires IS NULL OR r.expires > ?2))
            + (CASE WHEN b.reward_mode = 'block' AND c.stamps >= c.target THEN 1 ELSE 0 END) AS rewards
@@ -84,7 +92,7 @@ export async function passUpdated(db: D1Database, customer: { id: string; busine
          UNION ALL SELECT MAX(published) FROM card_designs WHERE business = ?2
          UNION ALL SELECT MAX(located) FROM branches WHERE business = ?2
          UNION ALL SELECT MAX(COALESCE(near_updated, ''), COALESCE(news_at, ''), COALESCE(card_updated, '')) FROM businesses WHERE id = ?2
-         UNION ALL SELECT MAX(COALESCE(missyou_at, ''), COALESCE(appt_updated, ''), COALESCE(bday_at, ''), ?3, ?4) FROM customers WHERE id = ?1)`,
+         UNION ALL SELECT MAX(COALESCE(missyou_at, ''), COALESCE(appt_updated, ''), COALESCE(bday_at, ''), COALESCE(lib_msg_at, ''), COALESCE(gift_at, ''), ?3, ?4) FROM customers WHERE id = ?1)`,
     )
     .bind(customer.id, customer.business, customer.created, PASS_FORMAT)
     .first<{ t: string | null }>();
@@ -92,7 +100,7 @@ export async function passUpdated(db: D1Database, customer: { id: string; busine
 }
 
 /** When the pass itself last changed shape (say, the business's logo as the icon): iPhones fetch it again after a push. */
-const PASS_FORMAT = "2026-11-20T00:00:00.000Z";
+const PASS_FORMAT = "2026-12-10T09:00:00.000Z";
 
 /** Wallet picture sizes (pixels, @3x). The strip sits under the logo row; a store card shows it at 375×144 points. */
 const SPEC = {
@@ -163,6 +171,52 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
     files["logo@2x.png"] = logo;
     files["logo@3x.png"] = logo;
   }
+  // Perkly Travel: the passenger's trip as an airline-style boarding pass (no stamps, no strip picture).
+  if (c.program === "travel") {
+    const travel = await (await import("./travel")).travelApple(db, c.id, origin);
+    if (travel) {
+      return buildPkpass({
+        ...travel.top,
+        formatVersion: 1,
+        passTypeIdentifier: config.passTypeId,
+        teamIdentifier: config.teamId,
+        serialNumber: c.id,
+        authenticationToken: await passToken(config, c.id),
+        webServiceURL: `${origin}/api/wallet/apple-ws`,
+        organizationName: travel.agency,
+        description: travel.description,
+        ...(logo ? {} : { logoText: travel.agency }),
+        foregroundColor: rgb(design.colors.fg),
+        labelColor: rgb(design.colors.fg),
+        backgroundColor: rgb(design.colors.bg),
+        sharingProhibited: true,
+        boardingPass: travel.body,
+      }, files, config.signer);
+    }
+  }
+  // Evently: one ticket to an event, with its date, seat and holder, and the code the door scans once paid.
+  if (c.program === "evently") {
+    const ev = await (await import("./evently")).evApple(db, c.id, origin);
+    if (ev) {
+      return buildPkpass({
+        ...ev.top,
+        formatVersion: 1,
+        passTypeIdentifier: config.passTypeId,
+        teamIdentifier: config.teamId,
+        serialNumber: c.id,
+        authenticationToken: await passToken(config, c.id),
+        webServiceURL: `${origin}/api/wallet/apple-ws`,
+        organizationName: ev.organizer,
+        description: ev.description,
+        ...(logo ? {} : { logoText: ev.organizer }),
+        foregroundColor: rgb(design.colors.fg),
+        labelColor: rgb(design.colors.fg),
+        backgroundColor: rgb(design.colors.bg),
+        sharingProhibited: true,
+        eventTicket: ev.body,
+      }, files, config.signer);
+    }
+  }
   // The strip under the logo: the stamp grid for this many stamps (made by the editor when publishing).
   // Cards published before it existed: the Google Wallet stamp banner, the wallet banner or the background image.
   // The balance card has no stamp grid: its strip is the wallet banner or the background image.
@@ -202,9 +256,21 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
     files["strip@2x.png"] = strip;
     files["strip@3x.png"] = strip;
   }
+  // The entry card: the member's photo on the pass (a generic pass shows it as the thumbnail), so the gate sees who it is.
+  const entry = c.program === "entry";
+  if (entry && c.photo) {
+    const pic = await db.prepare("SELECT data FROM member_photos WHERE id = ? AND customer = ? AND mime = 'image/png'").bind(c.photo, c.id).first<{ data: ArrayBuffer }>();
+    if (pic) {
+      const bytes = new Uint8Array(pic.data);
+      files["thumbnail.png"] = bytes;
+      files["thumbnail@2x.png"] = bytes;
+      files["thumbnail@3x.png"] = bytes;
+    }
+  }
   const stamps = { key: "stamps", label: L.stamps, value: `${Math.min(c.stamps, c.target)}/${c.target}`, changeMessage: L.changed };
   const ready = { key: "ready", label: L.ready, value: c.rewards, changeMessage: L.readyChanged, textAlignment: "PKTextAlignmentRight" };
-  const name = { key: "customer", label: L.customer, value: c.name.slice(0, 40), textAlignment: "PKTextAlignmentRight" };
+  // Wallet spaces out a field label's letters, which breaks Arabic after a non-joining letter ("ا لاسم"): no label in Arabic.
+  const name = { key: "customer", ...(lang === "ar" ? {} : { label: L.customer }), value: c.name.slice(0, 40), textAlignment: "PKTextAlignmentRight" };
   // Near a branch, the iPhone shows the card on the lock screen with what is waiting for the customer there.
   const N = NEAR[lang] ?? NEAR.en;
   const missing = average ? Math.max(0, c.target - Math.min(c.stamps, c.target)) : balance === undefined ? Math.max(0, c.target - c.stamps) : null;
@@ -234,12 +300,19 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
   // "We miss you": sent by the daily job to a customer who hasn't visited for a while; shown for a week, and the
   // iPhone notifies when it appears. A visit after it (an event newer than missyou_at) makes it go away.
   const missYou = c.missyou_at && Date.now() - Date.parse(c.missyou_at) < 7 * 86_400_000 && design.walletMissYou && !(c.last_event && c.last_event > c.missyou_at)
-    ? noticeText({ ...text, title, reward } as Texts, lang, { kind: "missyou", name: c.name })
+    ? noticeText({ ...text, title, reward } as Texts, lang, { kind: "missyou", name: c.name, program: c.program })
     : "";
   // The birthday greeting (sent by the daily job, or by the staff): shown for the day, and the iPhone notifies.
   const bday = c.bday_at && Date.now() - Date.parse(c.bday_at) < 86_400_000 && design.walletBirthday
     ? noticeText({ ...text, title, reward } as Texts, lang, { kind: "birthday", name: c.name, gift: design.birthdayGift })
     : "";
+  // After a purchase on a balance card (when the business turned it on): "thanks, you earned X", shown for 3 days and
+  // the iPhone notifies when it appears. It replaces the plain "balance: X" notification; using the balance clears it.
+  const buyMoney = (v: number) => passBalance({ program: "cashback", currency: c.currency }, v)!;
+  const thanks = design.walletPurchase && (balance !== undefined || apptExtra === "cashback") && c.buy_at && c.buy_earned && Date.now() - Date.parse(c.buy_at) < 3 * 86_400_000
+    ? noticeText({ ...text, title, reward } as Texts, lang, { kind: "purchase", name: c.name, earned: buyMoney(c.buy_earned), balance: buyMoney(c.balance) })
+    : "";
+  const balanceNote = design.walletPurchase ? {} : { changeMessage: L.balanceChanged };
   // The appointments card: near the time, the iPhone puts the pass on the lock screen by itself.
   const apptField = { key: "appt", label: apptLabel(lang), value: apptNext ? formatAppt(apptNext, lang) : noApptText(lang), changeMessage: `${apptLabel(lang)}: %@` };
   // W3C dates without milliseconds ("2026-11-25T08:30:00Z"), the form Apple's examples use.
@@ -253,10 +326,18 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
         relevantDates: [{ startDate: w3c(Date.parse(apptNext) - 2 * 3_600_000), endDate: w3c(Date.parse(apptNext) + 3_600_000) }],
       }
     : {};
+  // Perkly Workshops: the group's details and coming sessions on the back, and the lock screen near the next session.
+  const ws = c.program === "workshops" ? await import("./workshops") : null;
+  const wsBackFields = ws ? await ws.wsBack(db, c.id, lang) : [];
+  const wsNext = ws ? await ws.nextStart(db, c.id) : null;
+  const wsRelevance = wsNext && !("relevantDate" in relevance)
+    ? { relevantDate: w3c(wsNext.getTime()), relevantDates: [{ startDate: w3c(wsNext.getTime() - 2 * 3_600_000), endDate: w3c(wsNext.getTime() + 3_600_000) }] }
+    : {};
   const links = passLinks(parseSocial(c.social), lang);
   const pass = {
     ...(locations.length ? { locations } : {}),
     ...relevance,
+    ...wsRelevance,
     formatVersion: 1,
     passTypeIdentifier: config.passTypeId,
     teamIdentifier: config.teamId,
@@ -271,7 +352,7 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
     backgroundColor: rgb(design.colors.bg),
     sharingProhibited: true,
     barcodes: [{ format: "PKBarcodeFormatQR", message: "perkly:" + c.scan_code, messageEncoding: "iso-8859-1", altText: "Powered by Perkly" }],
-    storeCard: {
+    [entry ? "generic" : "storeCard"]: {
       // Logo and the customer's name on top, the stamps as a picture, then the stamp count and the rewards ready.
       headerFields: appointments || library || face
         ? []
@@ -298,14 +379,15 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
             ...(design.showCustomerName ? [{ ...name, textAlignment: "PKTextAlignmentNatural" }] : []),
             ...(apptExtra === "stamps" ? [{ key: "stamps", label: L.stamps, value: `${Math.min(c.stamps, c.target)}/${c.target}`, changeMessage: L.changed, textAlignment: "PKTextAlignmentRight" }]
               : apptExtra === "points" ? [{ key: "points", label: lang === "he" ? "נקודות" : lang === "ar" ? "نقاط" : "Points", value: `${Math.min(c.stamps, c.target)}/${c.target}`, changeMessage: "%@", textAlignment: "PKTextAlignmentRight" }]
-              : apptExtra === "cashback" ? [{ key: "balance", label: L.balance, value: passBalance({ program: "cashback", currency: c.currency }, c.balance)!, changeMessage: L.balanceChanged, textAlignment: "PKTextAlignmentRight" }]
+              : apptExtra === "cashback" ? [{ key: "balance", label: L.balance, value: passBalance({ program: "cashback", currency: c.currency }, c.balance)!, ...balanceNote, textAlignment: "PKTextAlignmentRight" }]
               : []),
             ...(apptExtra === "stamps" || apptExtra === "points" ? [{ ...ready, textAlignment: "PKTextAlignmentRight" }] : []),
           ]
         : average
         ? [...(design.showCustomerName ? [{ ...name, textAlignment: "PKTextAlignmentNatural" }] : []), { key: "rewardFront", label: L.reward, value: reward, textAlignment: "PKTextAlignmentRight" }]
-        : balance === undefined ? [stamps, ready] : [{ key: "balance", label: L.balance, value: balance, changeMessage: L.balanceChanged }],
-      ...(strip || appointments || library || face ? {} : { auxiliaryFields: [{ key: "reward", label: L.reward, value: reward }] }),
+        : balance === undefined ? [stamps, ready] : [{ key: "balance", label: L.balance, value: balance, ...balanceNote }],
+      // The balance card has no reward to show (its balance is the main field).
+      ...(strip || appointments || library || face || balance !== undefined ? {} : { auxiliaryFields: [{ key: "reward", label: L.reward, value: reward }] }),
       backFields: [
         // The business's offers page (or its website), first on the back of the pass, opened with a tap.
         ...links.map((l) => ({ key: `link-${l.key}`, label: l.label, value: l.url, attributedValue: `<a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}</a>` })),
@@ -320,12 +402,18 @@ export async function customerPass(db: D1Database, config: AppleConfig, c: Custo
         ...(library && loans.length && c.appt_msg ? [{ key: "reminder", label: LW.label, value: c.appt_msg, changeMessage: "%@" }] : []),
         // Reminders of the simpler cards (service, payment, pass running low or expiring) come as notifications.
         ...(face && c.appt_msg ? [{ key: "reminder", label: face.label, value: c.appt_msg, changeMessage: "%@" }] : []),
-        ...(library || face || (appointments && apptExtra !== "stamps" && apptExtra !== "points") ? [] : [{ key: "rewardBack", label: L.reward, value: reward }]),
+        ...(library || face || balance !== undefined || (appointments && apptExtra !== "stamps" && apptExtra !== "points") ? [] : [{ key: "rewardBack", label: L.reward, value: reward }]),
         // The appointments card: the latest reminder (the day before, that morning, an hour before) shows as a notification.
         // With online booking, also the booking's news (booked, moved, cancelled), even when no appointment is left.
         ...((apptNext || booking || vet) && c.appt_msg && !library && !face ? [{ key: "reminder", label: apptLabel(lang), value: c.appt_msg, changeMessage: "%@" }] : []),
         // The latest message to customers: when it changes, the iPhone shows it as a notification (changeMessage).
+        ...wsBackFields,
         ...(news ? [{ key: "news", label: L.news, value: news, changeMessage: "%@" }] : []),
+        // The library: a reserved book is back. A notification, and on the back for a week.
+        ...(c.lib_msg && c.lib_msg_at && Date.now() - Date.parse(c.lib_msg_at) < 7 * 86_400_000 ? [{ key: "hold", label: c.program === "events" ? (lang === "en" ? "Your event" : lang === "ar" ? "فعاليتك" : "האירוע שלך") : c.program === "workshops" ? (lang === "en" ? "Message" : lang === "ar" ? "رسالة" : "הודעה") : lang === "en" ? "Reserved book" : lang === "ar" ? "كتاب محجوز" : "ספר ששמרת", value: c.lib_msg, changeMessage: "%@" }] : []),
+        // A gift from the owner: its message shows as a notification, and stays on the back for a while.
+        ...(c.gift_msg && c.gift_at && Date.now() - Date.parse(c.gift_at) < GIFT_SHOW_DAYS * 86_400_000 ? [{ key: "gift", label: giftLabel(lang), value: c.gift_msg, changeMessage: "%@" }] : []),
+        ...(thanks ? [{ key: "purchase", label: L.news, value: thanks, changeMessage: "%@" }] : []),
         ...(missYou ? [{ key: "missyou", label: L.news, value: missYou, changeMessage: "%@" }] : []),
         ...(bday ? [{ key: "birthday", label: L.news, value: bday, changeMessage: "%@" }] : []),
         ...(text.promo ? [{ key: "offer", label: L.offer, value: text.promo.slice(0, 200) }] : []),

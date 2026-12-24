@@ -5,20 +5,32 @@ import { payReferral } from "./referral";
 import { allow } from "./rate-limit";
 import { AMOUNT_MAX, averageReward, earnFor, parseAmount, type Program } from "../cashback.ts";
 import { syncGoogleWallet } from "./wallet-sync";
+import { passBalance } from "./balance-pass";
 import { APPT_MAX_DAYS, israelTime, passedStages } from "../appointment.ts";
 import { parseServices } from "../calendar.ts";
 import { pushAppleCustomer } from "./apple-push";
+import { bookBack } from "./library-holds";
 import type { Social } from "../social";
-import { LOANS_MAX, LOAN_DAYS_MAX, addDays, cleanTitle, daysLeft, israelDate, passedLoanStages, validDate } from "../library.ts";
+import { LOANS_MAX, LOAN_DAYS_MAX, addDays, cleanTitle, daysLeft, israelDate, parseRemind, passedLoanStages, validDate } from "../library.ts";
 import { ensureLoanKey, extendLoan, openLoans } from "./loans";
 import { monthAttendance } from "./simple-face";
-import { PASS_LOW, PASS_SIZE_MAX, addMonths, couponState, passUsable, passedDueStages, simpleReminder, type SimpleProgram } from "../programs.ts";
+import { GUESTS_MAX, PASS_LOW, PASS_SIZE_MAX, addMonths, couponState, entryVerdict, passUsable, passedDueStages, simpleReminder, type SimpleProgram } from "../programs.ts";
+import { entryMembers } from "./entry";
 import { STAMPS_AT_ONCE } from "../visits";
+import { GIFT_POINTS_MAX, cleanGiftText, giftMessage, pointsText } from "../gift.ts";
+import { formatMoney } from "../cashback.ts";
+import { liveDesign } from "./designs";
+import { cardLang, textsFor } from "../design";
 
-export type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust: number; reward_mode: "bank" | "block"; reward_expiry_days: number; birthdays: number; social: Social; owner_designs: number; program: Program; cashback_bp: number; cashback_min: number; currency: string; avg_cap: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: string; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number;
-  pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null };
+export type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust: number; reward_mode: "bank" | "block"; reward_expiry_days: number; birthdays: number; social: Social; owner_designs: number; program: Program; cashback_bp: number; cashback_min: number; currency: string; avg_cap: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: string; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number; loan_remind?: string | null; loan_max_books?: number; loan_block_late?: number; hold_days?: number;
+  pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; gift_text?: string | null;
+  /** The entry card: minutes in which the same card coming in again is flagged (0 = off). */
+  entry_repass?: number;
+  /** Perkly Clinic or Perkly Vet (null: neither). */
+  suite?: string | null };
 export type Customer = { id: string; business: string; name: string; phone: string; stamps: number; target: number; scan_code: string; google_wallet?: string | null; balance: number; round_total: number; appt_at?: string | null; appt_service?: string | null; appt_min?: number | null;
-  pass_left?: number; pass_until?: string | null; due_date?: string | null; due_label?: string | null; due_sent?: string | null; coupon_used?: string | null };
+  pass_left?: number; pass_until?: string | null; due_date?: string | null; due_label?: string | null; due_sent?: string | null; coupon_used?: string | null; last_name?: string | null; birth_date?: string | null; parent?: string | null;
+  guests_left?: number; photo?: string | null };
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -44,8 +56,12 @@ export async function cardState(db: D1Database, c: Customer, mode: Business["rew
   const saved = await savedRewards(db, c.id);
   // The library card: the books the reader has now.
   const loans = program === "library" ? await openLoans(db, c.id) : undefined;
+  // And their reservations, and the family on the same phone (a parent and the children under it).
+  const reader = program === "library" ? await readerExtras(db, c) : undefined;
   // Classes: lessons attended since the 1st of this month (Israel time).
-  const monthCount = program === "attendance" ? await monthAttendance(db, c.id) : undefined;
+  const monthCount = program === "attendance" || program === "workshops" ? await monthAttendance(db, c.id) : undefined;
+  // The entry card: the family on the card (with photos) and the last time the card came in.
+  const entry = program === "entry" ? await entryExtras(db, c) : undefined;
   const rewards = saved.n + (mode === "block" && c.stamps >= c.target ? 1 : 0);
   return {
     id: c.id, name: c.name, stamps: c.stamps, target: c.target, rewards, rewardReady: rewards > 0, nextExpiry: saved.nextExpiry, mode, balance: c.balance ?? 0,
@@ -53,9 +69,37 @@ export async function cardState(db: D1Database, c: Customer, mode: Business["rew
     roundTotal: c.round_total ?? 0, rewardValue: saved.nextValue,
     // The appointments card: the next appointment (ISO), or null.
     apptAt: c.appt_at ?? null, apptService: c.appt_service ?? null, apptMin: c.appt_min ?? null,
-    ...(loans ? { loans } : {}),
+    ...(loans ? { loans, lastName: c.last_name ?? null, birthDate: c.birth_date ?? null, parent: c.parent ?? null, ...reader } : {}),
     passLeft: c.pass_left ?? 0, passUntil: c.pass_until ?? null, dueDate: c.due_date ?? null, dueLabel: c.due_label ?? null, couponUsed: c.coupon_used ?? null,
     ...(monthCount !== undefined ? { monthCount } : {}),
+    ...(entry ? { guestsLeft: c.guests_left ?? 0, photo: c.photo ?? null, ...entry } : {}),
+  };
+}
+
+async function entryExtras(db: D1Database, c: Customer) {
+  const [members, last] = await Promise.all([
+    entryMembers(db, c.id),
+    db.prepare("SELECT created, delta, note FROM events WHERE customer = ? AND kind = 'enter' ORDER BY created DESC LIMIT 1").bind(c.id).first<{ created: string; delta: number; note: string | null }>(),
+  ]);
+  return { members, lastEntry: last ? { at: last.created, people: last.delta } : null };
+}
+
+/** A reader's reservations and family (the parent, and the children on the parent's phone). */
+async function readerExtras(db: D1Database, c: Customer) {
+  const base = c.phone.replace(/#\d+$/, "");
+  const [holds, family] = await db.batch([
+    db.prepare(
+      `SELECT h.id, h.book, b.number, b.title, h.ready, h.until, h.created FROM holds h JOIN books b ON b.id = h.book
+       WHERE h.customer = ? AND h.done IS NULL AND h.canceled IS NULL ORDER BY h.created`,
+    ).bind(c.id),
+    db.prepare(
+      `SELECT id, name, parent, birth_date, (SELECT COUNT(*) FROM loans l WHERE l.customer = customers.id AND l.returned IS NULL) AS out
+       FROM customers WHERE business = ? AND archived IS NULL AND id != ? AND (phone = ? OR phone LIKE ? ESCAPE '\\') ORDER BY parent IS NOT NULL, created LIMIT 20`,
+    ).bind(c.business, c.id, base, base.replace(/[\\%_]/g, (m) => "\\" + m) + "#%"),
+  ]);
+  return {
+    holds: (holds.results ?? []) as { id: string; book: string; number: string; title: string; ready: string | null; until: string | null; created: string }[],
+    family: (family.results ?? []) as { id: string; name: string; parent: string | null; birth_date: string | null; out: number }[],
   };
 }
 
@@ -88,15 +132,16 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
   const request = { url: x.origin };
   // A business connected to its cashier: cards change only through the cashier. Owners can still correct (with a reason).
   if (business.pos_only && role !== "pos") {
-    const correction = p.action === "adjust" || p.action === "adjust_balance";
+    const correction = p.action === "adjust" || p.action === "adjust_balance" || p.action === "gift";
     if (!correction || role === "staff") return fail("pos_only", 409, "Cards change through the cashier");
   }
   // Each kind of card has its own actions.
   const balanceAction = p.action === "purchase" || p.action === "spend" || p.action === "adjust_balance" || p.action === "load";
   // The six simpler cards: which actions each one has.
   const SIMPLE_ACTIONS: Record<string, SimpleProgram[]> = {
-    pass_sell: ["pass"], pass_use: ["pass"], checkin: ["club", "attendance"], service_done: ["service"],
-    due_set: ["service", "attendance"], due_clear: ["service", "attendance"], coupon_use: ["coupon"],
+    pass_sell: ["pass", "entry"], pass_use: ["pass"], checkin: ["club", "attendance", "workshops"], service_done: ["service"],
+    due_set: ["service", "attendance", "entry", "workshops"], due_clear: ["service", "attendance", "entry", "workshops"], coupon_use: ["coupon"],
+    guest_add: ["entry"], enter: ["entry"],
   };
   const simpleAction = typeof p.action === "string" && p.action in SIMPLE_ACTIONS;
   const apptAction = p.action === "appt_set" || p.action === "appt_clear" || p.action === "visit";
@@ -107,8 +152,11 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
   const balanceCard = business.program === "cashback" || business.program === "gift" || addOn === "cashback";
   // A gift card is loaded at the counter, never earned; the other balance cards earn, never load.
   const balanceOk = p.action === "load" ? business.program === "gift" : p.action === "purchase" ? balanceCard && business.program !== "gift" : balanceCard;
-  const allowed = simpleAction ? SIMPLE_ACTIONS[p.action as string].includes(business.program as SimpleProgram) : loanAction ? business.program === "library" : apptAction ? business.program === "appointments" : balanceAction ? balanceOk : stampsCard;
+  // A gift from the owner: money on a balance card, or points on the appointments card's points.
+  const giftAction = p.action === "gift";
+  const allowed = giftAction ? balanceCard || addOn === "points" : simpleAction ? SIMPLE_ACTIONS[p.action as string].includes(business.program as SimpleProgram) : loanAction ? business.program === "library" : apptAction ? business.program === "appointments" : balanceAction ? balanceOk : stampsCard;
   if (!allowed) return fail("wrong_program", 409, "This action is for the other kind of card");
+  if (giftAction && role !== "owner") return fail("forbidden", 403, "Gifts are owner-only");
   if (p.action === "adjust_balance" && role === "staff" && !business.staff_adjust) return fail("forbidden", 403, "Corrections are owner-only in this business");
   if (p.action === "adjust" && role === "staff" && !business.staff_adjust) return fail("forbidden", 403, "Corrections are owner-only in this business");
   if (typeof p.requestId !== "string" || !UUID.test(p.requestId)) return fail("bad_request", 400, "Invalid request id");
@@ -157,6 +205,9 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
     return json({ ok: true, card, ...extra });
   };
   const refuse = async (code: string) => {
+    // A retry of a request that already went through (its answer was lost on a bad connection): answer as the first
+    // time, not "already used" or "no entries left" because of its own first try.
+    if (await replayed()) return done({ replayed: true });
     const fresh = (await db.prepare("SELECT * FROM customers WHERE id = ?").bind(c!.id).first<Customer>())!;
     return json({ error: code, code, card: await cardState(db, fresh, business.reward_mode, business.program) }, 409);
   };
@@ -201,11 +252,72 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
         "pass_use", String(left), "busy_retry", low,
       );
     }
+    if (p.action === "guest_add") {
+      // Guest entries sold or given at the desk (a card holds at most GUESTS_MAX).
+      const n = p.count;
+      if (!Number.isInteger(n) || (n as number) < 1 || (n as number) > GUESTS_MAX) return fail("bad_details", 400, `1-${GUESTS_MAX} guest entries`);
+      return apply(
+        db.prepare(`UPDATE customers SET guests_left = MIN(guests_left + ?, ?) WHERE id = ? AND business = ? ${unapplied}`).bind(n, GUESTS_MAX, c.id, business.id, requestId),
+        "guest_add", `+${n}`, "busy_retry",
+      );
+    }
+    if (p.action === "enter") {
+      // The gate: who of the card comes in (the holder, family members) and how many guests.
+      const members = await entryMembers(db, c.id);
+      const picked = Array.isArray(p.members) ? [...new Set(p.members.filter((m): m is string => typeof m === "string"))] : ["self"];
+      if (picked.some((m) => m !== "self" && !members.some((x) => x.id === m))) return fail("bad_details", 400, "Unknown family member");
+      const guests = p.guests === undefined ? 0 : p.guests;
+      if (!Number.isInteger(guests) || (guests as number) < 0 || (guests as number) > GUESTS_MAX) return fail("bad_details", 400, `0-${GUESTS_MAX} guests`);
+      const people = picked.length;
+      const verdict = entryVerdict(c, today, people, guests as number);
+      if (!verdict.ok) return refuse(verdict.reason === "nobody" ? "entry_nobody" : verdict.reason === "not_enough" ? "entry_not_enough" : "entry_not_valid");
+      // The same card a short while ago: asked once more at the gate (a card passed to someone outside).
+      const repass = business.entry_repass ?? 30;
+      if (repass > 0 && p.force !== true && !(await replayed())) {
+        const last = await db.prepare("SELECT created FROM events WHERE customer = ? AND kind = 'enter' ORDER BY created DESC LIMIT 1").bind(c.id).first<{ created: string }>();
+        const ago = last ? Math.floor((Date.parse(now) - Date.parse(last.created)) / 60_000) : null;
+        if (ago !== null && ago < repass) {
+          const fresh = (await db.prepare("SELECT * FROM customers WHERE id = ?").bind(c.id).first<Customer>())!;
+          return json({ error: "entry_again", code: "entry_again", minutes: ago, card: await cardState(db, fresh, business.reward_mode, business.program) }, 409);
+        }
+      }
+      const names = picked.map((m) => (m === "self" ? c!.name : members.find((x) => x.id === m)!.name));
+      const note = [names.join(", "), verdict.useGuests ? `guests ${verdict.useGuests}` : "", verdict.payGuests ? `paid ${verdict.payGuests}` : ""].filter(Boolean).join(" · ").slice(0, 300);
+      const left = (c.pass_left ?? 0) - verdict.useEntries;
+      // Few prepaid entries left (no season): the member's phone says so.
+      const low = verdict.useEntries && left <= PASS_LOW && (c.pass_left ?? 0) > PASS_LOW
+        ? [db.prepare("UPDATE customers SET appt_msg = ?, appt_updated = ? WHERE id = ? AND EXISTS(SELECT 1 FROM events WHERE id = ?)")
+            .bind(simpleReminder("pass", "low", business.currency === "USD" ? "en" : "he", business.name, today, { left }), now, c.id, requestId)]
+        : [];
+      // Entries and guest entries come off only if the card still has them (two gates at once).
+      const r = await db.batch([
+        db.prepare(
+          `UPDATE customers SET pass_left = pass_left - ?1, guests_left = guests_left - ?2
+           WHERE id = ?3 AND business = ?4 AND pass_left >= ?1 AND guests_left >= ?2 ${unapplied.replace("?", "?5")}`,
+        ).bind(verdict.useEntries, verdict.useGuests, c.id, business.id, requestId),
+        db.prepare(
+          `INSERT INTO events(id, customer, actor, kind, delta, created, business, branch, actor_role, stamps_after, note)
+           SELECT ?, ?, ?, 'enter', ?, ?, ?, ?, ?, (SELECT stamps FROM customers WHERE id = ?), ? WHERE changes() = 1`,
+        ).bind(requestId, c.id, user.id, people + (guests as number), now, business.id, branch, role, c.id, note),
+        ...low,
+      ]);
+      if (r[0].meta.changes) return done({ entered: { people, guests, paidGuests: verdict.payGuests, by: verdict.by } });
+      if (await replayed()) return done({ replayed: true });
+      return refuse("busy_retry");
+    }
     if (p.action === "checkin") {
       // A visit (club card) or a lesson (classes): recorded for the history and the reports; attendance counts it this month.
+      // Perkly Workshops: the scan also marks them present at their group's session today (the nearest one).
+      const wsMark = program === "workshops"
+        ? [db.prepare(
+            `INSERT OR REPLACE INTO ws_attendance(session, customer, business, present, created, created_by)
+             SELECT s.id, c.id, c.business, 1, ?1, 'scan' FROM customers c JOIN ws_sessions s ON s.grp = c.ws_group
+             WHERE c.id = ?2 AND s.date = ?3 AND s.canceled IS NULL ORDER BY ABS(julianday(s.starts_at) - julianday(?1)) LIMIT 1`,
+          ).bind(new Date(now).toISOString(), c.id, today)]
+        : [];
       return apply(
         db.prepare(`UPDATE customers SET business = business WHERE id = ? AND business = ? ${unapplied}`).bind(c.id, business.id, requestId),
-        program === "attendance" ? "attend" : "visit", null, "busy_retry",
+        program === "attendance" || program === "workshops" ? "attend" : "visit", null, "busy_retry", wsMark,
       );
     }
     if (p.action === "coupon_use") {
@@ -232,7 +344,7 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
       return apply(
         db.prepare(`UPDATE customers SET due_date = ?, due_label = ?, due_sent = ?, appt_msg = NULL WHERE id = ? AND business = ? ${unapplied}`)
           .bind(p.date, label, passedDueStages(program, p.date as string, new Date(now)).join(",") || null, c.id, business.id, requestId),
-        program === "service" ? "service_set" : "pay_set", `${label ? label + " " : ""}${p.date}`, "busy_retry",
+        program === "service" ? "service_set" : program === "entry" ? "member_set" : "pay_set", `${label ? label + " " : ""}${p.date}`, "busy_retry",
       );
     }
     // due_clear
@@ -247,8 +359,41 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
     // The library card: a book lent (with its return date), returned, or extended by the librarian.
     const unapplied = "AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?)";
     const today = israelDate(new Date(now));
+    let heldBy: string | null = null;
     if (p.action === "lend") {
-      const title = cleanTitle(p.title);
+      // A book from the library's list (by its id): its title and number, and it must be on the shelf.
+      let book: { id: string; number: string; title: string; copies: number } | null = null;
+      if (p.book !== undefined && p.book !== null && p.book !== "") {
+        book = typeof p.book === "string" && UUID.test(p.book)
+          ? await db.prepare("SELECT id, number, title, copies FROM books WHERE id = ? AND business = ? AND archived IS NULL").bind(p.book, business.id).first<{ id: string; number: string; title: string; copies: number }>()
+          : null;
+        if (!book) return fail("unknown_book", 404, "Book not found");
+      }
+      // The library's rules (an owner can lend anyway, with `force`): most books per reader, and none while one is late.
+      const force = p.force === true && role === "owner";
+      if (!force) {
+        const mine = await db
+          .prepare("SELECT COUNT(*) AS n, SUM(due < ?) AS late FROM loans WHERE customer = ? AND returned IS NULL")
+          .bind(today, c.id)
+          .first<{ n: number; late: number | null }>();
+        if ((business.loan_max_books ?? 0) > 0 && (mine?.n ?? 0) >= business.loan_max_books!) return refuse("loan_limit");
+        if (business.loan_block_late && (mine?.late ?? 0) > 0) return refuse("reader_late");
+      }
+      // A copy waiting for someone else (a reservation) is not on the shelf for this reader.
+      if (book) {
+        const state = await db
+          .prepare(
+            `SELECT (SELECT COUNT(*) FROM loans WHERE book = ?1 AND returned IS NULL) AS out,
+               (SELECT COUNT(*) FROM holds WHERE book = ?1 AND ready IS NOT NULL AND done IS NULL AND canceled IS NULL AND customer != ?2) AS held,
+               (SELECT id FROM holds WHERE book = ?1 AND customer = ?2 AND done IS NULL AND canceled IS NULL) AS mine`,
+          )
+          .bind(book.id, c.id)
+          .first<{ out: number; held: number; mine: string | null }>();
+        if ((state?.out ?? 0) >= book.copies) return refuse("book_out");
+        if ((state?.out ?? 0) + (state?.held ?? 0) >= book.copies && !force) return refuse("book_held");
+        heldBy = state?.mine ?? null;
+      }
+      const title = book ? book.title : cleanTitle(p.title);
       if (!title) return fail("bad_details", 400, "Write the book's name");
       const due = p.due === undefined || p.due === null || p.due === "" ? addDays(today, business.loan_days ?? 14) : p.due;
       if (!validDate(due) || daysLeft(due, today) < 0 || daysLeft(due, today) > LOAN_DAYS_MAX) return fail("loan_date", 400, "The return date must be from today on");
@@ -256,19 +401,25 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
       if ((open?.n ?? 0) >= LOANS_MAX) return fail("loans_max", 409, `At most ${LOANS_MAX} books at once`);
       await ensureLoanKey(db, c.id);
       // Reminders whose time already passed (a short loan) are never sent late.
-      const sent = passedLoanStages(due, new Date(now)).join(",") || null;
+      const sent = passedLoanStages(due, new Date(now), parseRemind(business.loan_remind)).join(",") || null;
+      // No more copies out than the library has: the insert checks it (two desks at once).
       const r = await db.batch([
-        db.prepare(`INSERT INTO loans(id, business, customer, title, due, extensions, sent, created) SELECT ?, ?, ?, ?, ?, 0, ?, ? WHERE NOT EXISTS(SELECT 1 FROM events WHERE id = ?)`)
-          .bind(requestId, business.id, c.id, title, due, sent, now, requestId),
-        event("loan", 0, `${title} → ${due}`),
+        db.prepare(
+          `INSERT INTO loans(id, business, customer, title, due, extensions, sent, created, book, book_no)
+           SELECT ?, ?, ?, ?, ?, 0, ?, ?, ?, ? WHERE NOT EXISTS(SELECT 1 FROM events WHERE id = ?)
+             AND (?8 IS NULL OR (SELECT COUNT(*) FROM loans WHERE book = ?8 AND returned IS NULL) < (SELECT copies FROM books WHERE id = ?8))`,
+        ).bind(requestId, business.id, c.id, title, due, sent, now, book?.id ?? null, book?.number ?? null, requestId),
+        event("loan", 0, `${book ? `#${book.number} ` : ""}${title} → ${due}`),
+        // The reader's own reservation of this book is fulfilled.
+        ...(heldBy ? [db.prepare("UPDATE holds SET done = ? WHERE id = ? AND EXISTS(SELECT 1 FROM loans WHERE id = ?)").bind(now, heldBy, requestId)] : []),
       ]);
-      if (r[0].meta.changes) return done({ loan: { id: requestId, title, due } });
+      if (r[0].meta.changes) return done({ loan: { id: requestId, title, due, number: book?.number ?? null } });
       if (await replayed()) return done({ replayed: true });
-      return refuse("busy_retry");
+      return refuse(book ? "book_out" : "busy_retry");
     }
     if (typeof p.loan !== "string" || !UUID.test(p.loan)) return fail("unknown_loan", 404, "Book not found");
     if (p.action === "return") {
-      const loan = await db.prepare("SELECT title FROM loans WHERE id = ? AND customer = ? AND business = ?").bind(p.loan, c.id, business.id).first<{ title: string }>();
+      const loan = await db.prepare("SELECT title, book FROM loans WHERE id = ? AND customer = ? AND business = ?").bind(p.loan, c.id, business.id).first<{ title: string; book: string | null }>();
       if (!loan) return fail("unknown_loan", 404, "Book not found");
       const r = await db.batch([
         db.prepare(`UPDATE loans SET returned = ? WHERE id = ? AND customer = ? AND returned IS NULL ${unapplied}`).bind(now, p.loan, c.id, requestId),
@@ -276,13 +427,17 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
         // No books left: the last reminder leaves the pass too.
         db.prepare("UPDATE customers SET appt_msg = NULL WHERE id = ? AND NOT EXISTS(SELECT 1 FROM loans WHERE customer = ? AND returned IS NULL)").bind(c.id, c.id),
       ]);
-      if (r[0].meta.changes) return done();
+      if (r[0].meta.changes) {
+        // A reservation waiting for this book: the first reader in line is told it is back.
+        const held = loan.book ? await bookBack(db, business, loan.book, new URL(request.url).origin, new Date(now)) : null;
+        return done(held ? { held } : {});
+      }
       if (await replayed()) return done({ replayed: true });
       return refuse("already_returned");
     }
     // The librarian extends: the reader's limit does not apply.
     const ext = await extendLoan(db, {
-      business: { id: business.id, loan_days: business.loan_days ?? 14, loan_ext_days: business.loan_ext_days ?? 7, loan_max_ext: business.loan_max_ext ?? 2 },
+      business: { id: business.id, loan_days: business.loan_days ?? 14, loan_ext_days: business.loan_ext_days ?? 7, loan_max_ext: business.loan_max_ext ?? 2, loan_remind: business.loan_remind ?? null },
       customerId: c.id, loanId: p.loan, requestId, actor: user.id, role, now, limit: false,
     });
     if (!ext.ok) return ext.code === "unknown_loan" ? fail("unknown_loan", 404, "Book not found") : refuse(ext.code);
@@ -347,6 +502,50 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
     return refuse("busy_retry");
   }
 
+  // A gift from the owner: its message goes to the customer's wallet (the iPhone pass, and Google Wallet through the
+  // outbox), and the owner's wording is kept for the next gift. All of it only when the gift itself was just applied.
+  const giftPoints = giftAction && addOn === "points";
+  let giftExtras: D1PreparedStatement[] = [];
+  let giftNote: string | null = null;
+  if (giftAction) {
+    const n = giftPoints ? p.count : null;
+    if (giftPoints && (!Number.isInteger(n) || (n as number) < 1 || (n as number) > GIFT_POINTS_MAX)) return fail("bad_request", 400, `Points must be 1-${GIFT_POINTS_MAX}`);
+    const amount = giftPoints ? null : parseAmount(p.amount);
+    if (!giftPoints && !amount) return fail("bad_amount", 400, "Invalid amount");
+    const design = await liveDesign(db, business);
+    const lang = cardLang(design);
+    const title = textsFor(design, lang).title || business.name;
+    const template = cleanGiftText(p.message);
+    const value = giftPoints ? pointsText(n as number, lang) : formatMoney(amount!, business.currency === "USD" ? "USD" : "ILS", lang);
+    giftNote = giftMessage(template, { name: c.name, amount: value, business: title }, lang);
+    const applied = "EXISTS(SELECT 1 FROM events WHERE id = ? AND created = ?)";
+    giftExtras = [
+      db.prepare(`UPDATE customers SET gift_msg = ?, gift_at = ? WHERE id = ? AND ${applied}`).bind(giftNote, now, c.id, requestId, now),
+      db.prepare(
+        `INSERT OR IGNORE INTO wallet_outbox(id, business, customer, kind, not_before, created)
+         SELECT ?, ?, ?, 'gift', ?, ? WHERE ${applied} AND EXISTS(SELECT 1 FROM customers WHERE id = ? AND google_wallet IS NOT NULL)`,
+      ).bind(`gift:${requestId}`, business.id, c.id, now, now, requestId, now, c.id),
+      db.prepare(`UPDATE businesses SET gift_text = ? WHERE id = ? AND ${applied}`).bind(template || null, business.id, requestId, now),
+    ];
+    if (!giftPoints) {
+      const r = await db.batch([
+        db.prepare("UPDATE customers SET balance = balance + ? WHERE id = ? AND business = ? AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?)")
+          .bind(amount, c.id, business.id, requestId),
+        db.prepare(
+          `INSERT INTO events(id, customer, actor, kind, delta, created, business, branch, actor_role, stamps_after, note, amount, balance_after)
+           SELECT ?, ?, ?, 'gift', ?, ?, ?, ?, ?, NULL, ?, ?, (SELECT balance FROM customers WHERE id = ?) WHERE changes() = 1`,
+        ).bind(requestId, c.id, user.id, amount, now, business.id, branch, role, giftNote, amount, c.id),
+        ...giftExtras,
+      ]);
+      const fresh = (await db.prepare("SELECT * FROM customers WHERE id = ?").bind(c.id).first<Customer>())!;
+      const card = await cardState(db, fresh, business.reward_mode, business.program);
+      if (!r[0].meta.changes && !(await replayed())) return json({ error: "busy_retry", code: "busy_retry", card }, 409);
+      syncGoogleWallet(db, fresh, 0, new URL(request.url).origin);
+      pushAppleCustomer(db, c.id);
+      return json({ ok: true, card, gift: amount, message: giftNote, ...(r[0].meta.changes ? {} : { replayed: true }) });
+    }
+  }
+
   if (balanceAction) {
     // The balance card. One statement changes the balance only if this request was not applied before
     // and the rule holds (enough balance, the owner's minimum); the event is written in the same batch.
@@ -356,26 +555,29 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, (SELECT balance FROM customers WHERE id = ?) WHERE changes() = 1`,
       ).bind(requestId, c!.id, user.id, kind, delta, now, business.id, branch, role, note, amount, c!.id);
     const fresh = async () => (await db.prepare("SELECT * FROM customers WHERE id = ?").bind(c!.id).first<Customer>())!;
-    // The wallet pass shows the new balance (no phone message for balance changes yet).
-    const finish = async (extra: Record<string, unknown> = {}) => {
+    // The wallet pass shows the new balance. After a purchase, a "thanks, you earned X" notification goes with it
+    // when the business turned it on (Google here; the iPhone pass shows it from buy_earned / buy_at).
+    const finish = async (extra: Record<string, unknown> = {}, earnedNow = 0) => {
       const now2 = await fresh();
       const card = await cardState(db, now2, business.reward_mode);
-      syncGoogleWallet(db, now2, 0, new URL(request.url).origin);
+      const money = (v: number) => passBalance({ program: "cashback", currency: business.currency }, v)!;
+      const notice = earnedNow > 0 ? ({ kind: "purchase", name: now2.name, earned: money(earnedNow), balance: money(now2.balance) } as const) : undefined;
+      syncGoogleWallet(db, now2, 0, new URL(request.url).origin, notice);
       pushAppleCustomer(db, c!.id);
       return json({ ok: true, card, ...extra });
     };
-    const refuseBalance = async (code: string) => json({ error: code, code, card: await cardState(db, await fresh(), business.reward_mode) }, 409);
+    const refuseBalance = async (code: string) => (await replayed()) ? done({ replayed: true }) : json({ error: code, code, card: await cardState(db, await fresh(), business.reward_mode) }, 409);
 
     if (p.action === "purchase") {
       const amount = parseAmount(p.amount);
       if (!amount) return fail("bad_amount", 400, "Invalid amount");
       const earned = earnFor(amount, business.cashback_bp);
       const r = await db.batch([
-        db.prepare("UPDATE customers SET balance = balance + ? WHERE id = ? AND business = ? AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?)")
-          .bind(earned, c.id, business.id, requestId),
+        db.prepare("UPDATE customers SET balance = balance + ?, buy_earned = ?, buy_at = ? WHERE id = ? AND business = ? AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?)")
+          .bind(earned, earned, now, c.id, business.id, requestId),
         balanceEvent("earn", earned, amount, null),
       ]);
-      if (r[0].meta.changes) return finish({ earned, amount });
+      if (r[0].meta.changes) return finish({ earned, amount }, earned);
       if (await replayed()) return finish({ replayed: true });
       return refuseBalance("busy_retry");
     }
@@ -399,7 +601,7 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
       if (!amount) return fail("bad_amount", 400, "Invalid amount");
       const r = await db.batch([
         db.prepare(
-          `UPDATE customers SET balance = balance - ?1 WHERE id = ?2 AND business = ?3 AND balance >= ?1 AND balance >= ?4
+          `UPDATE customers SET balance = balance - ?1, buy_at = NULL WHERE id = ?2 AND business = ?3 AND balance >= ?1 AND balance >= ?4
            AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?5)`,
         ).bind(amount, c.id, business.id, business.cashback_min, requestId),
         balanceEvent("spend", -amount, amount, null),
@@ -462,7 +664,8 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
     return refuse("busy_retry");
   }
 
-  if (p.action === "stamp") {
+  if (p.action === "stamp" || giftPoints) {
+    const stampKind = giftPoints ? "gift" : "stamp";
     // Several purchases at once (e.g. 3 coffees) are one action and one history entry.
     const count = p.count === undefined ? 1 : p.count;
     // Points on the appointments card: up to 1,000 per visit (set by the owner); stamps: up to STAMPS_AT_ONCE.
@@ -475,9 +678,11 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
         db.prepare(
           "UPDATE customers SET stamps = stamps + ? WHERE id = ? AND business = ? AND stamps + ? <= target AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?)",
         ).bind(n, c.id, business.id, n, requestId),
-        event("stamp", n, null),
+        event(stampKind, n, giftNote),
+        ...giftExtras,
       ]);
-      if (result[0].meta.changes) return done({}, n);
+      // A gift sends its own message, not the stamp's.
+      if (result[0].meta.changes) return done(giftPoints ? { message: giftNote } : {}, giftPoints ? 0 : n);
       if (await replayed()) return done({ replayed: true });
       return refuse(c.stamps >= c.target ? "reward_ready" : "too_many");
     }
@@ -502,7 +707,8 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
           `UPDATE customers SET stamps = ?, target = ? WHERE id = ? AND business = ? AND stamps = ? AND target = ?
            AND NOT EXISTS(SELECT 1 FROM events WHERE id = ?)`,
         ).bind(total, target, c.id, business.id, c.stamps, c.target, requestId),
-        event("stamp", n, null),
+        event(stampKind, n, giftNote),
+        ...giftExtras,
       ];
       if (earned) {
         const ids = Array.from({ length: earned }, (_, i) => `${requestId}:${i}`);
@@ -515,7 +721,7 @@ export async function cardAction(x: CardActionInput): Promise<Response> {
         );
       }
       const result = await db.batch(statements);
-      if (result[0].meta.changes) return done({ earned }, n, earned);
+      if (result[0].meta.changes) return done({ earned, ...(giftPoints ? { message: giftNote } : {}) }, giftPoints ? 0 : n, earned);
       if (await replayed()) return done({ replayed: true });
       c = (await db.prepare("SELECT * FROM customers WHERE id = ?").bind(c.id).first<Customer>())!;
     }

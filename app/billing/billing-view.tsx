@@ -9,8 +9,8 @@ export type BillingBusiness = {
   id: string; name: string; status: string; periodEnd: string | null; compUntil?: string | null;
   /** The current subscription's plan, when there is one. */
   plan?: "monthly" | "yearly" | "commit" | null;
-  /** The counter kit (yearly and commitment plans): owed ("due") or shipped ("sent"). */
-  kit?: "due" | "sent" | null;
+  /** The counter kit promised to plans that included it before the change: promised, owed ("due") or shipped ("sent"). */
+  kit?: "promised" | "due" | "sent" | null;
   /** A subscription set to end (a commitment plan cancelled early): the day it ends. */
   endsOn?: string | null;
   /** Has a Polar subscription the owner can manage (card, invoices, cancel). */
@@ -33,20 +33,21 @@ const T = {
     pick: "בחירת מסלול",
     plans: {
       monthly: { name: "חודשי", price: "{$m} לחודש", note: "בלי התחייבות, מבטלים מתי שרוצים" },
-      commit: { name: "התחייבות לשנה", price: "{$c} לחודש", note: "חיוב חודשי, בהתחייבות ל־12 חודשים, וערכת הקופה כלולה (2 פוסטרים וסטנד QR). בביטול מוקדם: עוד חודשיים, או עד סוף השנה אם נשאר פחות" },
-      yearly: { name: "שנתי", price: "{$y} לשנה", note: "כ־{$ym} לחודש, וערכת הקופה כלולה (2 פוסטרים וסטנד QR)" },
+      commit: { name: "התחייבות לשנה", price: "{$c} לחודש", note: "חיוב חודשי, בהתחייבות ל־12 חודשים. בביטול לפני תום השנה החיוב ממשיך עוד חודשיים, או עד סוף השנה אם נשאר פחות" },
+      yearly: { name: "שנתי", price: "{$y} לשנה", note: "כ־{$ym} לחודש" },
     },
     paidWaiting: "התשלום התקבל. מעדכנים את סטטוס המנוי...", paidDone: "התשלום התקבל. אם הסטטוס עדיין לא עודכן, רענן את העמוד או פנה לתמיכה.",
     off: "התשלומים עדיין לא מופעלים. נסה שוב מאוחר יותר, או פנה אלינו ב-support@perkly.shop.",
     none: "אין לך עסקים שאתה בעלים שלהם.",
     statusLabel: "סטטוס", planLabel: "מסלול",
-    kitAfter: "ערכת הקופה תישלח אחרי החיוב הראשון.", kitIncluded: "ערכת הקופה כלולה במנוי.", kitAddress: "שלחו לנו כתובת למשלוח בוואטסאפ",
+    kitAfter: "ערכת הקופה, מתנה למנויים, תישלח אחרי החיוב הראשון.", kitIncluded: "ערכת הקופה, מתנה מ־Perkly למנויים, מחכה למשלוח.", kitAddress: "שלחו לנו כתובת למשלוח בוואטסאפ",
     kitText: (name: string) => `היי, זו כתובת המשלוח לערכת הקופה של ${name}:`, kitSent: "ערכת הקופה נשלחה.",
     endsOn: "המנוי יסתיים ב־{d}. עד אז הכרטיסים ממשיכים לעבוד כרגיל.", next: "החיוב הבא", comp: "גישה ללא מנוי", forever: "ללא הגבלת זמן", until: "עד",
     opening: "פותח דף תשלום...", start: (plan: string) => `הפעלת מנוי ${plan}`, failed: "לא הצלחנו לפתוח את דף התשלום. נסה שוב.", testSite: "זה אתר הבדיקה. תשלום אמיתי עושים רק ב־perkly.shop.",
     manage: "ניהול המנוי: כרטיס אשראי, חשבוניות וביטול", managing: "פותח את דף המנוי...", manageFailed: "לא הצלחנו לפתוח את דף המנוי. נסה שוב, או כתוב לנו ב־support@perkly.shop.",
     pastDue: "החיוב האחרון נכשל. עדכנו את כרטיס האשראי כדי שהכרטיסים ימשיכו לעבוד.",
     firstCharge: "אם תפעילו עכשיו, החיוב הראשון יהיה ב־{d}.",
+    payNow: "להתחיל לשלם היום (בלי לחכות לסוף תקופת החינם)", payNowNote: "החיוב הראשון היום, ואחר כך פעם בחודש מהיום.",
     allSet: "המנוי פעיל. אין צורך לעשות כלום: החיוב מתחדש לבד.",
     invoices: "החשבוניות (PDF) נמצאות ב\"ניהול המנוי\". לפני ההורדה אפשר להוסיף שם חברה, כתובת ומספר עוסק או ח.פ.: אחרי שהחשבונית נוצרת הפרטים לא משתנים. החשבונית מונפקת על ידי Polar, חברה זרה שגובה את התשלום, בלי מע״מ ישראלי. כדאי לבדוק עם רואה החשבון איך לרשום אותה.",
     card: "כרטיס", updateCard: "החלפת כרטיס אשראי", cancel: "ביטול המנוי", cancelAsk: "לבטל את המנוי?", cancelYes: "כן, לבטל", keep: "לא, להשאיר",
@@ -56,6 +57,37 @@ const T = {
     tzInvoices: "חשבונית נשלחת במייל אחרי כל חיוב.", unpaid: "החיובים נכשלו והמנוי נעצר. עדכנו כרטיס אשראי כדי לחדש אותו.",
     locale: "he-IL",
   },
+  ar: {
+    status: { none: "غير مفعّل", trialing: "فترة تجربة", active: "فعّال", past_due: "فشل الدفع", unpaid: "غير مدفوع", canceled: "أُلغي", incomplete: "غير مكتمل" } as Record<string, string>,
+    back: "← رجوع إلى لوحة التحكم", title: "الاشتراك والدفع",
+    intro: "بدون رسوم تأسيس. للاشتراك الجديد 14 يوماً تجربة مجانية، وأول دفعة بعد 14 يوماً فقط.",
+    pick: "اختيار الخطة",
+    plans: {
+      monthly: { name: "شهري", price: "{$m} شهرياً", note: "بدون التزام، تُلغي متى شئت" },
+      commit: { name: "التزام لسنة", price: "{$c} شهرياً", note: "دفع شهري مع التزام لمدة 12 شهراً. عند الإلغاء قبل نهاية السنة يستمر الدفع شهرين إضافيين، أو حتى نهاية السنة إن بقي أقل" },
+      yearly: { name: "سنوي", price: "{$y} سنوياً", note: "حوالي {$ym} شهرياً" },
+    },
+    paidWaiting: "تم استلام الدفع. نحدّث حالة الاشتراك...", paidDone: "تم استلام الدفع. إن لم تتحدث الحالة بعد، حدّث الصفحة أو تواصل مع الدعم.",
+    off: "الدفع غير مفعّل بعد. حاول لاحقاً، أو راسلنا على support@perkly.shop.",
+    none: "لا توجد لديك مشاريع أنت مالكها.",
+    statusLabel: "الحالة", planLabel: "الخطة",
+    kitAfter: "سيُرسل طقم الصندوق، هدية للمشتركين، بعد الدفعة الأولى.", kitIncluded: "طقم الصندوق، هدية من Perkly للمشتركين، جاهز للإرسال.", kitAddress: "أرسلوا لنا عنوان الشحن عبر واتساب",
+    kitText: (name: string) => `مرحباً، هذا عنوان الشحن لطقم الصندوق الخاص بـ${name}:`, kitSent: "تم إرسال طقم الصندوق.",
+    endsOn: "ينتهي الاشتراك في {d}. حتى ذلك الحين تعمل البطاقات كالمعتاد.", next: "الدفعة القادمة", comp: "وصول بدون اشتراك", forever: "بلا حد زمني", until: "حتى",
+    opening: "نفتح صفحة الدفع...", start: (plan: string) => `تفعيل اشتراك ${plan}`, failed: "لم نتمكن من فتح صفحة الدفع. حاول مجدداً.", testSite: "هذا موقع التجربة. الدفع الحقيقي فقط في perkly.shop.",
+    manage: "إدارة الاشتراك: بطاقة الائتمان والفواتير والإلغاء", managing: "نفتح صفحة الاشتراك...", manageFailed: "لم نتمكن من فتح صفحة الاشتراك. حاول مجدداً، أو راسلنا على support@perkly.shop.",
+    pastDue: "فشلت الدفعة الأخيرة. حدّثوا بطاقة الائتمان لتستمر البطاقات في العمل.",
+    firstCharge: "إن فعّلتم الآن، تكون الدفعة الأولى في {d}.",
+    payNow: "البدء بالدفع اليوم (دون انتظار نهاية الفترة المجانية)", payNowNote: "الدفعة الأولى اليوم، ثم مرة كل شهر من اليوم.",
+    allSet: "الاشتراك فعّال. لا حاجة لفعل شيء: الدفع يتجدد تلقائياً.",
+    invoices: "الفواتير (PDF) موجودة في \"إدارة الاشتراك\". قبل التنزيل يمكن إضافة اسم الشركة والعنوان ورقم المشغّل أو الشركة: بعد إنشاء الفاتورة لا تتغير التفاصيل. تُصدر الفاتورة من Polar، شركة أجنبية تجبي الدفع، بدون ضريبة قيمة مضافة إسرائيلية. يُستحسن مراجعة المحاسب بشأن تسجيلها.",
+    card: "بطاقة", updateCard: "تغيير بطاقة الائتمان", cancel: "إلغاء الاشتراك", cancelAsk: "إلغاء الاشتراك؟", cancelYes: "نعم، ألغِ", keep: "لا، أبقِه",
+    cancelCommit: "في خطة الالتزام لسنة، الإلغاء قبل نهاية السنة يُبقي الدفع شهرين إضافيين (أو حتى نهاية السنة إن بقي أقل).",
+    canceling: "نلغي...", undo: "التراجع عن الإلغاء: متابعة الاشتراك", cancelFailed: "لم نتمكن من تحديث الاشتراك. حاول مجدداً.",
+    cardOk: "تم حفظ البطاقة. الاشتراك مفعّل.", cardFailed: "لم تُحفظ البطاقة. تحقق من التفاصيل وحاول مجدداً، أو جرّب بطاقة أخرى.", cardTaken: "لهذا المشروع اشتراك فعّال بالفعل.",
+    tzInvoices: "تُرسل فاتورة بالبريد بعد كل دفعة.", unpaid: "فشلت الدفعات وتوقف الاشتراك. حدّثوا بطاقة الائتمان لتجديده.",
+    locale: "ar",
+  },
   en: {
     status: { none: "Not started", trialing: "Free trial", active: "Active", past_due: "Payment failed", unpaid: "Unpaid", canceled: "Canceled", incomplete: "Incomplete" } as Record<string, string>,
     back: "← Back to dashboard", title: "Subscription and billing",
@@ -63,20 +95,21 @@ const T = {
     pick: "Choose a plan",
     plans: {
       monthly: { name: "Monthly", price: "{$m} a month", note: "No commitment, cancel anytime" },
-      commit: { name: "One-year commitment", price: "{$c} a month", note: "Charged monthly, committed for 12 months, with the counter kit included (2 posters and a QR stand). Early cancellation: two more months, or to the end of the year if less is left" },
-      yearly: { name: "Yearly", price: "{$y} a year", note: "About {$ym} a month, with the counter kit included (2 posters and a QR stand)" },
+      commit: { name: "One-year commitment", price: "{$c} a month", note: "Charged monthly, committed for 12 months. Cancelling before the year ends keeps charging for two more months, or to the end of the year if less is left" },
+      yearly: { name: "Yearly", price: "{$y} a year", note: "About {$ym} a month" },
     },
     paidWaiting: "Payment received. Updating your subscription...", paidDone: "Payment received. If the status hasn't updated yet, refresh the page or contact support.",
     off: "Payments aren't switched on yet. Try again later, or write to support@perkly.shop.",
     none: "You don't own any businesses.",
     statusLabel: "Status", planLabel: "plan",
-    kitAfter: "The counter kit ships after the first charge.", kitIncluded: "The counter kit is included.", kitAddress: "Send us a shipping address on WhatsApp",
+    kitAfter: "Your gift counter kit ships after the first charge.", kitIncluded: "Your counter kit, a gift from Perkly to subscribers, is ready to ship.", kitAddress: "Send us a shipping address on WhatsApp",
     kitText: (name: string) => `Hi, here is the shipping address for the ${name} counter kit:`, kitSent: "The counter kit has shipped.",
     endsOn: "The subscription ends on {d}. Until then the cards keep working as usual.", next: "Next charge", comp: "Access without a subscription", forever: "no end date", until: "until",
     opening: "Opening the payment page...", start: (plan: string) => `Start the ${plan.toLowerCase()} plan`, failed: "We couldn't open the payment page. Please try again.", testSite: "This is the test site. Real payments are taken only on perkly.shop.",
     manage: "Manage subscription: card, invoices and cancel", managing: "Opening your subscription page...", manageFailed: "We couldn't open your subscription page. Try again, or write to support@perkly.shop.",
     pastDue: "The last charge failed. Update your card so the loyalty cards keep working.",
     firstCharge: "If you start now, the first charge is on {d}.",
+    payNow: "Start paying today (don't wait for the free period to end)", payNowNote: "The first charge is today, then monthly from today.",
     allSet: "Your subscription is active. Nothing to do: it renews on its own.",
     invoices: "Invoices (PDF) are under \"Manage subscription\". Before downloading you can add a company name, address and tax ID; once an invoice is created its details can't change. Invoices are issued by Polar, the company that takes the payment.",
     card: "Card", updateCard: "Replace the credit card", cancel: "Cancel subscription", cancelAsk: "Cancel the subscription?", cancelYes: "Yes, cancel", keep: "No, keep it",
@@ -88,9 +121,14 @@ const T = {
   },
 };
 
+/** Whether a first charge is still more than a day away (then paying from today is offered). */
+function laterThanTomorrow(iso: string): boolean {
+  return new Date(iso).getTime() - Date.now() > 86_400_000;
+}
+
 export default function BillingView({ businesses, configured, yearly = false, commit = false, currency = "ILS" }: { businesses: BillingBusiness[]; configured: boolean; yearly?: boolean; commit?: boolean; currency?: Currency }) {
   const { lang } = useLang();
-  const L = lang === "en" ? "en" : "he";
+  const L = lang === "en" ? "en" : lang === "ar" ? "ar" : "he";
   const t = withPrices(T[L], currency, L);
   const PLANS = t.plans;
   const [busy, setBusy] = useState<string | null>(null);
@@ -164,6 +202,9 @@ export default function BillingView({ businesses, configured, yearly = false, co
   // A fixed format: the server (UTC) and the browser must render the same text.
   const day = (iso: string) => ilDay(iso);
 
+  // Businesses whose owner chose to start paying today instead of after the trial or free access.
+  const [payNow, setPayNow] = useState<Record<string, boolean>>({});
+
   async function subscribe(businessId: string) {
     const chosen = offered.includes(plan) ? plan : "monthly";
     setError("");
@@ -172,7 +213,7 @@ export default function BillingView({ businesses, configured, yearly = false, co
       const response = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ business: businessId, plan: chosen }),
+        body: JSON.stringify({ business: businessId, plan: chosen, now: payNow[businessId] === true }),
       });
       const data = (await response.json().catch(() => null)) as { url?: string; code?: string } | null;
       if (response.ok && data?.url) {
@@ -217,7 +258,7 @@ export default function BillingView({ businesses, configured, yearly = false, co
           <section key={b.id} style={{ borderTop: "1px solid #e5e5e5", padding: "16px 0" }}>
             <strong>{b.name}</strong>
             <div style={{ margin: "6px 0" }}>{t.statusLabel}: {t.status[b.status] ?? b.status}{b.plan && ["active", "trialing", "past_due"].includes(b.status) ? (L === "en" ? ` · ${PLANS[b.plan].name} ${t.planLabel}` : ` · ${t.planLabel} ${PLANS[b.plan].name}`) : ""}</div>
-            {kitIncluded(b.plan) && b.status === "trialing" && !b.kit && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.kitAfter}</div>}
+            {kitIncluded(b.plan) && b.status === "trialing" && b.kit === "promised" && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.kitAfter}</div>}
             {b.kit === "due" && (
               <div style={{ fontSize: 14, marginBottom: 6 }}>
                 {t.kitIncluded}{" "}
@@ -257,7 +298,15 @@ export default function BillingView({ businesses, configured, yearly = false, co
             )}
             {canSubscribe && !forever && (
               <>
-                {b.firstCharge && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.firstCharge.replace("{d}", day(b.firstCharge))}</div>}
+                {b.firstCharge && !payNow[b.id] && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.firstCharge.replace("{d}", day(b.firstCharge))}</div>}
+                {payNow[b.id] && <div style={{ fontSize: 14, marginBottom: 6 }}>{t.payNowNote}</div>}
+                {/* Only when the first charge would come later (a trial or free access): pay from today instead. */}
+                {b.firstCharge && laterThanTomorrow(b.firstCharge) && (
+                  <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginBottom: 8, cursor: "pointer" }}>
+                    <input type="checkbox" checked={!!payNow[b.id]} onChange={(e) => setPayNow((m) => ({ ...m, [b.id]: e.target.checked }))} />
+                    {t.payNow}
+                  </label>
+                )}
                 <button className="btn primary" disabled={busy === b.id} onClick={() => subscribe(b.id)}>
                   {busy === b.id ? t.opening : t.start(PLANS[offered.includes(plan) ? plan : "monthly"].name)}
                 </button>

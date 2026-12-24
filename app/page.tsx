@@ -36,6 +36,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   // Signed in but no business yet (or the setup was left halfway): continue the guided setup.
   // Except Perkly (a platform admin) opening a business from the control center to manage it.
   const managing = isPlatformAdmin(user, env) && typeof (await searchParams).business === "string";
-  if (!managing && (await getMemberships(getD1(), user.id)).length === 0) redirect("/start");
+  const memberships = managing ? [] : await getMemberships(getD1(), user.id);
+  if (!managing && memberships.length === 0) redirect("/start");
+  // A library's people work in My Library (its own address and screens).
+  if (!managing && memberships.every((m) => m.program === "library")) redirect("/library");
+  // A travel agency's people work in Perkly Travel (its own address and screens).
+  if (!managing && memberships.length > 0 && memberships.every((m) => m.program === "travel")) redirect("/travel");
+  // Classes and workshops work in Perkly Workshops.
+  if (!managing && memberships.length > 0 && memberships.every((m) => m.program === "workshops")) redirect("/workshops");
+  // Event organizers work in Evently.
+  if (!managing && memberships.length > 0 && memberships.every((m) => m.program === "evently")) redirect("/evently");
   return <Dashboard />;
 }

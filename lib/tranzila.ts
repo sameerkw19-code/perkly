@@ -54,7 +54,7 @@ export async function authHeaders(appKey: string, secret: string, now = Date.now
 }
 
 /** What the card page asks for: a new subscription on a plan, or a new card for the existing one. */
-export type CardState = { b: string; p: TzPlan; m: "new" | "update"; u: string; f: "billing" | "start"; t: number };
+export type CardState = { b: string; p: TzPlan; m: "new" | "update"; u: string; f: "billing" | "start"; t: number; /** Pay from today, no trial. */ n?: boolean };
 
 function b64url(s: string): string {
   return btoa(String.fromCharCode(...enc.encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

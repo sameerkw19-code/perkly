@@ -11,14 +11,18 @@ export const isKind = (v: unknown): v is Kind => typeof v === "string" && (KINDS
 export const KIND_ICON: Record<Kind, PresetIcon> = { cafe: "coffee", barber: "scissors", pizza: "pizza", icecream: "icecream", studio: "sparkle", bakery: "croissant", other: "star" };
 export const OTHER_THEME = { bg: "#2F2A4A", fg: "#FFFFFF", stamp: "#D9F493" };
 
-export function startDesign(kind: Kind, name: string, reward: string, lang: Lang): Design {
-  const th = kind === "other" ? OTHER_THEME : THEMES[kind];
+/** The look of a type of business (its colors), offered as a choice of colors in sign-up. */
+export const paletteOf = (kind: Kind) => (kind === "other" ? OTHER_THEME : THEMES[kind]);
+
+/** Options from sign-up: another type's colors (`palette`) and the stamp's icon. */
+export function startDesign(kind: Kind, name: string, reward: string, lang: Lang, opts: { palette?: Kind; icon?: PresetIcon } = {}): Design {
+  const th = paletteOf(opts.palette ?? kind);
   const base = defaultDesign({ name: name || "Perkly", reward: reward || "-", color: th.bg }, lang);
   const light = onColor(th.bg) !== "#FFFFFF";
   return {
     ...base,
     colors: { bg: th.bg, fg: th.fg, stamp: th.stamp },
-    stamp: { icon: KIND_ICON[kind], image: null },
+    stamp: { icon: opts.icon ?? KIND_ICON[kind], image: null },
     look: { ...defaultLook(th.bg), bg2: light ? darken(th.bg, 0.1) : darken(th.bg, 0.32) },
   };
 }

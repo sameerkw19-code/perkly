@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { commitConfigured } from "../../lib/server/polar";
 // Public marketing page (Hebrew at "/", Arabic at "/ar"). Copy lives in content.ts.
 import "./landing.css";
+import "./home-theme.css";
 import { ProductsCarousel } from "./products-carousel";
 import { COPY, copyFor, hrefs, waLink, WHATSAPP_DISPLAY, type Lang } from "./content";
 import type { Currency } from "../../lib/pricing";
@@ -15,14 +16,22 @@ import SiteAnalytics from "../../components/site-analytics";
 const STEP_ICONS = ["palette", "qr", "stamp"];
 const FIT_ICONS: Record<string, string> = { cafe: "coffee", barber: "scissors", pizza: "pizza" };
 const JOURNEY_ICONS = ["qr", "smartphone", "stamp", "gift"];
+const START_ICONS = ["message", "ticket", "palette", "qr"];
 
 function Check() {
   return <Icon name="check" size={18} stroke={2.6} className="lp-check" />;
 }
 
-function HeroScene({ lang }: { lang: Lang }) {
+/** An amount in the visitor's currency, for the pictures (shekels in Israel, dollars abroad). */
+function money(n: number, currency: Currency) {
+  return currency === "ILS" ? `${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0 })} ₪` : `$${n}`;
+}
+
+function HeroScene({ lang, currency, price }: { lang: Lang; currency: Currency; price?: { value: string; per: string; lead: string } }) {
   const c = COPY[lang];
-  const [cafe, barber, , icecream] = c.examples.list;
+  const w = c.hero.wallet;
+  const [cafe, barber] = c.examples.list;
+  const ils = currency === "ILS";
   return (
     <div className="lp-hero-visual" role="img" aria-label={c.hero.sceneLabel}>
       <TiltStage className="lp-scene">
@@ -31,25 +40,46 @@ function HeroScene({ lang }: { lang: Lang }) {
           <div className="lp-float lp-back lp-back-1">
             <ExampleCard k="barber" lang={lang} name={barber.name} rewardLine={c.examples.rewardLine(barber.target, barber.reward)} target={barber.target} filled={barber.filled} size="sm" showName={false} />
           </div>
-          <div className="lp-float lp-back lp-back-2">
-            <ExampleCard k="icecream" lang={lang} name={icecream.name} rewardLine={c.examples.rewardLine(icecream.target, icecream.reward)} target={icecream.target} filled={icecream.filled} size="sm" showName={false} />
-          </div>
+          {/* The phone's wallet: other passes stacked at the top, RAZI's balance card open in front. */}
           <div className="lp-phone">
-            <div className="lp-phone-screen">
-              <div className="lp-phone-bar">
-                <span>{c.hero.myCard}</span>
-                <span dir="ltr">perkly.shop</span>
+            <div className="lp-phone-screen lp-wallet">
+              <div className="lp-wl-head"><b>{w.title}</b><span>+</span></div>
+              <div className="lp-wl-stack">
+                <div className="lp-wl-strip lp-wl-strip-cafe"><b>{cafe.name}</b><span className="lp-num">{w.stamps}</span></div>
+                <div className="lp-wl-strip lp-wl-strip-gift"><b>{w.gift}</b><span className="lp-num" dir="ltr">{money(ils ? 200 : 50, currency)}</span></div>
+                <div className="lp-wl-pass">
+                  <div className="lp-wl-row">
+                    <span className="lp-wl-brand"><i>R</i><b dir="ltr">RAZI</b></span>
+                    <span className="lp-wl-field lp-wl-end"><small>{w.member}</small><b>{w.memberName}</b></span>
+                  </div>
+                  <div className="lp-wl-primary"><small>{w.balance}</small><b className="lp-num" dir="ltr">{money(ils ? 248.5 : 64.5, currency)}</b></div>
+                  <div className="lp-wl-row lp-wl-sub"><span>{w.back}</span></div>
+                  <div className="lp-wl-code"><QrArt size={78} /><span>{w.scan}</span></div>
+                </div>
               </div>
-              <ExampleCard k="cafe" lang={lang} name={cafe.name} rewardLine={c.examples.rewardLine(cafe.target, cafe.reward)} target={cafe.target} filled={cafe.filled} size="sm" />
-              <div className="lp-phone-qr">
-                <QrArt size={92} />
-                <span>{c.hero.qrCaption}</span>
-              </div>
+            </div>
+          </div>
+          {/* A gift card, as given to someone, in front of the phone. */}
+          <div className="lp-front-gift">
+            <div className="lp-giftcard">
+              <span className="lp-gc-ribbon-v" /><span className="lp-gc-ribbon-h" />
+              <span className="lp-gc-bow"><i /><i /></span>
+              <div className="lp-gc-top"><b dir="ltr">RAZI</b><span dir="ltr">GIFT CARD</span></div>
+              <div className="lp-gc-amount lp-num" dir="ltr">{money(ils ? 200 : 50, currency)}</div>
+              <div className="lp-gc-foot"><span>{w.giftTo}</span><span>{w.giftFrom}</span></div>
             </div>
           </div>
           <div className="lp-floor-shadow" />
         </div>
       </TiltStage>
+      {/* The price, on the picture too (decorative: the same price is written out in the text beside it). */}
+      {price && (
+        <span className="lp-price-sticker" aria-hidden="true">
+          <small>{price.lead}</small>
+          <b>{price.value}</b>
+          <small>{price.per}</small>
+        </span>
+      )}
     </div>
   );
 }
@@ -134,8 +164,10 @@ function DashboardMock({ lang }: { lang: Lang }) {
 export default function Landing({ lang, currency = "ILS" }: { lang: Lang; currency?: Currency }) {
   const c = copyFor(lang, currency);
   const h = hrefs(lang);
+  // The one-year commitment (99 a month in Israel) is the price shown large, where it is sold.
+  const commit = commitConfigured(env, currency);
   return (
-    <div className="lp" lang={lang} dir={c.dir}>
+    <div className="lp lp-home" lang={lang} dir={c.dir}>
       <SiteAnalytics />
       <a href="#main" className="lp-skip">{c.nav.skip}</a>
       <SiteNav lang={lang} />
@@ -146,20 +178,53 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
           <div className="lp-wrap lp-hero-grid">
             <div className="lp-hero-text">
               <span className="lp-chip">{c.hero.badge}</span>
-              <h1 id="hero-title" className="lp-h1">{c.hero.title}</h1>
+              <h1 id="hero-title" className="lp-h1">
+                {c.hero.title.endsWith(c.hero.titleAccent)
+                  ? <>{c.hero.title.slice(0, -c.hero.titleAccent.length)}<span className="lp-h1-accent">{c.hero.titleAccent}</span></>
+                  : c.hero.title}
+              </h1>
               <p className="lp-lead">{c.hero.text}</p>
               <div className="lp-hero-ctas">
                 <a href={h.signup} className="lp-btn lp-btn-primary lp-btn-lg">{c.hero.cta}<Icon name={c.dir === "rtl" ? "arrowLeft" : "arrowRight"} size={20} stroke={2.4} /></a>
-                <a href="#demo" className="lp-btn lp-btn-ghost lp-btn-lg">{c.hero.demo}</a>
+                <a href="#how" className="lp-btn lp-btn-ghost lp-btn-lg">{c.hero.demo}</a>
               </div>
-              <p className="lp-hero-price"><strong>{c.hero.price}</strong><span aria-hidden="true">·</span><span>{c.hero.priceNote}</span></p>
+              {commit ? (
+                <div className="lp-hero-bigprice">
+                  <p className="lp-bigprice-row"><strong className="lp-num">{c.hero.bigPrice}</strong><span><b>{c.hero.bigPer}</b>{c.hero.bigNote}</span></p>
+                  <p className="lp-hero-price"><span>{c.hero.orMonthly}</span><span aria-hidden="true">·</span><span>{c.hero.priceNote}</span></p>
+                </div>
+              ) : (
+                <p className="lp-hero-price"><strong>{c.hero.price}</strong><span aria-hidden="true">·</span><span>{c.hero.priceNote}</span></p>
+              )}
               <ul className="lp-hero-points">
                 {c.hero.points.map((p) => (
                   <li key={p}><Check />{p}</li>
                 ))}
               </ul>
             </div>
-            <HeroScene lang={lang} />
+            <HeroScene lang={lang} currency={currency} price={commit ? { value: c.hero.bigPrice, per: c.hero.stickerPer, lead: c.hero.sticker } : undefined} />
+          </div>
+        </section>
+
+        {/* How to start: the four steps of sign-up, one row on wide screens and one column on a phone */}
+        <section id="start" className="lp-section lp-section-tight" aria-labelledby="start-title">
+          <div className="lp-wrap">
+            <span className="lp-eyebrow">{c.start.eyebrow}</span>
+            <h2 id="start-title" className="lp-h2">{c.start.title}</h2>
+            <ol className="lp-journey lp-startsteps">
+              {c.start.steps.map((j, i) => (
+                <li key={j.title}>
+                  <span className="lp-journey-num" aria-hidden="true">{i + 1}</span>
+                  <span className="lp-step-icon" aria-hidden="true"><Icon name={START_ICONS[i]} size={22} /></span>
+                  <strong>{j.title}</strong>
+                  <span>{j.text}</span>
+                </li>
+              ))}
+            </ol>
+            <div className="lp-start-cta">
+              <a href={h.signup} className="lp-btn lp-btn-primary lp-btn-lg">{c.start.cta}<Icon name={c.dir === "rtl" ? "arrowLeft" : "arrowRight"} size={20} stroke={2.4} /></a>
+              <a href={waLink(c.trust.waText)} className="lp-start-help" target="_blank" rel="noopener noreferrer"><Icon name="message" size={18} />{c.start.help}</a>
+            </div>
           </div>
         </section>
 
@@ -290,13 +355,13 @@ export default function Landing({ lang, currency = "ILS" }: { lang: Lang; curren
           <div className="lp-wrap">
             <span className="lp-eyebrow">{c.pricing.eyebrow}</span>
             <h2 id="pricing-title" className="lp-h2">{c.pricing.title}</h2>
-            <PricingPlans lang={lang} currency={currency} commit={commitConfigured(env, currency)}>
+            <PricingPlans lang={lang} currency={currency} commit={commit}>
               <article className="lp-price-card lp-price-kit" aria-labelledby="plan-kit">
                 <KitScene lang={lang} />
                 <div className="lp-kit-body">
                   <span className="lp-chip lp-chip-yellow lp-kit-tag">{c.pricing.kit.tag}</span>
-                  <span className="lp-chip lp-kit-included">{c.pricing.kit.included}</span>
                   <h3 id="plan-kit" className="lp-price-name">{c.pricing.kit.name}</h3>
+                  <p className="lp-was-line"><span className="sr-only">{c.pricing.kit.wasLabel} </span><s>{c.pricing.kit.was}</s></p>
                   <p className="lp-price"><strong>{c.pricing.kit.price}</strong><span>{c.pricing.kit.per}</span></p>
                   <ul className="lp-list">
                     {c.pricing.kit.items.map((f) => (

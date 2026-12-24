@@ -3,9 +3,10 @@ import { OPERATOR, OPERATOR_LINE_EN } from "../legal/operator";
 
 // English translation of the Hebrew privacy policy, shown to visitors outside Israel. Keep it in sync with page.tsx
 // and with what the code actually does.
-export default function PrivacyEn() {
+/** `israel`: shown in Israel when English is picked (then with the language links and the Israeli prices). */
+export default function PrivacyEn({ israel = false }: { israel?: boolean }) {
   return (
-    <LegalPage lang="en" title="Privacy Policy" updated="November 18, 2026">
+    <LegalPage lang="en" path="/privacy" israel={israel} title="Privacy Policy" updated="December 10, 2026">
       <p>This policy explains what information Perkly ({OPERATOR_LINE_EN}) collects, why, where it is kept and what your rights are.</p>
 
       <h2>Who is responsible for the information</h2>
@@ -18,7 +19,7 @@ export default function PrivacyEn() {
       <ul>
         <li><strong>A business&apos;s customers:</strong> the name and phone the customer enters when joining, birthday (day and month only, no year, only if the business turned it on and the customer chose to fill it in), consent to receive updates from the business, the number of stamps and rewards, and the card&apos;s activity history.</li>
         <li><strong>Business owners and staff:</strong> name, email and password (stored with one-way hashing, so we cannot see it), role and branch, and actions taken (for example who added a stamp and when). The business details and card settings.</li>
-        <li><strong>Contact form messages:</strong> the details given in the form (business name, contact person, phone, and email if given).</li>
+        <li><strong>Contact form messages and the start of sign-up:</strong> the details given (business name, contact person, phone, and email if given). At sign-up the name, phone and business name are saved from the first step, so we can help even someone who didn&apos;t finish.</li>
         <li><strong>Payments:</strong> subscription payments are handled by Polar, the official seller (Merchant of Record). Card details go to Polar only and never reach us. We keep only the subscription status.</li>
         <li><strong>Technical information:</strong> the IP address is used to limit repeated attempts (protection against password guessing). Server logs are kept for a short time for operations.</li>
       </ul>
@@ -29,7 +30,7 @@ export default function PrivacyEn() {
         <li>So the business owner sees only the customers and activity of their own business, and can give a birthday reward if they turned that on.</li>
         <li>To bill the business for the subscription and to give support.</li>
         <li>Security and preventing misuse.</li>
-        <li>To reply to people who contacted us.</li>
+        <li>To reply to people who contacted us or started signing up.</li>
       </ul>
       <p>We do not sell information and do not use it for advertising.</p>
 

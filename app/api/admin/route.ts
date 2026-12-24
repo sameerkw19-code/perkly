@@ -1,4 +1,5 @@
 import { passProgram } from "../../../lib/server/balance-pass";
+import { cleanLibraryCode } from "../../../lib/library-contract";
 import { env } from "cloudflare:workers";
 import { getD1 } from "../../../db";
 import { getUser, isPlatformAdmin } from "../../../lib/server/auth";
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
 
   const businessId = str(body.business, 64);
   if (!businessId) return fail("bad_request", 400);
-  const business = await db.prepare("SELECT id, owner, name, archived FROM businesses WHERE id = ?").bind(businessId).first<{ id: string; owner: string; name: string; archived: string | null }>();
+  const business = await db.prepare("SELECT id, owner, name, archived, program, suite, lib_code FROM businesses WHERE id = ?").bind(businessId).first<{ id: string; owner: string; name: string; archived: string | null; program: string; suite: string | null; lib_code: string | null }>();
   if (!business) return fail("not_found", 404, "Business not found");
 
   const now = new Date();
@@ -196,6 +197,76 @@ export async function POST(request: Request) {
         log("owner_invite", `${email} until ${expires.slice(0, 10)}`),
       ]);
       const url = `${new URL(request.url).origin}/invite/${token}`;
+      // A travel agency: Perkly Travel's words, and where it signs in from now on.
+      if (business.program === "travel") {
+        const origin = new URL(request.url).origin;
+        const emailed = mailReady(env) && (await sendMail(env, simpleMail(
+          email,
+          `Perkly Travel: בחירת סיסמה ל${business.name}`,
+          [`הממשק של ${business.name} ב־Perkly Travel מוכן: נסיעות, נוסעים, כרטיסים בארנק, תזכורות והודעות.`, "לוחצים על הכפתור ובוחרים סיסמה. הקישור אישי, לשימוש אחד, ותקף 14 יום.",
+            `מעכשיו נכנסים בכתובת ${origin}/travel/login עם האימייל הזה והסיסמה שבחרתם.`],
+          [`${business.name}'s Perkly Travel is ready. Tap the button and choose a password (personal link, one use, 14 days).`, `Then sign in at ${origin}/travel/login with this email.`],
+          { text: "בחירת סיסמה", href: url },
+        )));
+        return json({ ok: true, url, expires, emailed });
+      }
+      // Classes and workshops: Perkly Workshops' words, and where it signs in from now on.
+      if (business.program === "workshops") {
+        const origin = new URL(request.url).origin;
+        const emailed = mailReady(env) && (await sendMail(env, simpleMail(
+          email,
+          `Perkly Workshops: בחירת סיסמה ל${business.name}`,
+          [`הממשק של ${business.name} ב־Perkly Workshops מוכן: קבוצות, משתתפים, נוכחות, תשלומים, תזכורות והודעות.`, "לוחצים על הכפתור ובוחרים סיסמה. הקישור אישי, לשימוש אחד, ותקף 14 יום.",
+            `מעכשיו נכנסים בכתובת ${origin}/workshops/login עם האימייל הזה והסיסמה שבחרתם.`],
+          [`${business.name}'s Perkly Workshops is ready. Tap the button and choose a password (personal link, one use, 14 days).`, `Then sign in at ${origin}/workshops/login with this email.`],
+          { text: "בחירת סיסמה", href: url },
+        )));
+        return json({ ok: true, url, expires, emailed });
+      }
+      // An event organizer: Evently's words, and where it signs in from now on.
+      if (business.program === "evently") {
+        const origin = new URL(request.url).origin;
+        const emailed = mailReady(env) && (await sendMail(env, simpleMail(
+          email,
+          `Evently: בחירת סיסמה ל${business.name}`,
+          [`הממשק של ${business.name} ב־Evently מוכן: אירועים, מפת אולם ומקומות, דף מכירה, הזמנות, כרטיסים בארנק וסריקה בכניסה.`, "לוחצים על הכפתור ובוחרים סיסמה. הקישור אישי, לשימוש אחד, ותקף 14 יום.",
+            `מעכשיו נכנסים בכתובת ${origin}/evently/login עם האימייל הזה והסיסמה שבחרתם.`],
+          [`${business.name}'s Evently is ready. Tap the button and choose a password (personal link, one use, 14 days).`, `Then sign in at ${origin}/evently/login with this email.`],
+          { text: "בחירת סיסמה", href: url },
+        )));
+        return json({ ok: true, url, expires, emailed });
+      }
+      // Perkly Clinic and Perkly Vet: their words, and where they sign in from now on.
+      if (business.suite === "clinic" || business.suite === "vet") {
+        const origin = new URL(request.url).origin;
+        const product = business.suite === "vet" ? "Perkly Vet" : "Perkly Clinic";
+        const what = business.suite === "vet"
+          ? "תיק החיות עם החיסונים והטיפולים, תזכורות לפני המועד ואחריו, זימון תורים אונליין וכרטיס בארנק לכל לקוח"
+          : "יומן התורים, זימון תורים אונליין, כרטיס בארנק לכל מטופל עם תזכורות, ובקשת ביקורת אחרי ביקור";
+        const emailed = mailReady(env) && (await sendMail(env, simpleMail(
+          email,
+          `${product}: בחירת סיסמה ל${business.name}`,
+          [`הממשק של ${business.name} ב־${product} מוכן: ${what}.`, "לוחצים על הכפתור ובוחרים סיסמה. הקישור אישי, לשימוש אחד, ותקף 14 יום.",
+            `מעכשיו נכנסים בכתובת ${origin}/${business.suite}/login עם האימייל הזה והסיסמה שבחרתם.`],
+          [`${business.name}'s ${product} is ready. Tap the button and choose a password (personal link, one use, 14 days).`, `Then sign in at ${origin}/${business.suite}/login with this email.`],
+          { text: "בחירת סיסמה", href: url },
+        )));
+        return json({ ok: true, url, expires, emailed });
+      }
+      // A library: My Library's words, and how it signs in from now on (its email, or its library code).
+      if (business.program === "library") {
+        const origin = new URL(request.url).origin;
+        const emailed = mailReady(env) && (await sendMail(env, simpleMail(
+          email,
+          `הספרייה שלי: בחירת סיסמה ל${business.name}`,
+          [`הממשק "הספרייה שלי" של ${business.name} מוכן.`, "לוחצים על הכפתור ובוחרים סיסמה. הקישור אישי, לשימוש אחד, ותקף 14 יום.",
+            `מעכשיו נכנסים בכתובת ${origin}/library/login עם האימייל הזה${business.lib_code ? ` או עם קוד הספרייה ${business.lib_code}` : ""}, והסיסמה שבחרתם.`],
+          [`${business.name}'s My Library is ready. Tap the button and choose a password (personal link, one use, 14 days).`,
+            `Then sign in at ${origin}/library/login with this email${business.lib_code ? ` or the library code ${business.lib_code}` : ""} and your password.`],
+          { text: "בחירת סיסמה", href: url },
+        )));
+        return json({ ok: true, url, expires, emailed });
+      }
       const emailed = mailReady(env) && (await sendMail(env, simpleMail(
         email,
         `${business.name} ב-Perkly: הכרטיס שלכם מוכן`,
@@ -332,6 +403,43 @@ export async function POST(request: Request) {
       await db.batch([log("kit_sent", null)]);
       return json({ ok: true });
     }
+    case "lib_contract": {
+      // A library's contract (it pays outside the site): its last day, and whether access continues or freezes after it.
+      const program = await db.prepare("SELECT program FROM businesses WHERE id = ?").bind(businessId).first<{ program: string }>();
+      if (program?.program !== "library") return fail("wrong_program", 409, "Only for a library");
+      const until = body.until === null || body.until === "" ? null : typeof body.until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.until) && !Number.isNaN(Date.parse(body.until)) ? body.until : undefined;
+      if (until === undefined) return fail("bad_details", 400, "Invalid date");
+      const after = body.after === "continue" ? "continue" : "freeze";
+      await db.batch([
+        db.prepare("UPDATE businesses SET lib_until = ?, lib_after = ?, lib_alerted = CASE WHEN lib_until IS ? THEN lib_alerted ELSE NULL END WHERE id = ?")
+          .bind(until, after, until, businessId),
+        log("lib_contract", `${until ?? "no date"} · after: ${after}`),
+      ]);
+      return json({ ok: true, until, after });
+    }
+    case "lib_code": {
+      // The library's code for signing in (for example its postal code). Empty clears it.
+      if (business.program !== "library") return fail("wrong_program", 409, "Only for a library");
+      const code = body.code === "" || body.code === null ? null : cleanLibraryCode(body.code) || undefined;
+      if (code === undefined) return fail("bad_details", 400, "Invalid code");
+      if (code) {
+        const taken = await db.prepare("SELECT id FROM businesses WHERE lib_code = ? AND id != ?").bind(code, businessId).first();
+        if (taken) return fail("lib_code_taken", 409, "Another library has this code");
+      }
+      await db.batch([db.prepare("UPDATE businesses SET lib_code = ? WHERE id = ?").bind(code, businessId), log("lib_code", code ?? "cleared")]);
+      return json({ ok: true, code });
+    }
+    case "lib_freeze": {
+      // Freezes a library now (or opens it again). Its readers keep their cards; nothing new goes out.
+      const program = await db.prepare("SELECT program FROM businesses WHERE id = ?").bind(businessId).first<{ program: string }>();
+      if (program?.program !== "library") return fail("wrong_program", 409, "Only for a library");
+      const on = body.on === true;
+      await db.batch([
+        db.prepare("UPDATE businesses SET lib_frozen = ? WHERE id = ?").bind(on ? nowIso : null, businessId),
+        log("lib_freeze", on ? "frozen" : "open"),
+      ]);
+      return json({ ok: true, frozen: on });
+    }
     case "suspend": {
       const reason = str(body.reason, 200);
       if (!reason) return fail("reason_required", 400, "A reason is required");
@@ -452,6 +560,8 @@ export async function POST(request: Request) {
         db.prepare("DELETE FROM rewards WHERE business = ?").bind(businessId),
         db.prepare("DELETE FROM events WHERE business = ?").bind(businessId),
         db.prepare("DELETE FROM special_days WHERE business = ?").bind(businessId),
+        db.prepare("DELETE FROM member_photos WHERE business = ?").bind(businessId),
+        db.prepare("DELETE FROM entry_members WHERE business = ?").bind(businessId),
         db.prepare("DELETE FROM customers WHERE business = ?").bind(businessId),
         log("reset_data", `${before?.customers ?? 0} customers, ${before?.events ?? 0} stamp/reward events deleted`),
       ]);

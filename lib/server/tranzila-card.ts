@@ -52,7 +52,7 @@ export async function acceptCard(env: TranzilaEnv, f: Record<string, string>, no
     .bind(state.b)
     .first<{ comp_until: string | null; external_subscription: string | null }>();
   if (!b) return { state, result: "invalid" };
-  const days = trialDaysFor(!b.external_subscription, b.comp_until, TRIAL_DAYS, now.getTime());
+  const days = state.n ? 0 : trialDaysFor(!b.external_subscription, b.comp_until, TRIAL_DAYS, now.getTime());
   const firstCharge = new Date(now.getTime() + days * 86_400_000).toISOString();
   const result = await saveCard(db, {
     business: state.b, plan: state.p, mode: state.m, token: f.TranzilaTK, exp, last4: (f.ccno || order.last4 || "").slice(-4) || null,

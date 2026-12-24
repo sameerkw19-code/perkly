@@ -4,6 +4,9 @@
 // Everything goes through the wallet_outbox table, a few messages per run, so one run stays
 // well inside the Worker's limits and a failed message is simply tried again later.
 
+import { expireHolds } from "./library-holds";
+import { eventReminders } from "./events";
+import { sendLibraryContractAlerts } from "./library-contract-mail";
 import { runTranzila } from "./tranzila-run";
 import { passProgram } from "./balance-pass";
 import { sendLoanReminders } from "./loan-reminders";
@@ -211,10 +214,10 @@ export async function queueBirthdays(db: D1Database, today: { md: string; year: 
 }
 
 type OutboxRow = {
-  id: string; business: string; customer: string; kind: "welcome" | "birthday" | "special" | "sync" | "missyou" | "appt"; campaign: string | null; attempts: number; origin: string | null;
+  id: string; business: string; customer: string; kind: "welcome" | "birthday" | "special" | "sync" | "missyou" | "appt" | "lib" | "gift"; campaign: string | null; attempts: number; origin: string | null;
   name: string; stamps: number; target: number; scan_code: string; google_wallet: string | null; archived: string | null;
-  b_name: string; b_reward: string; b_color: string; reward_mode: string; b_archived: string | null; suspended: string | null;
-  special_text: string | null; special_canceled: string | null; appt_msg: string | null;
+  b_name: string; b_reward: string; b_color: string; b_program: string; reward_mode: string; b_archived: string | null; suspended: string | null;
+  special_text: string | null; special_canceled: string | null; appt_msg: string | null; lib_msg: string | null; gift_msg: string | null;
 };
 
 /** Sends due outbox messages, oldest first. Returns how many were handled. */
@@ -222,8 +225,8 @@ export async function drainOutbox(db: D1Database, config: WalletConfig, nowIso: 
   const due = await db
     .prepare(
       `SELECT o.id, o.business, o.customer, o.kind, o.campaign, o.attempts, o.origin,
-         c.name, c.stamps, c.target, c.scan_code, c.google_wallet, c.archived, c.appt_msg,
-         b.name AS b_name, b.reward AS b_reward, b.color AS b_color, b.reward_mode, b.archived AS b_archived, b.suspended,
+         c.name, c.stamps, c.target, c.scan_code, c.google_wallet, c.archived, c.appt_msg, c.lib_msg, c.gift_msg,
+         b.name AS b_name, b.reward AS b_reward, b.color AS b_color, b.program AS b_program, b.reward_mode, b.archived AS b_archived, b.suspended,
          s.text AS special_text, s.canceled AS special_canceled
        FROM wallet_outbox o JOIN customers c ON c.id = o.customer JOIN businesses b ON b.id = o.business
        LEFT JOIN special_days s ON s.id = o.campaign
@@ -282,10 +285,14 @@ export async function drainOutbox(db: D1Database, config: WalletConfig, nowIso: 
     const notice: StampNotice =
       // An appointment reminder: its text was written when it was due (the business, the day and the time).
       o.kind === "appt" ? { kind: "special", name: o.name, text: o.appt_msg ?? "" }
+      // The library: a reserved book is back (the message was written when it came back).
+      : o.kind === "lib" ? { kind: "special", name: o.name, text: o.lib_msg ?? "" }
+      // A gift from the owner: its message was written when it was given.
+      : o.kind === "gift" ? { kind: "special", name: o.name, text: o.gift_msg ?? "" }
       : o.kind === "special" ? { kind: "special", name: o.name, text: o.special_text ?? "" }
       : o.kind === "birthday" ? { kind: "birthday", name: o.name, gift: design.birthdayGift }
-      : o.kind === "missyou" ? { kind: "missyou", name: o.name }
-      : { kind: "welcome", name: o.name };
+      : o.kind === "missyou" ? { kind: "missyou", name: o.name, program: o.b_program }
+      : { kind: "welcome", name: o.name, program: o.b_program };
     // Turned off after it was queued (or a special day with no text): nothing to send.
     if (!noticeOn(design, notice.kind) || (notice.kind === "special" && !notice.text.trim())) { await finish(o.id, "off"); continue; }
     const look = await passLook(db, business, "", { stamps: o.stamps, target: o.target, notice });
@@ -358,9 +365,36 @@ export async function runScheduled(db: D1Database, env: Env, now = new Date()): 
   await switchNearTexts(db, today.hour, nowIso);
   await sendApptReminders(db, nowIso).catch((e) => console.error("appointment reminders failed:", e));
   await sendLoanReminders(db, nowIso).catch((e) => console.error("library reminders failed:", e));
+  await expireHolds(db, now).catch((e) => console.error("library holds failed:", e));
+  await eventReminders(db, now).catch((e) => console.error("event reminders failed:", e));
   await sendDueReminders(db, nowIso).catch((e) => console.error("dated reminders failed:", e));
   await sendVetReminders(db, nowIso).catch((e) => console.error("vet reminders failed:", e));
+  // Perkly Clinic and Perkly Vet: reminders after a missed vaccine or treatment, and review requests after visits.
+  await import("./clinic").then(async (c) => {
+    await c.sendVetRecalls(db, nowIso);
+    await c.sendReviewRequests(db, nowIso);
+  }).catch((e) => console.error("clinic messages failed:", e));
+  // Perkly Workshops: the reminders before sessions whose time came, and open-ended groups' next weeks of sessions.
+  await import("./workshops").then(async (w) => {
+    await w.runWsReminders(db, env as unknown as MailEnv, now);
+    await w.extendSchedules(db, now);
+  }).catch((e) => console.error("workshops reminders failed:", e));
+  // Evently: reservations whose time to pay ran out are released (their seats go back on sale).
+  await import("./evently").then((v) => v.runEventlyJobs(db, now)).catch((e) => console.error("evently holds failed:", e));
+  // Perkly Travel: the agencies' reminders whose time came, and trip PDFs 30 days after the trip.
+  await import("./travel").then(async (t) => {
+    await t.runTravelReminders(db, env as unknown as MailEnv, now);
+    await t.purgeTravelFiles(db, now);
+  }).catch((e) => console.error("travel reminders failed:", e));
+  // Perkly Travel client files: flights whose time to look again came (live flight data, telling travelers of changes),
+  // and passport photos whose time came.
+  await import("./travel-crm").then(async (t) => {
+    const crmEnv = env as unknown as import("./travel-crm").CrmEnv & { PUBLIC_ORIGIN?: string };
+    await t.runFlightChecks(db, crmEnv, crmEnv.PUBLIC_ORIGIN || "https://perkly.shop", now);
+    await t.purgePassportPhotos(db, now);
+  }).catch((e) => console.error("travel flights failed:", e));
   await drainWhatsApp(db, waConfig(env as unknown as Record<string, string | undefined>), nowIso).catch((e) => console.error("whatsapp failed:", e));
+  await sendLibraryContractAlerts(db, env as unknown as Parameters<typeof sendLibraryContractAlerts>[1], now).catch((e) => console.error("library contract alerts failed:", e));
   await sendMonthlyReports(db, env as unknown as MailEnv & { REPORT_EMAILS?: string; PUBLIC_ORIGIN?: string }, now).catch((e) => console.error("monthly report failed:", e));
   const config = walletConfig(env);
   if (!config) return;

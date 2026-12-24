@@ -81,7 +81,7 @@ export function formatAppt(iso: string, lang: string, withDay = true): string {
   const day = withDay ? new Intl.DateTimeFormat(locale, { timeZone: TZ, weekday: "short" }).format(d) : "";
   const date = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "numeric", month: "numeric" }).format(d).replace("/", ".");
   const time = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-  return `${day ? day + ", " : ""}${date} · ${time}`;
+  return `${day ? day + (l === "ar" ? "، " : ", ") : ""}${date} · ${time}`;
 }
 
 export function formatTime(iso: string): string {

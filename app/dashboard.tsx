@@ -1,4 +1,5 @@
 "use client";
+import { hasRealEmail, shownEmail, STAFF_LINK_SIZES } from "../lib/workers";
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { LINK_LABEL_MAX, SOCIAL_KEYS, SOCIAL_LABEL, normalizeSocial, socialDisplay, type Social } from "../lib/social";
 import { SocialIcon } from "../lib/social-icon";
@@ -6,20 +7,27 @@ import { fillNearText, NEAR_TAG_NAMES, nearPhase, type NearTag } from "../lib/ne
 import { israelNow } from "../lib/birthday";
 import { formatAppt, formatTime, israelTime } from "../lib/appointment";
 import { ClinicCalendar, minutesLabel } from "../components/clinic-calendar";
-import { LibraryDesk, LibraryStation } from "../components/library";
+import { BooksPanel, LibraryDesk, LibraryStation, LoanSettings, LoansOut, ReadersPanel } from "../components/library";
+import { HoldsPanel, LibraryHome, LibraryReports, QuickReturn, StockPanel } from "../components/my-library";
+import { LibraryBrand } from "../components/library-brand";
+import { GiftPanel } from "../components/gift-panel";
 import { BookingDesk } from "../components/booking-desk";
 import { VetDesk, VetFile } from "../components/vet";
+import { ClinicCare } from "../components/clinic-care";
 import { SimpleSettingsPanel, SimpleStation } from "../components/simple-station";
+import { EventsPanel } from "../components/events-panel";
 import { isSimple, simpleFace, type SimpleProgram } from "../lib/programs";
-import type { Loan } from "../lib/library";
+import { ageOn, ilDay, israelDate as israelDay, type Loan } from "../lib/library";
 import { parseServices } from "../lib/calendar";
 import {
   Activity, AlertTriangle, Trash2, Cake, Check, Copy, CreditCard, Download, Gift, LayoutDashboard, Link2, LogOut, Minus, Plus, QrCode,
   ChevronRight, History, Palette, RefreshCw, RotateCcw, ScanLine, Search, Settings, Share2, Store, UserPlus, Users, UserRound, X,
-  Phone, MapPin, Megaphone, BarChart3, CalendarDays, CalendarCheck, BookOpen, PawPrint, Clock,
-  type LucideIcon,
+  Phone, MapPin, Megaphone, BarChart3, CalendarDays, CalendarCheck, BookOpen, PawPrint, Clock, ListOrdered, Undo2, Library, Bookmark, ClipboardCheck, Settings2,
+  MoreHorizontal, type LucideIcon,
+  PartyPopper,
+  MessageSquareHeart,
 } from "lucide-react";
-import type { Design } from "../lib/design";
+import { arabicProgram, type Design } from "../lib/design";
 import { averageReward, earnFor, formatMoney, parseAmount, pctLabel } from "../lib/cashback.ts";
 import { CardEditor, type Editor as EditorData } from "../components/card-editor";
 import jsQR from "jsqr";
@@ -36,12 +44,15 @@ import { AWAY_DAYS, daysSince, isAway, STAMPS_AT_ONCE } from "../lib/visits";
 import { OPEN_DEFAULT, parseOpenHours, type OpenHours } from "../lib/open-hours";
 import { weekChange } from "../lib/weekly";
 import { Brand } from "../components/brand";
+import { programFields } from "../lib/program-fields";
 
 type Role = "owner" | "staff";
 type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust?: number; reward_mode?: "bank" | "block"; reward_expiry_days?: number; birthdays?: number; social?: Social; program?: "stamps" | "cashback" | "average" | "appointments" | "library" | SimpleProgram; cashback_bp?: number; cashback_min?: number; currency?: string; avg_cap?: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: "none" | "stamps" | "points" | "cashback"; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number;
-  pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; booking_on?: number; booking_key?: string | null; vet_on?: number };
+  pass_size?: number; pass_days?: number; club_pct?: number; service_months?: number; coupon_until?: string | null; booking_on?: number; booking_key?: string | null; vet_on?: number; gift_text?: string | null;
+  /** Perkly Clinic or Perkly Vet (null: neither). */
+  suite?: string | null };
 type CardState = { id: string; name: string; stamps: number; target: number; rewardReady: boolean; rewards?: number; nextExpiry?: string | null; phone?: string; balance?: number; roundTotal?: number; rewardValue?: number | null; apptAt?: string | null; loans?: Loan[];
-  passLeft?: number; passUntil?: string | null; dueDate?: string | null; dueLabel?: string | null; couponUsed?: string | null; monthCount?: number };
+  passLeft?: number; passUntil?: string | null; dueDate?: string | null; dueLabel?: string | null; couponUsed?: string | null; monthCount?: number; lastName?: string | null; birthDate?: string | null };
 type Data = {
   me: { name: string; email: string };
   /** Perkly (a platform admin): manages the card, settings and team of any business. */
@@ -51,7 +62,7 @@ type Data = {
   /** Whether the signed-in user is a member of the open business (false when Perkly opened it from the control center). */
   ownsBusiness?: boolean;
   breakdown?: { staff: BreakdownRow[]; branches: BreakdownRow[] };
-  access?: { ok: true; free?: { limit: number; used: number } } | { ok: false; code: "business_suspended" | "subscription_required" };
+  access?: { ok: true; free?: { limit: number; used: number }; library?: { until: string | null; endsSoon: boolean; overdue: boolean } } | { ok: false; code: "business_suspended" | "subscription_required" | "library_frozen" | "library_ended" };
   setup?: { until: string } | null;
   birthdays?: { id: string; name: string; date: string; inDays: number; greeted?: boolean }[];
   /** Birthday greetings: none, automatic, or sent by the staff from today's list. */
@@ -95,7 +106,7 @@ type EventRow = {
   firstCreated?: string;
 };
 type TeamRow = { id: string; name: string; email: string; role: Role; created: string; revoked: string | null; branch: string | null; brought: number };
-type InviteRow = { id: string; label: string | null; role: Role; created: string; expires: string; branch: string | null };
+type InviteRow = { id: string; label: string | null; role: Role; created: string; expires: string; branch: string | null; max_uses?: number; uses?: number };
 /** The dashboard's translate function. */
 type T = (key: string, vars?: Record<string, string | number>) => string;
 /** A dashboard action: the reply's data, or null when it failed (the error is shown already). */
@@ -112,14 +123,20 @@ type Modal =
   | { type: "phone"; customer: CustomerRow | CardState }
   | { type: "greet"; customer: CustomerRow };
 
-export default function Dashboard() {
-  const { lang, setLang, t, dir } = useLang();
+/** `mode="library"`: My Library (/library), the library's own screens; the main dashboard otherwise. */
+export default function Dashboard({ mode }: { mode?: "library" } = {}) {
+  const libMode = mode === "library";
+  // The library's dashboard can also be in Arabic (the rest of the site is Hebrew and English for now).
+  const [extraLangs, setExtraLangs] = useState<SiteLang[]>([]);
+  const [preferLang, setPreferLang] = useState<SiteLang | null>(null);
+  const { lang, setLang, t, dir, langs } = useLang(extraLangs, preferLang);
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState("");
   const [businessId, setBusinessId] = useState<string | null>(null);
   const [days] = useState<string>("30");
   const [branchView, setBranchView] = useState<string>("");
-  const [view, setView] = useState("overview");
+  const [view, setView] = useState(libMode ? "lib_home" : "overview");
+  const [moreOpen, setMoreOpen] = useState(false);
   // "/#design" opens the card editor (link from the sign-up flow); the admin control center links to every screen.
   // Opened from the admin's build steps: a link back to them on every screen.
   const [fromAdmin, setFromAdmin] = useState(false);
@@ -127,7 +144,7 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the browser after hydration (the server can't see it)
     if (new URLSearchParams(window.location.search).get("from") === "admin") setFromAdmin(true);
     const h = window.location.hash.slice(1);
-    if (h === "design" || h === "settings" || h === "team" || h === "customers" || h === "station" || h === "calendar") setView(h);
+    if (h === "design" || h === "settings" || h === "team" || h === "customers" || h === "station" || h === "calendar" || (libMode && h.startsWith("lib_"))) setView(h);
   }, []);
   const [modal, setModal] = useState<Modal | null>(null);
   const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -195,7 +212,7 @@ export default function Dashboard() {
   useEffect(() => {
     const fromUrl = new URLSearchParams(window.location.search).get("business");
     let saved: string | null = null;
-    try { saved = localStorage.getItem("perkly-business"); } catch {}
+    try { saved = localStorage.getItem(libMode ? "perkly-library" : "perkly-business"); } catch {}
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the browser after hydration (the server can't see it)
     setBusinessId(fromUrl || saved || "");
   }, []);
@@ -207,15 +224,21 @@ export default function Dashboard() {
       if (businessId) params.set("business", businessId);
       params.set("days", days);
       if (branchView) params.set("branch", branchView);
+      if (libMode) params.set("mode", "library");
+      // Perkly opening a business from the control center (a workshops business opens here only that way).
+      if (new URLSearchParams(window.location.search).get("from") === "admin") params.set("from", "admin");
       const r = await fetch("/api/loyalty?" + params, { credentials: "same-origin" });
-      if (r.status === 401) { window.location.href = "/login"; return; }
+      if (r.status === 401) { window.location.href = libMode ? "/library/login" : "/login"; return; }
       if (!r.ok) throw new Error();
-      const next: Data = await r.json();
+      const next: Data & { redirect?: string } = await r.json();
+      // A library opens in My Library.
+      if (next.redirect) { window.location.replace(next.redirect); return; }
       setData(next);
       setLoadError("");
       if (next.business && next.business.id !== businessId) setBusinessId(next.business.id);
       // Staff: the station, or (clinics) the calendar when that's where they are.
-      if (next.role === "staff") setView((v) => ((v === "calendar" && next.business?.program === "appointments") || (v === "books" && next.business?.program === "library") || (v === "booking" && next.business?.booking_on) || (v === "pets" && next.business?.vet_on) ? v : "station"));
+      if (next.role === "staff" && libMode) setView((v) => (v === "lib_home" || v === "lib_reports" || v === "lib_settings" ? "station" : v));
+      else if (next.role === "staff") setView((v) => ((v === "calendar" && next.business?.program === "appointments") || (v === "books" && next.business?.program === "library") || (v === "booking" && next.business?.booking_on) || (v === "pets" && next.business?.vet_on) ? v : "station"));
     } catch {
       setLoadError(t("err_network"));
     }
@@ -258,7 +281,7 @@ export default function Dashboard() {
   }
 
   useEffect(() => {
-    if (businessId) try { localStorage.setItem("perkly-business", businessId); } catch {}
+    if (businessId) try { localStorage.setItem(libMode ? "perkly-library" : "perkly-business", businessId); } catch {}
   }, [businessId]);
 
   async function call(body: Record<string, unknown>) {
@@ -282,6 +305,15 @@ export default function Dashboard() {
 
   const role = data?.role;
   const b = data?.business;
+  // The library and the events club: their dashboard can also be in Arabic.
+  const libraryArabic = arabicProgram(b?.program);
+  const cardFirstLang = data?.design?.langs?.[0];
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the business picked
+    setExtraLangs(libraryArabic ? ["ar"] : []);
+    // An Arabic card (an events club in Arabic): its staff start in Arabic, until someone picks another language.
+    setPreferLang(cardFirstLang === "ar" ? "ar" : null);
+  }, [libraryArabic, cardFirstLang]);
   const isOwner = role === "owner";
   // Owners: reports, customers and the staff station. The card design, settings and team are managed by
   // Perkly (a platform admin), who sees those screens too.
@@ -290,14 +322,37 @@ export default function Dashboard() {
   const booking = !!b?.booking_on;
   const sideNav: [LucideIcon, string][] = [
     ...(booking ? [[CalendarCheck, "booking"]] as [LucideIcon, string][] : b?.program === "appointments" ? [[CalendarDays, "calendar"]] as [LucideIcon, string][] : b?.program === "library" ? [[BookOpen, "books"]] as [LucideIcon, string][] : []),
+    // The events card: the company's events and their bookings.
+    ...(b?.program === "events" ? [[PartyPopper, "events"]] as [LucideIcon, string][] : []),
     // The vet's pet file (switched on by Perkly): what's due soon, and each client's animals.
     ...(b?.vet_on ? [[PawPrint, "pets"]] as [LucideIcon, string][] : []),
   ];
   const nav: [LucideIcon, string][] = isOwner
-    ? [[LayoutDashboard, "overview"], ...sideNav, ...(booking && b?.program === "library" ? [[BookOpen, "books"]] as typeof sideNav : []), [Users, "customers"], [ScanLine, "station"],
+    ? [[LayoutDashboard, "overview"], ...sideNav, ...(booking && b?.program === "library" ? [[BookOpen, "books"]] as typeof sideNav : []),
+       // Perkly Clinic and Perkly Vet: the review request after a visit and the vet's reminders after a missed date.
+       ...(b?.suite || b?.vet_on ? [[MessageSquareHeart, "care"]] as typeof sideNav : []), [Users, "customers"], [ScanLine, "station"],
        ...(manage ? [[Palette, "design"], [Users, "team"], [Settings, "settings"]] as typeof nav : data?.canDesign ? [[Palette, "design"]] as typeof nav : [])]
     // Staff: the station, and for clinics the calendar (to book; the settings stay with the owner).
     : [[ScanLine, "station"], ...sideNav, ...(booking && b?.program === "library" ? [[BookOpen, "books"]] as typeof sideNav : [])];
+
+  // My Library: the library's own screens (the desk first for staff; Perkly's design, team and settings when managing).
+  const libNav: [LucideIcon, string][] = isOwner
+    ? [[LayoutDashboard, "lib_home"], [ScanLine, "station"], [Undo2, "lib_return"], [BookOpen, "lib_loans"], [Library, "lib_books"], [Users, "lib_readers"], [Bookmark, "lib_holds"],
+       [BarChart3, "lib_reports"], [ClipboardCheck, "lib_stock"], [Settings2, "lib_settings"],
+       ...(manage ? [[Palette, "design"], [UserPlus, "team"], [Settings, "settings"]] as [LucideIcon, string][] : data?.canDesign ? [[Palette, "design"]] as [LucideIcon, string][] : [])]
+    : [[ScanLine, "station"], [Undo2, "lib_return"], [BookOpen, "lib_loans"], [Library, "lib_books"], [Users, "lib_readers"], [Bookmark, "lib_holds"], [ClipboardCheck, "lib_stock"]];
+  const shownNav = libMode ? libNav : nav;
+  // My Library has many screens: on a phone the bottom bar shows the first few and "More" opens the rest.
+  const PHONE_NAV = 4;
+  const phoneMore = libMode && shownNav.length > PHONE_NAV + 1;
+  const extraOn = phoneMore && shownNav.slice(PHONE_NAV).some(([, key]) => key === view);
+  const openView = (key: string) => { setView(key); setQuery(""); setMoreOpen(false); load(); };
+  /** A screen's name: the desk is the library's lending desk in My Library. */
+  const viewName = (key: string) => (libMode && key === "station" ? t("lib_station") : t(key));
+  const openReaderCard = async (id: string) => {
+    const r = await call({ action: "reader_card", customer: id });
+    if (r?.card) { setStationPick(r.card as CardState); setView("station"); }
+  };
 
   // ---------- Loading / empty states ----------
   if (!data) {
@@ -316,7 +371,7 @@ export default function Dashboard() {
     return (
       <div className="center-page" dir={dir}>
         <div className="onboarding">
-          <div className="auth-top"><Brand /><LangSwitch lang={lang} setLang={setLang} /></div>
+          <div className="auth-top"><Brand /><LangSwitch lang={lang} setLang={setLang} langs={langs} /></div>
           <span className="welcome-icon"><Store size={38} /></span>
           <h2>{t("welcome")}</h2>
           <p>{t("welcomeHint")}</p>
@@ -356,24 +411,42 @@ export default function Dashboard() {
   }
 
   return (
-    <div className={"app" + (nav.length < 2 ? " single-view" : "") + (view === "station" ? " on-station" : "")} dir={dir}>
+    <div className={"app" + (shownNav.length < 2 ? " single-view" : "") + (view === "station" ? " on-station" : "") + (libMode ? " mylib" : "")} dir={dir}>
       <a className="skip-link" href="#main">{t("skipToContent")}</a>
       <aside className="sidebar">
-        <Brand />
+        {libMode ? <LibraryBrand t={t} /> : <Brand />}
         <div className="workspace">
           <span className="mini-logo" style={{ background: b.color, color: "white" }}>{b.name.charAt(0)}</span>
           <div><strong>{b.name}</strong><small>{isOwner ? t("roleOwner") : t("roleStaff")}</small></div>
         </div>
-        <nav style={{ "--nav-count": nav.length } as React.CSSProperties}>
-          {nav.map(([Icon, key]) => (
-            <button key={key} className={"nav-item" + (view === key ? " selected" : "")} onClick={() => { setView(key); setQuery(""); load(); }}>
-              <Icon size={18} /><span className="nav-long">{t(key)}</span><span className="nav-short">{t("navShort_" + key)}</span>{view === key && <span className="nav-dot" />}
+        <nav style={{ "--nav-count": phoneMore ? PHONE_NAV + 1 : shownNav.length } as React.CSSProperties}>
+          {shownNav.map(([Icon, key], i) => (
+            <button key={key} className={"nav-item" + (view === key ? " selected" : "") + (phoneMore && i >= PHONE_NAV ? " nav-extra" : "")} onClick={() => openView(key)}>
+              <Icon size={18} /><span className="nav-long">{viewName(key)}</span><span className="nav-short">{t((libMode ? "navShortLib_" : "navShort_") + key)}</span>{view === key && <span className="nav-dot" />}
             </button>
           ))}
+          {/* The phone's bottom bar has room for a few screens: the rest open from "More". */}
+          {phoneMore && (
+            <button type="button" className={"nav-item nav-more" + (moreOpen || extraOn ? " selected" : "")} aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+              <MoreHorizontal size={18} /><span className="nav-short">{t("navMore")}</span>
+            </button>
+          )}
         </nav>
+        {phoneMore && moreOpen && (
+          <>
+            <button type="button" className="nav-sheet-backdrop" aria-label={t("close")} onClick={() => setMoreOpen(false)} />
+            <div className="nav-sheet" role="dialog" aria-label={t("navMore")}>
+              {shownNav.slice(PHONE_NAV).map(([Icon, key]) => (
+                <button key={key} type="button" className={"nav-item" + (view === key ? " selected" : "")} onClick={() => openView(key)}>
+                  <Icon size={20} /><span>{viewName(key)}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <div className="side-bottom">
-          <div className="profile"><span>{data.me.name.charAt(0)}</span><div><strong>{data.me.name}</strong><small dir="ltr">{data.me.email}</small></div></div>
-          {isOwner && manage && <a className="text-btn" href={`/billing?b=${encodeURIComponent(b.id)}`}><CreditCard size={15} />{t("billingLink")}</a>}
+          <div className="profile"><span>{data.me.name.charAt(0)}</span><div><strong>{data.me.name}</strong><small dir="ltr">{shownEmail(data.me.email)}</small></div></div>
+          {isOwner && manage && !libMode && <a className="text-btn" href={`/billing?b=${encodeURIComponent(b.id)}`}><CreditCard size={15} />{t("billingLink")}</a>}
           <button className="text-btn" onClick={signOut}><LogOut size={15} />{t("signOut")}</button>
           <a className="text-btn" href="/account"><UserRound size={15} />{t("accountTitle")}</a>
         </div>
@@ -381,15 +454,20 @@ export default function Dashboard() {
 
       <div className="shell">
         <header className="topbar">
-          <div className="breadcrumb">{b.name}<span>/</span>{t(view)}</div>
+          <div className="breadcrumb">
+            {/* On a phone the bottom bar has no room for My Library's name: its mark sits here. */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- a small static mark */}
+            {libMode && <img className="mylib-top-mark" src="/library/mark.png" alt={t("myLibrary")} width={28} height={28} />}
+            {b.name}<span>/</span>{viewName(view)}
+          </div>
           <div className="top-actions">
             {data.memberships.length > 1 && (
               <select aria-label={t("choose")} value={b.id} onChange={(e) => { setBusinessId(e.target.value); setStationPick(null); }}>
                 {data.memberships.map((m) => <option key={m.business} value={m.business}>{m.businessName}</option>)}
               </select>
             )}
-            <LangSwitch lang={lang} setLang={setLang} />
-            {isOwner && <a className="icon-btn mobile-only" href="/billing" aria-label={t("billingLink")} title={t("billingLink")}><CreditCard size={16} /></a>}
+            <LangSwitch lang={lang} setLang={setLang} langs={langs} />
+            {isOwner && !libMode && <a className="icon-btn mobile-only" href="/billing" aria-label={t("billingLink")} title={t("billingLink")}><CreditCard size={16} /></a>}
             <button className="icon-btn mobile-only" aria-label={t("signOut")} title={t("signOut")} onClick={signOut}><LogOut size={16} /></button>
           </div>
         </header>
@@ -403,17 +481,17 @@ export default function Dashboard() {
         {data.access && !data.access.ok && (
           <div className="access-bar" role="alert">
             <AlertTriangle size={16} />
-            <span>{t(data.access.code === "business_suspended" ? "accessSuspended" : "accessNoSub")}</span>
+            <span>{t(data.access.code === "business_suspended" ? "accessSuspended" : data.access.code === "library_frozen" ? "libAccessFrozen" : data.access.code === "library_ended" ? "libAccessEnded" : "accessNoSub")}</span>
             {isOwner && data.access.code === "subscription_required" && <a className="btn primary small" href={`/start?b=${encodeURIComponent(b.id)}`}>{t("activateSub")}</a>}
           </div>
         )}
-        {data.access?.ok && data.setup && isOwner && !manage && (
+        {data.access?.ok && data.setup && isOwner && !manage && !libMode && (
           <div className="access-bar setup-bar" role="status">
             <span>{t("setupBanner", { date: new Date(data.setup.until).toLocaleDateString(lang === "he" ? "he-IL" : lang === "ar" ? "ar" : "en-GB", { timeZone: "Asia/Jerusalem" }) })}</span>
             <a className="btn primary small" href={`/start?b=${encodeURIComponent(b.id)}`}>{t("activateSub")}</a>
           </div>
         )}
-        {data.access?.ok && data.access.free && isOwner && (
+        {data.access?.ok && data.access.free && isOwner && !libMode && (
           <div className="access-bar free-bar" role="status">
             <span>{t("freeBanner", { used: data.access.free.used, limit: data.access.free.limit })}</span>
             <a className="btn primary small" href={`/start?b=${encodeURIComponent(b.id)}`}>{t("activateSub")}</a>
@@ -470,6 +548,7 @@ export default function Dashboard() {
                   <button className="btn soft" onClick={() => setModal({ type: "staffLink" })}><UserPlus size={18} />{t("staffLinkButton")}</button>
                   {(isOwner || manage) && <a className="btn soft" href={`/special?b=${encodeURIComponent(b.id)}`}><Megaphone size={18} />{t("spOpen")}</a>}
                   <a className="btn soft" href={`/report?b=${encodeURIComponent(b.id)}`}><BarChart3 size={18} />{t("rpOpen")}</a>
+                  <a className="btn soft" href={`/report/activity?b=${encodeURIComponent(b.id)}`}><ListOrdered size={18} />{t("acOpen")}</a>
                 </div>
               </div>
               {b.program === "appointments" && <TodayAppts customers={customers} t={t} />}
@@ -605,6 +684,19 @@ export default function Dashboard() {
             </section>
           )}
 
+          {libMode && b.program === "library" && (
+            <>
+              {view === "lib_home" && isOwner && <LibraryHome t={t} lang={lang} call={call} go={(v) => setView(v)} newReader={() => setModal({ type: "customer" })} openReader={openReaderCard} />}
+              {view === "lib_return" && <QuickReturn t={t} lang={lang} call={call} notify={notify} />}
+              {view === "lib_loans" && <LoansOut t={t} lang={lang} call={call} />}
+              {view === "lib_books" && <BooksPanel owner={isOwner} t={t} lang={lang} call={call} />}
+              {view === "lib_readers" && <ReadersPanel owner={isOwner} t={t} lang={lang} call={call} openReader={openReaderCard} />}
+              {view === "lib_holds" && <HoldsPanel t={t} lang={lang} call={call} openReader={openReaderCard} />}
+              {view === "lib_reports" && isOwner && <LibraryReports t={t} lang={lang} call={call} openReader={openReaderCard} />}
+              {view === "lib_stock" && <StockPanel t={t} call={call} owner={isOwner} />}
+              {view === "lib_settings" && isOwner && <LoanSettings business={b} t={t} call={call} reload={load} />}
+            </>
+          )}
           {view === "station" && (
             <Station key={b.id + ":" + (stationPick?.id ?? "")} business={b} design={data.design!} branches={data.branches ?? []} myBranch={isOwner ? null : data.myBranch ?? null} canFix={isOwner || !!b.staff_adjust} owner={isOwner} t={t} lang={lang} initial={stationPick} onDone={() => load()} notify={notify}
               onRegister={() => setModal({ type: "customer" })} onStaffLink={isOwner ? () => setModal({ type: "staffLink" }) : undefined} myRecent={data.myRecent} />
@@ -615,11 +707,13 @@ export default function Dashboard() {
               <div className="page-head"><div><h1>{t("design")}</h1><p className="muted">{t("designNoBalance")}</p></div></div>
               <CardEditor key={b.id + ":" + data.editor.publishedVersion} businessId={b.id} target={b.target} editor={data.editor} t={t} lang={lang} notify={notify} reload={load}
                 paid={!!data.access?.ok && !data.access.free} upgradeHref={`/start?b=${encodeURIComponent(b.id)}`} specialDays={isOwner || manage}
-                cashback={b.program === "cashback" ? { bp: b.cashback_bp ?? 200, currency: b.currency === "USD" ? "USD" : "ILS" } : null} average={b.program === "average"} appointments={b.program === "appointments"} library={b.program === "library"} simple={isSimple(b.program) ? { program: b.program, settings: { club_pct: b.club_pct, coupon_until: b.coupon_until, reward: b.reward } } : undefined} currency={b.currency === "USD" ? "USD" : "ILS"} />
+                cashback={b.program === "cashback" ? { bp: b.cashback_bp ?? 200, currency: b.currency === "USD" ? "USD" : "ILS" } : null} average={b.program === "average"} appointments={b.program === "appointments"} library={b.program === "library"} simple={isSimple(b.program) ? { program: b.program, settings: { club_pct: b.club_pct, coupon_until: b.coupon_until, reward: b.reward } } : undefined} currency={b.currency === "USD" ? "USD" : "ILS"} program={b.program} balanceMessages={b.program === "cashback" || (b.program === "appointments" && b.appt_extra === "cashback")} apptExtra={b.appt_extra} />
             </>
           )}
 
           {/* The clinic's calendar: owners (and Perkly) only. */}
+          {view === "care" && isOwner && (b.suite || b.vet_on) ? <ClinicCare businessId={b.id} businessName={b.name} t={t} lang={lang} notify={notify} /> : null}
+
           {view === "pets" && b.vet_on ? <VetDesk businessId={b.id} owner={isOwner} t={t} lang={lang} notify={notify} /> : null}
 
           {view === "booking" && b.booking_on ? (
@@ -632,9 +726,15 @@ export default function Dashboard() {
               onNewCard={(url, name, when) => setModal({ type: "link", url, title: name, note: t("calNewBooked", { when }) })} />
           )}
 
+          {/* The events card: events, bookings, payment and check-in. */}
+          {view === "events" && b.program === "events" && (
+            <EventsPanel key={"ev" + b.id} owner={isOwner} t={t} lang={lang} call={call} notify={notify} />
+          )}
+
           {/* The library: every book out now (late first); the owner also sets the loan rules. */}
           {view === "books" && b.program === "library" && (
-            <LibraryDesk business={b} owner={isOwner} t={t} lang={lang} call={call} reload={load} />
+            <LibraryDesk business={b} owner={isOwner} t={t} lang={lang} call={call} reload={load}
+              openReader={async (id) => { const r = await call({ action: "reader_card", customer: id }); if (r?.card) { setStationPick(r.card as CardState); setView("station"); } }} />
           )}
 
           {view === "team" && isOwner && manage && (
@@ -651,7 +751,7 @@ export default function Dashboard() {
                   const r = await call({ action: "update_business", ...values });
                   if (r) { notify(t("saved")); load(); }
                 }} />
-                <p className="form-hint">{t("targetNote")}</p>
+                {programFields(b.program, b.appt_extra).target && <p className="form-hint">{t("targetNote")}</p>}
               </section>
               <section className="panel join-panel">
                 <div className="section-head"><h2><QrCode size={18} /> {t("joinQr")}</h2></div>
@@ -676,7 +776,7 @@ export default function Dashboard() {
               <Branches branches={data.branches ?? []} t={t} busy={busy} call={call} reload={load} />
               <OpenHoursPanel business={b} t={t} busy={busy} call={call} reload={load} notify={notify} />
               <NearText business={b} t={t} lang={lang} busy={busy} call={call} reload={load} />
-              <Referral business={b} t={t} busy={busy} call={call} reload={load} />
+              {programFields(b.program, b.appt_extra).referral && <Referral business={b} t={t} busy={busy} call={call} reload={load} />}
               <section className="panel">
                 <button className="btn soft" onClick={() => setModal({ type: "business" })}><Store size={16} />{t("newBusiness")}</button>
               </section>
@@ -696,21 +796,38 @@ export default function Dashboard() {
               <form onSubmit={async (e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
-                const r = await call({ action: "register_customer", name: form.get("name"), phone: form.get("phone"), birthday: birthdayFromParts(form.get("bday"), form.get("bmonth")) });
+                const reader = b.program === "library";
+                const fullName = reader ? `${String(form.get("firstName")).trim()} ${String(form.get("lastName")).trim()}` : String(form.get("name"));
+                const r = await call(reader
+                  ? { action: "register_customer", firstName: form.get("firstName"), lastName: form.get("lastName"), phone: form.get("phone"), birthDate: form.get("birthDate") }
+                  : { action: "register_customer", name: form.get("name"), phone: form.get("phone"), birthday: birthdayFromParts(form.get("bday"), form.get("bmonth")) });
                 if (r) {
                   load();
                   // Clinics: straight on to booking the new customer's appointment.
                   const book = b.program === "appointments"
                     ? { id: r.id as string, name: String(form.get("name")), stamps: 0, target: b.target, rewards: 0, rewardReady: false, phone: String(form.get("phone")), apptAt: null }
                     : undefined;
-                  setModal({ type: "link", url: r.cardUrl, title: String(form.get("name")), book });
+                  setModal({ type: "link", url: r.cardUrl, title: fullName, book });
                 }
               }}>
                 <span className="modal-icon"><Plus /></span>
-                <h2>{t("newCustomer")}</h2>
-                <label>{t("name")}<input name="name" required maxLength={80} autoFocus /></label>
-                <label>{t("phone")}<input name="phone" type="tel" required maxLength={20} dir="ltr" placeholder={t("phoneHint")} /></label>
-                {b.birthdays !== 0 && <BirthdayFields t={t} hint={false} />}
+                <h2>{b.program === "library" ? t("readerNew") : t("newCustomer")}</h2>
+                {b.program === "library" ? (
+                  <>
+                    <div className="form-row-2">
+                      <label>{t("readerFirst")}<input name="firstName" required maxLength={40} autoFocus /></label>
+                      <label>{t("readerLast")}<input name="lastName" required maxLength={40} /></label>
+                    </div>
+                    <label>{t("phone")}<input name="phone" type="tel" required maxLength={20} dir="ltr" placeholder={t("phoneHint")} /></label>
+                    <label>{t("readerBirth")}<input name="birthDate" type="date" required min="1900-01-01" max={todayIsrael()} /></label>
+                  </>
+                ) : (
+                  <>
+                    <label>{t("name")}<input name="name" required maxLength={80} autoFocus /></label>
+                    <label>{t("phone")}<input name="phone" type="tel" required maxLength={20} dir="ltr" placeholder={t("phoneHint")} /></label>
+                    {b.birthdays !== 0 && <BirthdayFields t={t} hint={false} />}
+                  </>
+                )}
                 <p className="form-hint">{t("privacy")} {t("phoneNotVerified")}</p>
                 <div className="form-actions">
                   <button className="btn primary" disabled={busy}>{t("save")}</button>
@@ -723,12 +840,18 @@ export default function Dashboard() {
               <form onSubmit={async (e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
-                const r = await call({ action: "staff_link", label: form.get("label") || "", branch: form.get("branch") || undefined });
-                if (r) setModal({ type: "link", url: r.inviteUrl, title: t("staffLinkTitle"), note: t("staffLinkNote") });
+                const count = Number(form.get("count")) || 1;
+                const r = await call({ action: "staff_link", label: form.get("label") || "", branch: form.get("branch") || undefined, count });
+                if (r) { setModal({ type: "link", url: r.inviteUrl, title: t("staffLinkTitle"), note: count > 1 ? t("staffTeamLinkNote", { n: count }) : t("staffLinkNote") }); load(); }
               }}>
                 <span className="modal-icon"><UserPlus /></span>
                 <h2>{t("staffLinkTitle")}</h2>
                 <p className="form-hint">{t("staffLinkIntro")}</p>
+                <label>{t("staffLinkCount")}
+                  <select name="count" defaultValue="1">
+                    {STAFF_LINK_SIZES.map((n) => <option key={n} value={n}>{n === 1 ? t("staffLinkOne") : t("staffLinkMany", { n })}</option>)}
+                  </select>
+                </label>
                 <label>{t("staffLinkName")}<input name="label" maxLength={60} autoFocus /></label>
                 {(data.branches?.length ?? 0) > 1 && (
                   <label>{t("staffBranch")}
@@ -899,12 +1022,18 @@ function groupEvents(events: EventRow[]): EventRow[] {
   return out;
 }
 
+/** Today in Israel, "YYYY-MM-DD" (read in handlers and render of forms that open on demand). */
+function todayIsrael(): string {
+  return israelDay(new Date());
+}
+
 function EventList({ events, t, lang, currency = "ILS" }: { events: EventRow[]; t: T; lang: string; currency?: string }) {
   const fmt = (minor: number) => formatMoney(Math.abs(minor), currency === "USD" ? "USD" : "ILS", lang);
   // Balance card entries: the purchase and what it added, the amount used, or a correction.
   const money = (e: { kind: string; amount?: number | null; delta: number }) =>
     e.kind === "earn" ? t("evEarn", { amount: fmt(e.amount ?? 0), earned: fmt(e.delta) })
     : e.kind === "spend" ? t("evSpend", { amount: fmt(e.amount ?? -e.delta) })
+    : e.kind === "gift" ? t("evGift", { amount: "+" + fmt(e.delta) })
     : t("evBalanceFix", { delta: (e.delta < 0 ? "−" : "+") + fmt(e.delta) });
   if (!events.length) return <div className="activity-empty"><Activity /><p>{t("empty")}</p></div>;
   const locale = lang === "he" ? "he-IL" : lang === "ar" ? "ar" : "en-GB";
@@ -912,18 +1041,18 @@ function EventList({ events, t, lang, currency = "ILS" }: { events: EventRow[]; 
     <div>
       {groupEvents(events).slice(0, 8).map((e, i) => (
         <div className="activity-row" key={e.id ?? i}>
-          <span className={"activity-icon" + (e.kind === "redeem" || e.kind === "spend" ? " reward-icon" : "")}>{e.kind === "redeem" || e.kind === "spend" ? <Gift size={16} /> : e.kind === "adjust" || e.kind === "balance_adjust" ? <Activity size={16} /> : e.kind === "appt" || e.kind === "appt_cancel" ? <CalendarDays size={16} /> : e.kind === "visit" ? <Check size={16} /> : <Plus size={16} />}</span>
+          <span className={"activity-icon" + (e.kind === "redeem" || e.kind === "spend" ? " reward-icon" : "")}>{e.kind === "redeem" || e.kind === "spend" || e.kind === "gift" ? <Gift size={16} /> : e.kind === "adjust" || e.kind === "balance_adjust" ? <Activity size={16} /> : e.kind === "appt" || e.kind === "appt_cancel" ? <CalendarDays size={16} /> : e.kind === "visit" ? <Check size={16} /> : <Plus size={16} />}</span>
           <div>
             <strong>{e.customer}</strong>
             <small>
-              {e.kind === "earn" || e.kind === "spend" || e.kind === "balance_adjust" ? <Num>{money(e)}</Num>
+              {e.kind === "earn" || e.kind === "spend" || e.kind === "balance_adjust" || (e.kind === "gift" && e.amount) ? <Num>{money(e)}</Num>
                 // The appointments card: what happened, and for a new appointment its day and time.
-                : e.kind === "appt" || e.kind === "appt_cancel" || e.kind === "visit" ? <>{t("ev_" + e.kind)}{e.kind === "appt" && e.note ? <> · <bdi>{formatAppt(e.note, lang)}</bdi></> : null}</>
+                : e.kind === "appt" || e.kind === "appt_cancel" || e.kind === "visit" || e.kind === "loan" || e.kind === "return" || e.kind === "renew" || ((e.delta ?? 0) === 0 && e.kind !== "stamp" && e.kind !== "redeem") ? <>{t("ev_" + e.kind)}{e.kind === "appt" && e.note ? <> · <bdi>{formatAppt(e.note, lang)}</bdi></> : null}</>
                 : <>{t("ev_" + e.kind)} <Num>{e.delta > 0 ? "+" + e.delta : e.delta}</Num></>}
               {e.actor_name ? " · " + t("by", { name: e.actor_name }) : ""}
               {e.branch_name ? " · " + e.branch_name : ""}
               {e.rewards_earned ? " · 🎁 " + t("rewardEarnedEv") + (e.rewards_earned > 1 ? " ×" + e.rewards_earned : "") : ""}
-              {e.note && e.kind !== "appt" ? " · " + e.note : ""}
+              {e.note && e.kind !== "appt" && e.kind !== "gift" ? " · " + e.note : ""}
             </small>
           </div>
           <time dateTime={e.created}>{new Date(e.created).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" })}</time>
@@ -955,14 +1084,14 @@ function BusinessForm({ t, busy, initial, submitLabel, onSubmit, onInvalid }: {
   onSubmit: (v: { name: string; reward: string; target: number; color: string; staffAdjust?: boolean; birthdays?: boolean; rewardMode?: string; rewardExpiryDays?: number; social?: Social; program?: string; cashbackBp?: number; cashbackMin?: number; avgCap?: number }) => void;
   onInvalid?: (message: string) => void;
 }) {
+  // The kind of card picked in the form (stamps, balance or average can be switched here; the others are fixed):
+  // only the fields that kind uses are shown. Hidden fields keep their saved values.
+  const [prog, setProg] = useState<string>(initial?.program ?? "stamps");
+  const fields = programFields(initial ? prog : "stamps", initial?.appt_extra);
   return (
     <form className="stack-form" onChange={(e) => {
-      // The average card allows longer rounds (up to 50 purchases); stamp cards stop at 30.
       const el = e.target as unknown as HTMLInputElement;
-      if (el.name === "program") {
-        const field = e.currentTarget.elements.namedItem("target") as HTMLInputElement | null;
-        if (field) field.max = el.value === "average" ? "50" : "30";
-      }
+      if (el.name === "program") setProg(el.value);
     }} onSubmit={(e) => {
       e.preventDefault();
       const form = e.currentTarget;
@@ -979,48 +1108,61 @@ function BusinessForm({ t, busy, initial, submitLabel, onSubmit, onInvalid }: {
         social = checked.value;
       }
       onSubmit({
-        name: String(f.get("name")), reward: String(f.get("reward")), target: Number(f.get("target")), color: String(f.get("color")),
+        name: String(f.get("name")), reward: String(f.get("reward") ?? initial?.reward ?? ""), target: Number(f.get("target") ?? initial?.target), color: String(f.get("color")),
         ...(initial ? {
-          staffAdjust: f.get("staffAdjust") === "on", birthdays: f.get("birthdays") === "on", rewardMode: String(f.get("rewardMode")), rewardExpiryDays: Number(f.get("rewardExpiryDays")), social,
-          program: String(f.get("program") || "stamps"), cashbackBp: Math.round(Number(f.get("cashbackPct")) * 100), cashbackMin: Math.round(Number(f.get("cashbackMin") || 0) * 100),
-          avgCap: Math.round(Number(f.get("avgCap") || 0) * 100),
+          staffAdjust: f.get("staffAdjust") === "on", birthdays: f.get("birthdays") === "on", social,
+          // Fields the card doesn't use aren't in the form: their saved values are sent back unchanged.
+          rewardMode: String(f.get("rewardMode") ?? initial.reward_mode ?? "bank"), rewardExpiryDays: Number(f.get("rewardExpiryDays") ?? initial.reward_expiry_days ?? 0),
+          // Only stamps, balance and average can be switched here; any other card keeps its kind.
+          program: fields.chooser ? String(f.get("program") || "stamps") : initial.program,
+          cashbackBp: f.has("cashbackPct") ? Math.round(Number(f.get("cashbackPct")) * 100) : initial.cashback_bp,
+          cashbackMin: f.has("cashbackMin") ? Math.round(Number(f.get("cashbackMin") || 0) * 100) : initial.cashback_min,
+          avgCap: f.has("avgCap") ? Math.round(Number(f.get("avgCap") || 0) * 100) : initial.avg_cap,
         } : {}),
       });
     }}>
       <label>{t("businessName")}<input name="name" required maxLength={80} defaultValue={initial?.name} /></label>
-      <label>{t("rewardText")}<input name="reward" required maxLength={160} defaultValue={initial?.reward ?? ""} /></label>
+      {fields.reward && <label>{t("rewardText")}<input name="reward" required maxLength={160} defaultValue={initial?.reward ?? ""} /></label>}
       <div className="form-row">
-        <label>{t("target")}<input name="target" type="number" min={2} max={initial?.program === "average" ? 50 : 30} required defaultValue={initial?.target ?? 9} /></label>
+        {fields.target && <label>{t("target")}<input name="target" type="number" min={2} max={prog === "average" ? 50 : 30} required defaultValue={initial?.target ?? 9} /></label>}
         <label>{t("color")}<input name="color" type="color" defaultValue={initial?.color ?? "#7558E8"} /></label>
       </div>
       {initial && (
         <>
-          <fieldset className="mode-set">
-            <legend>{t("programLabel")}</legend>
-            <label className="check"><input type="radio" name="program" value="stamps" defaultChecked={initial.program !== "cashback"} /><span>{t("programStamps")}</span></label>
-            <label className="check"><input type="radio" name="program" value="cashback" defaultChecked={initial.program === "cashback"} /><span>{t("programCashback")}</span></label>
-            <label className="check"><input type="radio" name="program" value="average" defaultChecked={initial.program === "average"} /><span>{t("programAverage")}</span></label>
-            <div className="form-row">
-              <label>{t("cashbackPct")}<input name="cashbackPct" type="number" inputMode="decimal" min={0.1} max={50} step={0.1} required dir="ltr" defaultValue={(initial.cashback_bp ?? 200) / 100} /></label>
-              <label>{t("cashbackMin")}<input name="cashbackMin" type="number" inputMode="decimal" min={0} step={0.01} dir="ltr" defaultValue={(initial.cashback_min ?? 0) / 100} /></label>
-            </div>
-            <label>{t("avgCap")}<input name="avgCap" type="number" inputMode="decimal" min={0} step={0.01} dir="ltr" defaultValue={(initial.avg_cap ?? 0) / 100} /></label>
-            <small className="form-hint">{t("programHint")}</small>
-          </fieldset>
-          <fieldset className="mode-set">
-            <legend>{t("rewardModeLabel")}</legend>
-            <label className="check"><input type="radio" name="rewardMode" value="bank" defaultChecked={initial.reward_mode !== "block"} /><span>{t("modeBank")}</span></label>
-            <label className="check"><input type="radio" name="rewardMode" value="block" defaultChecked={initial.reward_mode === "block"} /><span>{t("modeBlock")}</span></label>
-            <small className="form-hint">{t("modeSwitchNote")}</small>
-          </fieldset>
-          <label>{t("expiryLabel")}
-            <select name="rewardExpiryDays" defaultValue={String(initial.reward_expiry_days ?? 0)}>
-              <option value="0">{t("expiryNone")}</option>
-              {[30, 60, 90, 180, 365].map((d) => <option key={d} value={d}>{t("expiryDays", { n: d })}</option>)}
-            </select>
-            <small className="form-hint">{t("expiryNote")}</small>
-          </label>
-          <label className="check"><input type="checkbox" name="staffAdjust" defaultChecked={!!initial.staff_adjust} /><span>{t("staffAdjustSetting")}</span></label>
+          {fields.chooser && (
+            <fieldset className="mode-set">
+              <legend>{t("programLabel")}</legend>
+              <label className="check"><input type="radio" name="program" value="stamps" defaultChecked={prog === "stamps"} /><span>{t("programStamps")}</span></label>
+              <label className="check"><input type="radio" name="program" value="cashback" defaultChecked={prog === "cashback"} /><span>{t("programCashback")}</span></label>
+              <label className="check"><input type="radio" name="program" value="average" defaultChecked={prog === "average"} /><span>{t("programAverage")}</span></label>
+              {prog === "cashback" && (
+                <div className="form-row">
+                  <label>{t("cashbackPct")}<input name="cashbackPct" type="number" inputMode="decimal" min={0.1} max={50} step={0.1} required dir="ltr" defaultValue={(initial.cashback_bp ?? 200) / 100} /></label>
+                  <label>{t("cashbackMin")}<input name="cashbackMin" type="number" inputMode="decimal" min={0} step={0.01} dir="ltr" defaultValue={(initial.cashback_min ?? 0) / 100} /></label>
+                </div>
+              )}
+              {prog === "average" && <label>{t("avgCap")}<input name="avgCap" type="number" inputMode="decimal" min={0} step={0.01} dir="ltr" defaultValue={(initial.avg_cap ?? 0) / 100} /></label>}
+              <small className="form-hint">{t(prog === "cashback" ? "programHintCb" : prog === "average" ? "programHintAvg" : "programHintStamps")}</small>
+            </fieldset>
+          )}
+          {fields.rewardMode && (
+            <fieldset className="mode-set">
+              <legend>{t("rewardModeLabel")}</legend>
+              <label className="check"><input type="radio" name="rewardMode" value="bank" defaultChecked={initial.reward_mode !== "block"} /><span>{t("modeBank")}</span></label>
+              <label className="check"><input type="radio" name="rewardMode" value="block" defaultChecked={initial.reward_mode === "block"} /><span>{t("modeBlock")}</span></label>
+              <small className="form-hint">{t("modeSwitchNote")}</small>
+            </fieldset>
+          )}
+          {fields.expiry && (
+            <label>{t("expiryLabel")}
+              <select name="rewardExpiryDays" defaultValue={String(initial.reward_expiry_days ?? 0)}>
+                <option value="0">{t("expiryNone")}</option>
+                {[30, 60, 90, 180, 365].map((d) => <option key={d} value={d}>{t("expiryDays", { n: d })}</option>)}
+              </select>
+              <small className="form-hint">{t("expiryNote")}</small>
+            </label>
+          )}
+          <label className="check"><input type="checkbox" name="staffAdjust" defaultChecked={!!initial.staff_adjust} /><span>{t(prog === "cashback" ? "staffAdjustSettingCb" : "staffAdjustSetting")}</span></label>
           <label className="check"><input type="checkbox" name="birthdays" defaultChecked={initial.birthdays !== 0} /><span>{t("birthdaysSetting")}</span></label>
           <small className="form-hint">{t("birthdaysSettingHint")}</small>
           <fieldset className="mode-set social-set">
@@ -1106,6 +1248,12 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
   const bp = business.cashback_bp ?? 200;
   const minUse = business.cashback_min ?? 0;
   const fmt = (minor: number) => formatMoney(minor, currency, lang);
+  /** The owner's gift on a balance or points card. */
+  const giftPanel = (points: boolean) => owner && selected ? (
+    <GiftPanel key={selected.id} business={business} customer={selected} points={points} currency={currency} t={t} lang={lang}
+      branch={myBranch ? undefined : branch || undefined} notify={notify}
+      onCard={(card, message) => { setSelected((cur) => (cur ? { ...cur, ...card } : cur)); if (message) notify(message); onDone(); }} />
+  ) : null;
   const [buyText, setBuyText] = useState("");
   const [useText, setUseText] = useState("");
   const [useAsk, setUseAsk] = useState(false);
@@ -1415,6 +1563,7 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
         <div className="sx-who-text">
           <strong>{selected.name}</strong>
           {selected.phone && <small dir="ltr">{selected.phone}</small>}
+          {library && selected.birthDate && <small>{t("readerBornShort", { date: ilDay(`${selected.birthDate}T12:00:00Z`), age: ageOn(selected.birthDate, todayIsrael()) })}</small>}
         </div>
         {/* The vet's pet file for this client (when Perkly switched it on). */}
         {business.vet_on ? <button className={"btn small " + (petsOpen ? "primary" : "soft")} aria-expanded={petsOpen} onClick={() => setPetsOpen(!petsOpen)}><PawPrint size={16} />{t("vet_file")}</button> : null}
@@ -1560,6 +1709,7 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
               )}
             </form>
             </>}
+            {!balanceFix && giftPanel(false)}
             {balanceFix ? (
               <div className="fix-panel">
                 <h3>{t("cbFixTitle")}</h3>
@@ -1621,6 +1771,7 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
                 </div>
                 <div className="sx-avgbar" aria-hidden="true"><i style={{ width: `${Math.min(100, (selected.stamps / selected.target) * 100)}%` }} /></div>
                 {!!selected.rewards && redeemButton}
+                {apptExtra === "points" && giftPanel(true)}
               </div>
             )}
             {apptExtra === "cashback" && (() => {
@@ -1651,6 +1802,7 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
                       <button className="btn lime" disabled={busy || !use || use > balanceNow}>{useAsk ? t("cbUseAgain", { amount: fmt(use ?? 0) }) : t("cbUse")}</button>
                     </form>
                   )}
+                  {giftPanel(false)}
                 </div>
               );
             })()}
@@ -1729,7 +1881,8 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
         <section className="sx-screen" aria-label={selected.name}>
           {who}
           {branchControl && <div className="sx-chips">{branchControl}</div>}
-          <LibraryStation business={business} customer={selected} t={t} lang={lang} branch={myBranch ? undefined : branch || undefined} notify={notify}
+          <LibraryStation business={business} customer={selected} t={t} lang={lang} branch={myBranch ? undefined : branch || undefined} notify={notify} owner={owner}
+            openReader={async (id) => { const r = await post("/api/loyalty", { action: "reader_card", business: business.id, customer: id }); if (r.ok) setSelected(r.data.card as CardState); }}
             onCard={(card, message) => { setSelected({ ...selected, ...card }); if (message) notify(message); onDone(); }} />
           <div className="sx-bar">
             <button className="btn soft" onClick={next}><ChevronRight size={16} className="sx-back" />{t("sxBack")}</button>
@@ -1744,6 +1897,7 @@ function Station({ business, branches, myBranch, canFix, owner, t, lang, initial
           {branchControl && <div className="sx-chips">{branchControl}</div>}
           <SimpleStation key={selected.id} business={business} customer={selected} t={t} lang={lang} branch={myBranch ? undefined : branch || undefined} notify={notify}
             onCard={(card, message) => { setSelected({ ...selected, ...card }); if (message) notify(message); onDone(); }} />
+          {business.program === "gift" && <div className="center-row">{giftPanel(false)}</div>}
           <div className="sx-bar">
             <button className="btn soft" onClick={next}><ChevronRight size={16} className="sx-back" />{t("sxBack")}</button>
           </div>
@@ -1912,7 +2066,7 @@ function Team({ data, t, lang, busy, call, reload, showLink }: {
             <tbody>
               {(data.team ?? []).map((m) => (
                 <tr key={m.id}>
-                  <td><strong>{m.name}</strong><br /><small dir="ltr">{m.email}</small></td>
+                  <td><strong>{m.name}</strong><br />{hasRealEmail(m.email) ? <small dir="ltr">{m.email}</small> : <small>{t("noEmailWorker")}</small>}</td>
                   <td>
                     <span className="pill">{m.role === "owner" ? t("roleOwner") : t("roleStaff")}</span>
                     <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{t("broughtCustomers")}: {m.brought ?? 0}</div>
@@ -1964,7 +2118,7 @@ function Team({ data, t, lang, busy, call, reload, showLink }: {
             <h3 className="sub-head">{t("pendingInvites")}</h3>
             {data.invites.map((i) => (
               <div className="invite-row" key={i.id}>
-                <span><strong>{i.label}</strong><small>{t("expiresOn", { d: new Date(i.expires).toLocaleDateString(locale) })}</small></span>
+                <span><strong>{i.label}</strong><small>{t("expiresOn", { d: new Date(i.expires).toLocaleDateString(locale) })}{(i.max_uses ?? 1) > 1 ? ` · ${t("inviteUses", { u: i.uses ?? 0, n: i.max_uses! })}` : ""}</small></span>
                 <button className="btn soft small" disabled={busy} onClick={async () => { if (await call({ action: "revoke_invite", invite: i.id })) reload(); }}>{t("cancelInvite")}</button>
               </div>
             ))}

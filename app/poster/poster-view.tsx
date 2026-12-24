@@ -8,6 +8,7 @@ import { translate, useLang } from "../../lib/i18n";
 // The page around the sign follows the site language; the sign itself follows the card.
 const UI = {
   he: { failed: "לא הצלחנו לטעון את העסק.", loading: "טוען…", ownersOnly: "השלט זמין לבעלי העסק בלבד.", noCode: "קוד ההצטרפות לא פעיל כרגע.", back: "← חזרה ללוח הבקרה", backShort: "חזרה ללוח הבקרה", size: "גודל", a4: "שלט A4", sticker: "מדבקה 10×10 ס״מ", print: "הדפסה" },
+  ar: { failed: "لم نتمكن من تحميل المشروع.", loading: "جارٍ التحميل…", ownersOnly: "اللافتة لأصحاب المشروع فقط.", noCode: "رمز الانضمام غير فعّال حالياً.", back: "← رجوع إلى لوحة التحكم", backShort: "رجوع إلى لوحة التحكم", size: "الحجم", a4: "لافتة A4", sticker: "ملصق 10×10 سم", print: "طباعة" },
   en: { failed: "We couldn't load the business.", loading: "Loading…", ownersOnly: "The sign is for business owners only.", noCode: "The join code is not active right now.", back: "← Back to dashboard", backShort: "Back to dashboard", size: "Size", a4: "A4 sign", sticker: "10×10 cm sticker", print: "Print" },
 };
 
@@ -20,7 +21,7 @@ export default function PosterView() {
   const [size, setSize] = useState<Size>("a4");
   const [failed, setFailed] = useState(false);
   const { lang: siteLang } = useLang();
-  const ui = UI[siteLang === "en" ? "en" : "he"];
+  const ui = UI[siteLang === "en" ? "en" : siteLang === "ar" ? "ar" : "he"];
 
   useEffect(() => {
     const b = new URLSearchParams(window.location.search).get("b") ?? "";

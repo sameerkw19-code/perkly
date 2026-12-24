@@ -1,7 +1,19 @@
 // Run: npm test
 import { test } from "node:test";
+import * as crm from "../lib/travel-crm.ts";
+import * as evt from "../lib/evently.ts";
+import * as clinic from "../lib/clinic.ts";
+import { productOf, isSuiteProduct, PRODUCTS } from "../lib/products.ts";
 import assert from "node:assert/strict";
 import { validMonthDay, parseBirthday, birthdayFromParts, formatBirthday, upcomingKeys } from "../lib/birthday.ts";
+import { cleanLibraryCode, libraryAccess, libraryAlertDue } from "../lib/library-contract.ts";
+import { guessExtraColumns } from "../lib/sheet-read.ts";
+import { guessColumns, readCsv, readXlsxParts } from "../lib/sheet-read.ts";
+import { readSheetFile } from "../lib/sheet-file.ts";
+import { readFileSync as readFileSyncX } from "node:fs";
+import { ageOn, cleanBookNo, dueLoanStage as dueStage, loanReminder as libReminder, loanStageTimes as stageTimes, parseBookLines, parseRemind, passedLoanStages as passedStages, validBirthDate, validRemind } from "../lib/library.ts";
+import { cleanGiftText, giftDefault, giftMessage, pointsText } from "../lib/gift.ts";
+import { kindKey, quickRange, reportRange, toCsv, MAX_DAYS } from "../lib/activity-report.ts";
 import { sanitizeDesign, defaultDesign, designChecks, FONTS, cardLang, textsFor, sanitizeLangs, walletStampPicture, assetIds, is3d, ICON_GROUPS, STAMP_ICONS, STAMP_3D } from "../lib/design.ts";
 import { businessAccess, freeLimitReached, hasPaidDesign, TRIAL_DAYS, YEARLY_PRICE_ILS, MONTHLY_PRICE_ILS, planOf, monthlyValue, paidMonthly } from "../lib/server/billing.ts";
 import { existsSync, readFileSync } from "node:fs";
@@ -233,7 +245,7 @@ test("card languages: languages not offered yet never reach a card, but their te
   d.langs = ["ar", "he", "ru"];
   d.texts.ar.reward = "مكافأة";
   const clean = sanitizeDesign(d);
-  assert.deepEqual(clean.langs, ["he"]);
+  assert.deepEqual(clean.langs, ["he", "ar"], "Arabic is offered for every card now; Russian isn't");
   assert.equal(clean.texts.ar.reward, "مكافأة");
 });
 
@@ -342,7 +354,9 @@ test("region: Israel (or unknown) gets Hebrew and shekels, everyone else English
 
 test("abroad: no Hebrew pages and no language switch", () => {
   const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-  for (const f of ["app/terms/page.tsx", "app/privacy/page.tsx", "app/accessibility/page.tsx"]) assert.match(read(f), /visitorRegion\(\)\)\.israel \?/, f);
+  // The legal pages: abroad always English (legalLang returns "en" outside Israel, whatever ?lang= asks).
+  for (const f of ["app/terms/page.tsx", "app/privacy/page.tsx", "app/accessibility/page.tsx"]) assert.match(read(f), /legalLang\(israel, \(await searchParams\)\.lang\)/, f);
+  assert.match(read("app/legal/legal-page.tsx"), /if \(!israel\) return "en";/);
   assert.match(read("components/lang-switch.tsx"), /useRegion\(\)\.intl\) return null/);
   assert.match(read("app/he/page.tsx"), /redirect\("\/en"\)/);
   assert.match(read("app/links/page.tsx"), /redirect\("\/en\/links"\)/);
@@ -966,14 +980,57 @@ test("the commitment product is set for production", () => {
   assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"POLAR_PRODUCT_ID_COMMIT": "ca2cd651-b4a6-4c77-b2ec-224da7606083"/);
 });
 
-test("the counter kit comes with the yearly and the one-year commitment plans only", async () => {
-  const { kitIncluded } = await import("../lib/pricing.ts");
-  assert.equal(kitIncluded("yearly"), true);
+test("the counter kit is a gift with any paid plan in Israel, owed once after the first payment", async () => {
+  const { kitIncluded, KIT_ELIGIBLE_SQL } = await import("../lib/pricing.ts");
   assert.equal(kitIncluded("commit"), true);
-  assert.equal(kitIncluded("monthly"), false);
+  assert.equal(kitIncluded("monthly"), true);
   assert.equal(kitIncluded(null), false);
+  assert.equal(KIT_ELIGIBLE_SQL, "(kit_promised = 1 OR currency = 'ILS')", "in shekels (abroad: only if promised before)");
   const hook = readFileSync(new URL("../app/api/billing/polar-webhook/route.ts", import.meta.url), "utf8");
   assert.match(hook, /kitIncluded\(kitPlan\)/);
+  assert.match(hook, /kit_due IS NULL AND \$\{KIT_ELIGIBLE_SQL\}/);
+  const tz = readFileSync(new URL("../lib/server/tranzila.ts", import.meta.url), "utf8");
+  assert.match(tz, /kit_due IS NULL AND \$\{KIT_ELIGIBLE_SQL\}/);
+  // The migration, on a real database: a live commitment subscriber not yet owed a kit is marked; nobody else.
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readdirSync } = await import("node:fs");
+  const db = new DatabaseSync(":memory:");
+  const dir = new URL("../drizzle/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const at = files.indexOf("0062_kit_promised.sql");
+  assert.ok(at > 0);
+  const run = (f) => db.exec(readFileSync(new URL(f, dir), "utf8").replaceAll("--> statement-breakpoint", ""));
+  files.slice(0, at).forEach(run);
+  const now = "2026-12-09T10:00:00.000Z";
+  for (const id of ["trial", "paid", "owed", "monthly", "gone"]) db.prepare("INSERT INTO businesses(id, owner, name, reward, target, color, created) VALUES(?, 'u', ?, 'r', 5, '#000000', ?)").run(id, id, now);
+  const sub = db.prepare("INSERT INTO subscriptions(business, status, plan, external_subscription, updated, commit_start) VALUES(?, ?, 'p', ?, ?, ?)");
+  sub.run("trial", "trialing", "s1", now, "2026-12-20T10:00:00.000Z");
+  sub.run("paid", "active", "s2", now, "2026-11-01T10:00:00.000Z");
+  sub.run("owed", "active", "s3", now, "2026-10-01T10:00:00.000Z");
+  sub.run("monthly", "active", "s4", now, null);
+  sub.run("gone", "canceled", "s5", now, "2026-09-01T10:00:00.000Z");
+  db.prepare("UPDATE businesses SET kit_due = ? WHERE id = 'owed'").run(now);
+  run(files[at]);
+  const promised = db.prepare("SELECT id FROM businesses WHERE kit_promised = 1 ORDER BY id").all().map((r) => r.id);
+  assert.deepEqual(promised, ["paid", "trial"]);
+});
+
+test("Polar sells no physical items: the counter kit is Perkly's own gift, not part of a plan sold through Polar; the commitment's early cancellation is shown before checkout", () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const content = read("../app/landing/content.ts");
+  const start = read("../app/start/start-flow.tsx");
+  const billing = read("../app/billing/billing-view.tsx");
+  const terms = read("../app/terms/page.tsx");
+  for (const [name, text] of [["landing", content], ["sign-up", start], ["billing", billing], ["terms", terms]]) {
+    assert.doesNotMatch(text, /ערכת (ה)?קופה כלולה|כלולה במנוי השנתי|counter kit (is )?included|طقم الصندوق مشمول/, name);
+  }
+  // The landing page's plan card: the cancellation terms sit before its button, in every language.
+  assert.equal((content.match(/cancel: "/g) || []).length, 3);
+  assert.match(read("../app/landing/landing-client.tsx"), /committed && <p className="lp-plan-cancel">\{c\.commit\.cancel\}<\/p>\}\n\s*<a href=/);
+  assert.match(start, /בביטול לפני תום השנה ממשיכים לשלם עוד חודשיים/);
+  assert.match(terms, /בביטול לפני תום 12 החודשים, החיוב החודשי נמשך עוד חודשיים/);
+  assert.match(terms, /הערכה אינה חלק ממה שנמכר דרך Polar: Perkly נותנת ושולחת אותה ישירות/);
+  assert.match(read("../app/terms/terms-en.tsx"), /keeps the monthly charge going for two more months/);
 });
 
 test("tranzila: request signing follows the docs (HMAC-SHA256 hex of the app key, keyed with secret + time + nonce)", async () => {
@@ -1022,4 +1079,769 @@ test("tranzila: amounts, expiry, retries", async () => {
   assert.equal(q.hidesum, "1");
   assert.equal(q.notify_url_address, "https://perkly.shop/api/billing/tranzila/notify");
   assert.equal(q.pk, "st.x");
+});
+
+// Staff & customer report (/report/activity).
+test("report range: whole Israel days, both ends included", () => {
+  const r = reportRange("2026-12-01", "2026-12-31", new Date("2026-12-05T10:00:00Z"));
+  assert.equal(r.from, "2026-12-01");
+  assert.equal(r.to, "2026-12-31");
+  // Winter: Israel is UTC+2, so the day starts at 22:00 UTC the evening before.
+  assert.equal(r.start, "2026-11-30T22:00:00.000Z");
+  assert.equal(r.end, "2026-12-31T22:00:00.000Z");
+});
+
+test("report range: summer time (UTC+3)", () => {
+  const r = reportRange("2026-07-10", "2026-07-10");
+  assert.equal(r.start, "2026-07-09T21:00:00.000Z");
+  assert.equal(r.end, "2026-07-10T21:00:00.000Z");
+});
+
+test("report range: defaults to this month so far", () => {
+  const r = reportRange(null, null, new Date("2026-12-05T23:30:00Z"));
+  // 23:30 UTC on the 5th is already the 6th in Israel.
+  assert.equal(r.from, "2026-12-01");
+  assert.equal(r.to, "2026-12-06");
+});
+
+test("report range: refuses bad and too long ranges", () => {
+  assert.equal(reportRange("2026-12-10", "2026-12-01"), null);
+  assert.equal(reportRange("2025-01-01", "2026-12-31"), null);
+  assert.ok(reportRange("2025-12-31", "2026-12-31"));
+  assert.ok(MAX_DAYS >= 365);
+  // Garbage falls back to the defaults rather than reaching the query.
+  assert.ok(reportRange("'; DROP", "x", new Date("2026-12-05T10:00:00Z")));
+});
+
+test("quick ranges", () => {
+  assert.deepEqual(quickRange("today", "2026-12-05"), { from: "2026-12-05", to: "2026-12-05" });
+  // 5 Dec 2026 is a Saturday: the week started on Sunday 29 Nov.
+  assert.deepEqual(quickRange("week", "2026-12-05"), { from: "2026-11-29", to: "2026-12-05" });
+  assert.deepEqual(quickRange("week", "2026-11-29"), { from: "2026-11-29", to: "2026-11-29" });
+  assert.deepEqual(quickRange("month", "2026-12-05"), { from: "2026-12-01", to: "2026-12-05" });
+  assert.deepEqual(quickRange("last_month", "2026-12-05"), { from: "2026-11-01", to: "2026-11-30" });
+  assert.deepEqual(quickRange("last_month", "2026-01-15"), { from: "2025-12-01", to: "2025-12-31" });
+  assert.deepEqual(quickRange("last_month", "2028-03-31"), { from: "2028-02-01", to: "2028-02-29" });
+});
+
+test("action labels", () => {
+  assert.equal(kindKey("stamp"), "ev_stamp");
+  assert.equal(kindKey("balance_adjust"), "ev_balance_adjust");
+  assert.equal(kindKey("something_new"), null);
+});
+
+test("CSV: BOM, quoting, no formulas", () => {
+  const out = toCsv([["שם", "הערה"], ["דנה", 'אמרה "שלום", ותודה'], ["=HYPERLINK(1)", -3], ["+972", "@x"]]);
+  assert.ok(out.startsWith("﻿"));
+  const lines = out.slice(1).split("\r\n");
+  assert.equal(lines[0], "שם,הערה");
+  assert.equal(lines[1], 'דנה,"אמרה ""שלום"", ותודה"');
+  assert.equal(lines[2], "'=HYPERLINK(1),-3");
+  assert.equal(lines[3], "'+972,'@x");
+});
+
+// The library: reminder settings, book numbers, readers.
+test("library reminders: the librarian's days and hours", () => {
+  const cfg = parseRemind({ w: { on: true, days: 3, time: "16:30" }, d1: { on: false, time: "10:00" }, d0: { on: true, time: "08:00" } });
+  const t = stageTimes("2026-12-10", cfg);
+  assert.equal(new Date(t.w).toISOString(), "2026-12-07T14:30:00.000Z");
+  assert.equal(t.d1, undefined);
+  assert.equal(new Date(t.d0).toISOString(), "2026-12-10T06:00:00.000Z");
+  // The day before is off: nothing then, and on the day the "d0" one.
+  assert.equal(dueStage("2026-12-10", ["w"], new Date("2026-12-09T09:00:00Z"), cfg), null);
+  assert.deepEqual(dueStage("2026-12-10", ["w"], new Date("2026-12-10T06:30:00Z"), cfg), { stage: "d0", skip: [] });
+  // A new loan: a reminder already past is never sent late.
+  assert.deepEqual(passedStages("2026-12-09", new Date("2026-12-07T15:00:00Z"), cfg), ["w"]);
+});
+
+test("library reminders: saved settings are checked, bad ones fall back", () => {
+  assert.equal(parseRemind(null).w.days, 7);
+  assert.equal(parseRemind("{bad json").d0.time, "09:00");
+  assert.equal(parseRemind({ w: { days: 99 } }).w.days, 7);
+  assert.equal(validRemind({ w: { on: true, days: 1, time: "10:00" }, d1: { on: true, time: "10:00" }, d0: { on: true, time: "09:00" } }), null);
+  assert.equal(validRemind({ w: { on: true, days: 5, time: "03:00" }, d1: { on: true, time: "10:00" }, d0: { on: true, time: "09:00" } }), null);
+  assert.ok(validRemind({ w: { on: false, days: 14, time: "21:30" }, d1: { on: true, time: "07:00" }, d0: { on: true, time: "09:00" } }));
+});
+
+test("library reminders: the early one says how many days", () => {
+  assert.match(libReminder("w", "he", "ספרייה", ["דיונה"], "2026-12-10", false, 3), /בעוד 3 ימים/);
+  assert.match(libReminder("w", "he", "ספרייה", ["דיונה"], "2026-12-10", false, 14), /בעוד שבועיים/);
+  assert.match(libReminder("w", "ar", "مكتبة", ["كتاب"], "2026-12-10", false, 5), /بعد 5 أيام/);
+  assert.match(libReminder("w", "en", "Library", ["Dune"], "2026-12-10", false), /in a week/);
+});
+
+test("library: book numbers and pasted lists", () => {
+  assert.equal(cleanBookNo(" 124 "), "124");
+  assert.equal(cleanBookNo("A-12/3"), "A-12/3");
+  assert.equal(cleanBookNo("12 3"), "");
+  assert.equal(cleanBookNo("-5"), "");
+  assert.equal(cleanBookNo(17), "17");
+  const r = parseBookLines("1, הנסיך הקטן\n2\tהארי פוטר\n\n3; Matilda\nbad line\n1, כפול\n4,");
+  assert.deepEqual(r.books.map((b) => b.number), ["1", "2", "3"]);
+  assert.equal(r.books[1].title, "הארי פוטר");
+  assert.equal(r.bad, 2);
+});
+
+test("library: a reader's date of birth and age", () => {
+  assert.ok(validBirthDate("2015-03-04", "2026-12-07"));
+  assert.equal(validBirthDate("2027-01-01", "2026-12-07"), false);
+  assert.equal(validBirthDate("1899-12-31", "2026-12-07"), false);
+  assert.equal(validBirthDate("2015-02-30", "2026-12-07"), false);
+  assert.equal(ageOn("2015-12-08", "2026-12-07"), 10);
+  assert.equal(ageOn("2015-12-07", "2026-12-07"), 11);
+});
+
+// Reading the librarian's own spreadsheet (Excel .xlsx or CSV).
+test("sheet: shared strings, inline strings, numbers, gaps and entities", () => {
+  const shared = '<sst><si><t>מספר</t></si><si><t>שם</t></si><si><r><t>הנסיך </t></r><r><t>הקטן</t></r></si><si><t>A &amp; B</t></si></sst>';
+  const sheet = '<worksheet><sheetData>'
+    + '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
+    + '<row r="2"><c r="A2"><v>12</v></c><c r="B2" t="s"><v>2</v></c></row>'
+    + '<row r="3"><c r="A3"><v>13.0</v></c><c r="C3" t="inlineStr"><is><t>רחוק</t></is></c></row>'
+    + '<row r="4"></row>'
+    + '<row r="5"><c r="A5" t="str"><v>A-1</v></c><c r="B5" t="s"><v>3</v></c></row>'
+    + '</sheetData></worksheet>';
+  const rows = readXlsxParts({ shared, sheets: { "xl/worksheets/sheet1.xml": sheet } });
+  assert.deepEqual(rows, [["מספר", "שם"], ["12", "הנסיך הקטן"], ["13", "", "רחוק"], ["A-1", "A & B"]]);
+});
+
+test("sheet: CSV with quotes, semicolons and Windows line ends", () => {
+  assert.deepEqual(readCsv('\ufeffמספר;שם\r\n1;"ספר; עם ""מרכאות"""\r\n\r\n2;שני'), [["מספר", "שם"], ["1", 'ספר; עם "מרכאות"'], ["2", "שני"]]);
+  assert.deepEqual(readCsv("1\tא\n2\tב"), [["1", "א"], ["2", "ב"]]);
+});
+
+test("sheet: finds the number and title columns", () => {
+  assert.deepEqual(guessColumns([["הערות", "מספר ספר", "שם הספר", "מחבר"], ["", "1", "א", "ב"]]), { header: true, number: 1, title: 2 });
+  assert.deepEqual(guessColumns([["Title", "No."], ["Dune", "5"]]), { header: true, number: 1, title: 0 });
+  assert.deepEqual(guessColumns([["רقم", "اسم الكتاب"], ["1", "كتاب"]]), { header: true, number: 0, title: 1 });
+  // No header words: the numbers column and the longest text.
+  assert.deepEqual(guessColumns([["1", "x", "הנסיך הקטן"], ["2", "y", "מטילדה המופלאה"]]), { header: false, number: 0, title: 2 });
+});
+
+test("sheet: a real Excel file, its first sheet only", async (t) => {
+  const path = "/tmp/claude-0/-home-claude/e4e4081a-c141-567e-afa0-2071b1669d71/scratchpad/xl/books.xlsx";
+  if (!existsSync(path)) return t.skip("sample file not here");
+  const rows = await readSheetFile(new File([readFileSyncX(path)], "books.xlsx"));
+  assert.deepEqual(rows[0], ["הערות", "מספר ספר", "שם הספר", "מחבר"]);
+  assert.deepEqual(rows[1].slice(1, 3), ["101", "הנסיך הקטן"]);
+  assert.equal(rows[5][2], 'ספר עם "מרכאות" & סימנים');
+  assert.equal(rows.length, 1 + 5 + 1200);
+  await assert.rejects(readSheetFile(new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0])], "old.xls")), /old_excel/);
+  await assert.rejects(readSheetFile(new File(["hello"], "x.pdf")), /not_sheet/);
+});
+
+// My Library: the contract decides access (libraries pay outside the site).
+test("library contract: open, ending soon, ended (freeze or continue), frozen", () => {
+  const t = "2026-12-08";
+  assert.deepEqual(libraryAccess({ lib_until: null, lib_after: "freeze", lib_frozen: null }, t), { ok: true, until: null, endsSoon: false, overdue: false });
+  assert.deepEqual(libraryAccess({ lib_until: "2027-06-30", lib_after: "freeze", lib_frozen: null }, t), { ok: true, until: "2027-06-30", endsSoon: false, overdue: false });
+  assert.equal(libraryAccess({ lib_until: "2026-12-20", lib_after: "freeze", lib_frozen: null }, t).endsSoon, true);
+  // The last day itself is still open.
+  assert.equal(libraryAccess({ lib_until: "2026-12-08", lib_after: "freeze", lib_frozen: null }, t).ok, true);
+  assert.deepEqual(libraryAccess({ lib_until: "2026-12-07", lib_after: "freeze", lib_frozen: null }, t), { ok: false, code: "library_ended", until: "2026-12-07" });
+  assert.deepEqual(libraryAccess({ lib_until: "2026-12-07", lib_after: "continue", lib_frozen: null }, t), { ok: true, until: "2026-12-07", endsSoon: false, overdue: true });
+  assert.equal(libraryAccess({ lib_until: "2027-06-30", lib_after: "continue", lib_frozen: "2026-12-01T10:00:00Z" }, t).code, "library_frozen");
+});
+
+test("library contract: Perkly is told once per end date, 14 days before", () => {
+  const t = "2026-12-08";
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-30", lib_alerted: null, lib_frozen: null }, t), false);
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-22", lib_alerted: null, lib_frozen: null }, t), true);
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-22", lib_alerted: "2026-12-22", lib_frozen: null }, t), false);
+  // A new end date: told again.
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-20", lib_alerted: "2026-06-30", lib_frozen: null }, t), true);
+  assert.equal(libraryAlertDue({ lib_until: "2026-12-10", lib_alerted: null, lib_frozen: "x" }, t), false);
+});
+
+test("sheet: optional book columns by their headers", () => {
+  assert.deepEqual(guessExtraColumns(["מספר", "שם הספר", "מחבר", "קטגוריה", "מדף", "ISBN", "עותקים"], [0, 1]), { author: 2, category: 3, shelf: 4, isbn: 5, copies: 6 });
+  assert.deepEqual(guessExtraColumns(["No.", "Title", "Genre"], [0, 1]), { author: -1, category: 2, shelf: -1, isbn: -1, copies: -1 });
+});
+
+test("library code: a postal code, upper case, 3-16 characters", () => {
+  assert.equal(cleanLibraryCode(" 20190 "), "20190");
+  assert.equal(cleanLibraryCode(20190), "20190");
+  assert.equal(cleanLibraryCode("20190-b"), "20190-B");
+  assert.equal(cleanLibraryCode("12"), "");
+  assert.equal(cleanLibraryCode("a@b.com"), "");
+  assert.equal(cleanLibraryCode("-123"), "");
+});
+
+// A gift from the owner on a balance or points card.
+test("gift message: default wording, first name, the amount and the business", () => {
+  assert.equal(giftMessage("", { name: "דנה כהן", amount: "50 ₪", business: "קפה ים" }, "he"), "🎁 דנה, קיבלת מתנה מקפה ים: 50 ₪!");
+  assert.equal(giftMessage("", { name: "Dana", amount: "₪50", business: "Sea Cafe" }, "en"), "🎁 Dana, you got a gift from Sea Cafe: ₪50!");
+  assert.ok(giftMessage("", { name: "رنا", amount: "50 ₪", business: "مقهى" }, "ar").includes("هدية"));
+  assert.equal(giftDefault("ru"), giftDefault("en"));
+});
+
+test("gift message: the owner's own wording, and the amount added when it is missing", () => {
+  assert.equal(giftMessage("{name}, הפתעה! {amount} מתנה ליום ההולדת", { name: "יוסי", amount: "100 נקודות", business: "x" }, "he"), "יוסי, הפתעה! 100 נקודות מתנה ליום ההולדת");
+  assert.equal(giftMessage("תודה שאתם איתנו", { name: "יוסי", amount: "20 ₪", business: "x" }, "he"), "תודה שאתם איתנו (20 ₪)");
+  // A missing name leaves no stray space before the comma.
+  assert.equal(giftMessage("{name}, מתנה: {amount}", { name: "", amount: "5 ₪", business: "x" }, "he"), ", מתנה: 5 ₪".trim());
+});
+
+test("gift wording is cleaned and capped", () => {
+  assert.equal(cleanGiftText("  שלום\n<b>עולם</b>  "), "שלום  b עולם /b".replace(/\s+/g, " "));
+  assert.equal(cleanGiftText("x".repeat(500)).length, 200);
+  assert.equal(cleanGiftText(5), "");
+  assert.equal(pointsText(100, "he"), "100 נקודות");
+  assert.equal(pointsText(1, "en"), "1 point");
+});
+
+test("events card: an event from the form, places, the waiting list in order, and the door", async () => {
+  const { cleanEvent, cleanSeats, newStatus, promotions, doorVerdict, atTheDoor, eventFace, evMessage, remindDue } = await import("../lib/events.ts");
+  const ok = cleanEvent({ title: "  أمسية   موسيقية ", date: "2026-12-24", time: "20:00", place: "قاعة جسور", seats: "120", price: "50 ₪", perBooking: "" });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.event.title, "أمسية موسيقية");
+  assert.equal(ok.event.seats, 120);
+  assert.equal(ok.event.perBooking, 10);
+  assert.equal(ok.startsAt, "2026-12-24T18:00:00.000Z");
+  assert.equal(cleanEvent({ title: "", date: "2026-12-24", time: "20:00" }).code, "ev_title");
+  assert.equal(cleanEvent({ title: "x", date: "2026-02-30", time: "20:00" }).code, "ev_when");
+  assert.equal(cleanEvent({ title: "x", date: "2026-12-24", time: "20:00", seats: -3 }).code, "ev_seats");
+  assert.equal(cleanEvent({ title: "x", date: "2026-12-24", time: "20:00", seats: "" }).event.seats, 0);
+  assert.equal(cleanSeats(3, 10), 3);
+  assert.equal(cleanSeats("4", 10), 4);
+  assert.equal(cleanSeats(11, 10), null);
+  assert.equal(cleanSeats(0, 10), null);
+  // Where a booking goes.
+  assert.equal(newStatus(10, 6, 4, true), "unpaid");
+  assert.equal(newStatus(10, 6, 4, false), "confirmed");
+  assert.equal(newStatus(10, 6, 4, true, true), "confirmed");
+  assert.equal(newStatus(10, 7, 4, true), "waiting");
+  assert.equal(newStatus(10, 2, 1, true, false, 1), "waiting", "someone already waits: no jumping the line");
+  assert.equal(newStatus(0, 999, 5, false), "confirmed", "no limit");
+  // The line keeps its order.
+  const line = [{ id: "a", seats: 2 }, { id: "b", seats: 5 }, { id: "c", seats: 1 }];
+  assert.deepEqual(promotions(10, 6, line), ["a"]);
+  assert.deepEqual(promotions(10, 3, line), ["a", "b"]);
+  assert.deepEqual(promotions(10, 2, line), ["a", "b", "c"]);
+  assert.deepEqual(promotions(0, 50, line), ["a", "b", "c"]);
+  // The door.
+  assert.equal(doorVerdict({ status: "confirmed", entered: null }), "ok");
+  assert.equal(doorVerdict({ status: "confirmed", entered: "2026-12-24T18:05:00Z" }), "entered");
+  assert.equal(doorVerdict({ status: "unpaid", entered: null }), "unpaid");
+  assert.equal(doorVerdict({ status: "waiting", entered: null }), "waiting");
+  const at = "2026-12-24T18:00:00.000Z";
+  assert.equal(atTheDoor(at, new Date("2026-12-24T09:00:00Z")), true);
+  assert.equal(atTheDoor(at, new Date("2026-12-23T09:00:00Z")), false);
+  assert.equal(atTheDoor(at, new Date("2026-12-25T01:00:00Z")), true);
+  assert.equal(atTheDoor(at, new Date("2026-12-25T03:00:00Z")), false);
+  // The card's face, in Arabic.
+  assert.deepEqual(eventFace(null, "ar"), { label: "عضو النادي", value: "لا توجد فعالية محجوزة", sub: "الفعاليات القادمة في البطاقة" });
+  const f = eventFace({ title: "أمسية موسيقية", at, seats: 3, status: "confirmed" }, "ar");
+  assert.equal(f.label, "أمسية موسيقية");
+  assert.match(f.value, /24\.12 · 20:00$/);
+  assert.equal(f.sub, "3 مقاعد · أظهر الرمز عند المدخل");
+  assert.equal(eventFace({ title: "x", at, seats: 1, status: "unpaid" }, "ar").sub, "بانتظار الدفع · مقعد واحد");
+  assert.equal(eventFace({ title: "x", at, seats: 2, status: "waiting", place: 3 }, "ar").sub, "قائمة الانتظار، رقم 3");
+  assert.match(evMessage("promoted", "ar", { biz: "جسور", title: "أمسية", at, priced: true }), /^جسور: تحرّر مكان! أمسية، .*24\.12 · 20:00\. الحجز بانتظار الدفع\.$/);
+  assert.match(evMessage("remind", "ar", { biz: "جسور", title: "أمسية", at }), /^جسور: تذكير، أمسية غداً، /);
+  assert.equal(remindDue(at, new Date("2026-12-23T19:00:00Z")), true);
+  assert.equal(remindDue(at, new Date("2026-12-23T17:00:00Z")), false);
+  assert.equal(remindDue(at, new Date("2026-12-24T18:30:00Z")), false);
+});
+
+test("events card: one of the card types, and its screens may be in Arabic", async () => {
+  const { isSimple, simpleFace } = await import("../lib/programs.ts");
+  const { arabicProgram, sanitizeLangs } = await import("../lib/design.ts");
+  assert.equal(isSimple("events"), true);
+  assert.equal(simpleFace("events", {}, {}, "ar", String).value, "لا توجد فعالية محجوزة");
+  assert.equal(arabicProgram("events"), true);
+  assert.equal(arabicProgram("club"), false);
+  assert.deepEqual(sanitizeLangs(["ar"], true), ["ar"]);
+  assert.deepEqual(sanitizeLangs(["ar"], false), ["ar"], "every card type may be in Arabic");
+});
+
+test("events card: a new event's announcement, in Arabic, one detail per line", async () => {
+  const { announceText } = await import("../lib/events.ts");
+  const text = announceText("ar", { biz: "جسور", title: "أمسية موسيقية", at: "2026-12-24T18:00:00.000Z", place: "قاعة جسور، الناصرة", price: "50 ₪", note: "عزف حي\nومشروبات خفيفة" });
+  const lines = text.split("\n");
+  assert.equal(lines[0], "جسور: فعالية جديدة! أمسية موسيقية");
+  assert.match(lines[1], /^📅 .*، 24\.12 · 20:00$/);
+  assert.equal(lines[2], "📍 قاعة جسور، الناصرة");
+  assert.equal(lines[3], "🎟️ 50 ₪");
+  assert.equal(lines[4], "عزف حي ومشروبات خفيفة");
+  assert.equal(lines[5], "للحجز: من البطاقة.");
+  // Without place, price or details: just the event and when.
+  assert.equal(announceText("ar", { biz: "جسور", title: "ندوة", at: "2026-12-24T18:00:00.000Z" }).split("\n").length, 3);
+  assert.ok(announceText("ar", { biz: "x", title: "y", at: "2026-12-24T18:00:00.000Z", note: "ا".repeat(500) }).split("\n")[2].length <= 220);
+});
+
+test("iPhone passes notice a booking or a card message (their change time moves)", () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const wallet = read("../lib/server/apple-wallet.ts");
+  assert.match(wallet, /COALESCE\(lib_msg_at, ''\), COALESCE\(gift_at, ''\)/);
+  assert.match(wallet, /lang === "ar" \? \{\} : \{ label: L\.customer \}/);
+  const events = read("../lib/server/events.ts");
+  assert.match(events, /export async function refreshCard[\s\S]{0,300}UPDATE customers SET appt_updated = \?/);
+});
+
+test("Arabic cards for everyone: the migration takes stale Arabic off old cards and drafts, not off library or events cards", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readdirSync } = await import("node:fs");
+  const db = new DatabaseSync(":memory:");
+  const dir = new URL("../drizzle/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const at = files.indexOf("0065_arabic_cards.sql");
+  assert.ok(at > 0);
+  const run = (f) => db.exec(readFileSync(new URL(f, dir), "utf8").replaceAll("--> statement-breakpoint", ""));
+  files.slice(0, at).forEach(run);
+  const now = "2026-12-10T10:00:00.000Z";
+  const biz = db.prepare("INSERT INTO businesses(id, owner, name, reward, target, color, created, program, design_draft) VALUES(?, 'u', ?, 'r', 5, '#000000', ?, ?, ?)");
+  biz.run("cafe", "cafe", now, "stamps", JSON.stringify({ langs: ["he", "ar", "en"], x: 1 }));
+  biz.run("lib", "lib", now, "library", JSON.stringify({ langs: ["ar", "he"] }));
+  biz.run("ev", "ev", now, "events", null);
+  const card = db.prepare("INSERT INTO card_designs(id, business, version, data, published, published_by) VALUES(?, ?, ?, ?, ?, 'u')");
+  card.run("d1", "cafe", 1, JSON.stringify({ langs: ["he", "ar", "en"], texts: { ar: { reward: "x" } } }), now);
+  card.run("d2", "lib", 1, JSON.stringify({ langs: ["ar", "he"] }), now);
+  card.run("d3", "ev", 1, JSON.stringify({ langs: ["ar"] }), now);
+  card.run("d4", "cafe", 2, JSON.stringify({ texts: {} }), now);
+  run(files[at]);
+  const langs = (id) => JSON.parse(db.prepare("SELECT data FROM card_designs WHERE id = ?").get(id).data).langs;
+  assert.deepEqual(langs("d1"), ["he", "en"]);
+  assert.equal(JSON.parse(db.prepare("SELECT data FROM card_designs WHERE id = 'd1'").get().data).texts.ar.reward, "x", "the Arabic texts stay stored");
+  assert.deepEqual(langs("d2"), ["ar", "he"]);
+  assert.deepEqual(langs("d3"), ["ar"]);
+  assert.equal(langs("d4"), undefined, "no list: untouched (shows Hebrew and English)");
+  assert.deepEqual(JSON.parse(db.prepare("SELECT design_draft FROM businesses WHERE id = 'cafe'").get().design_draft), { langs: ["he", "en"], x: 1 });
+  assert.deepEqual(JSON.parse(db.prepare("SELECT design_draft FROM businesses WHERE id = 'lib'").get().design_draft).langs, ["ar", "he"]);
+});
+
+test("Leads: a stage only moves forward, every type of business suits card types that exist, CSV cells are safe", async () => {
+  const L = await import("../lib/leads.ts");
+  assert.equal(L.laterStage(null, "kind"), "kind");
+  assert.equal(L.laterStage("design", "kind"), "design", "going back does not undo a later step");
+  assert.equal(L.laterStage("card", "account"), "account");
+  assert.equal(L.laterStage("nonsense", "contact"), "contact");
+  for (const t of L.TILES) {
+    assert.ok(L.TILE[t].cards.length >= 1);
+    for (const c of L.TILE[t].cards) assert.ok(L.isAnyProgram(c), `${t}: ${c}`);
+  }
+  assert.ok(!L.isSelfProgram("library") && L.isAnyProgram("library"), "a library starts with a call, not by itself");
+  assert.ok(L.isSelfProgram("stamps") && !L.isSelfProgram("nope"));
+  assert.equal(L.csvCell("=HYPERLINK(1)"), `"'=HYPERLINK(1)"`);
+  assert.equal(L.csvCell('a "b"'), '"a ""b"""');
+  assert.equal(L.csvCell(null), '""');
+  assert.ok(L.toCsv(["a"], [["ב"]]).startsWith("﻿"));
+});
+
+test("Lead center migration: earlier sign-ups get their stage, nothing is lost", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readdirSync } = await import("node:fs");
+  const db = new DatabaseSync(":memory:");
+  const dir = new URL("../drizzle/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const at = files.indexOf("0066_lead_center.sql");
+  assert.ok(at > 0);
+  const run = (f) => db.exec(readFileSync(new URL(f, dir), "utf8").replaceAll("--> statement-breakpoint", ""));
+  files.slice(0, at).forEach(run);
+  const add = db.prepare("INSERT INTO leads(id, created, business, contact, phone, lang, source, business_id) VALUES(?, '2026-12-01', 'b', 'c', '+972501234567', 'he', ?, ?)");
+  add.run("s1", "start", null);
+  add.run("s2", "start", "biz1");
+  add.run("c1", "contact", null);
+  run(files[at]);
+  const row = (id) => db.prepare("SELECT stage, status, notes, business FROM leads WHERE id = ?").get(id);
+  assert.equal(row("s1").stage, "contact");
+  assert.equal(row("s2").stage, "business");
+  assert.equal(row("c1").stage, null, "a 'talk to us' request has no sign-up stage");
+  assert.equal(row("c1").status, "new");
+  assert.equal(row("s1").business, "b");
+});
+
+test("Entry card: a season lets the card's people in, prepaid entries count per person, guests use guest entries or pay", async () => {
+  const P = await import("../lib/programs.ts");
+  const today = "2026-07-01";
+  const season = { due_date: "2026-09-30", pass_left: 0, guests_left: 1 };
+  assert.deepEqual(P.entryVerdict(season, today, 3, 2), { ok: true, by: "season", useEntries: 0, useGuests: 1, payGuests: 1 });
+  const ended = { due_date: "2026-06-30", pass_left: 0 };
+  assert.equal(P.entryVerdict(ended, today, 1, 0).ok, false);
+  assert.equal(P.entryVerdict(ended, today, 1, 0).reason, "not_valid");
+  const punch = { pass_left: 2, pass_until: "2026-08-01" };
+  assert.deepEqual(P.entryVerdict(punch, today, 2, 0), { ok: true, by: "entries", useEntries: 2, useGuests: 0, payGuests: 0 });
+  assert.equal(P.entryVerdict(punch, today, 3, 0).reason, "not_enough");
+  assert.equal(P.entryVerdict({ pass_left: 5, pass_until: "2026-06-01" }, today, 1, 0).reason, "not_valid", "expired entries don't count");
+  assert.equal(P.entryVerdict(season, today, 0, 0).reason, "nobody");
+  assert.equal(P.entryVerdict(ended, today, 0, 2).reason, "not_valid", "guests come in only with a valid card");
+  const money = (m) => String(m);
+  const now = new Date("2026-07-01T09:00:00Z");
+  assert.deepEqual(P.simpleFace("entry", season, {}, "he", money, now), { label: "מנוי בתוקף עד", value: "30.9", sub: "1 כניסות אורח" });
+  assert.equal(P.simpleFace("entry", punch, {}, "en", money, now).value, "2");
+  assert.equal(P.simpleFace("entry", ended, {}, "he", money, now).sub, "המנוי הסתיים 30.6");
+  assert.match(P.simpleReminder("entry", "d7", "he", "בריכת הכפר", "2026-09-30"), /המנוי בתוקף עד 30\.9\.2026/);
+  assert.ok(P.isSimple("entry"));
+});
+
+test("Entry card migration: photos are kept apart from the public images, family members and guests on the card", () => {
+  const sql = readFileSync(new URL("../drizzle/0067_entry_card.sql", import.meta.url), "utf8");
+  assert.match(sql, /CREATE TABLE member_photos/);
+  assert.match(sql, /CREATE TABLE entry_members/);
+  assert.match(sql, /guests_left INTEGER NOT NULL DEFAULT 0/);
+  // The public image route never serves member photos; the private one checks the team or the card's secret.
+  const pub = readFileSync(new URL("../app/api/asset/[id]/route.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(pub, /member_photos/);
+  const priv = readFileSync(new URL("../app/api/entry/photo/[id]/route.ts", import.meta.url), "utf8");
+  assert.match(priv, /card_hash/);
+  assert.match(priv, /getRole/);
+  assert.match(priv, /private/);
+});
+
+// ---- Perkly Travel ----
+import * as travel from "../lib/travel.ts";
+import * as ws from "../lib/workshops.ts";
+
+test("travel: a trip from the agency's form, and its problems", () => {
+  const ok = travel.cleanTrip({ dest: " רומא ", out_date: "2026-12-20", out_time: "6:15", out_flight: "ly 385", out_from: "tlv", out_to: "FCO", ret_date: "2026-12-27", ret_time: "18:40", ret_flight: "LY386" });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.trip.dest, "רומא");
+  assert.equal(ok.trip.out_time, "06:15");
+  assert.equal(ok.trip.out_flight, "LY 385");
+  assert.equal(ok.trip.out_from, "TLV");
+  assert.equal(ok.trip.ret_flight, "LY386");
+  assert.deepEqual(travel.cleanTrip({ out_date: "2026-12-20" }), { ok: false, error: "dest_required" });
+  assert.deepEqual(travel.cleanTrip({ dest: "x" }), { ok: false, error: "out_date_required" });
+  assert.deepEqual(travel.cleanTrip({ dest: "x", out_date: "2026-12-20", ret_date: "2026-12-19" }), { ok: false, error: "ret_before_out" });
+  assert.deepEqual(travel.cleanTrip({ dest: "x", out_date: "2026-12-20", out_from: "TLVX" }), { ok: false, error: "bad_out_from" });
+  assert.deepEqual(travel.cleanTrip({ dest: "x", out_date: "2026-12-20", out_flight: "rome!" }), { ok: false, error: "bad_out_flight" });
+  assert.deepEqual(travel.cleanTrip({ dest: "x", out_date: "2026-12-20", out_time: "25:00" }), { ok: false, error: "bad_out_time" });
+  // No return date: the return fields are dropped.
+  assert.equal(travel.cleanTrip({ dest: "x", out_date: "2026-12-20", ret_flight: "LY 1" }).trip.ret_flight, null);
+});
+
+test("travel: passengers need a name, an email is optional, at most 12", () => {
+  assert.deepEqual(travel.cleanPassengers([{ name: "נועה לוי", email: " Noa@Ex.com " }, { name: "", email: "" }]), { ok: true, list: [{ name: "נועה לוי", email: "noa@ex.com" }] });
+  assert.equal(travel.cleanPassengers([]).error, "passengers_required");
+  assert.equal(travel.cleanPassengers([{ name: "", email: "a@b.co" }]).error, "passenger_name_required");
+  assert.equal(travel.cleanPassengers([{ name: "a", email: "not-an-email" }]).error, "bad_email");
+  assert.equal(travel.cleanPassengers(Array.from({ length: 13 }, (_, i) => ({ name: `p${i}` }))).error, "too_many_passengers");
+});
+
+const TRIP = { id: "t", ref: null, dest: "רומא", out_flight: "LY 385", out_from: "TLV", out_to: "FCO", out_date: "2026-12-20", out_time: "06:15",
+  ret_flight: "LY 386", ret_from: "FCO", ret_to: "TLV", ret_date: "2026-12-27", ret_time: "18:40", hotel: null, notes: null, file: null };
+
+test("travel: the card shows the outbound flight, then the flight back 3 hours after takeoff", () => {
+  assert.equal(travel.currentLeg(TRIP, new Date("2026-12-19T10:00:00Z")).kind, "out");
+  // 06:15 in Israel (winter, UTC+2) = 04:15Z; 3 hours later the card turns to the flight back.
+  assert.equal(travel.currentLeg(TRIP, new Date("2026-12-20T07:00:00Z")).kind, "out");
+  assert.equal(travel.currentLeg(TRIP, new Date("2026-12-20T07:20:00Z")).kind, "ret");
+  const face = travel.travelFace(TRIP, "he", new Date("2026-12-19T10:00:00Z"));
+  assert.deepEqual(face, { label: "טיסה הלוך", value: "20.12.2026 · 06:15", sub: "LY 385 · TLV → FCO" });
+  assert.equal(travel.tripEnd(TRIP), "2026-12-27");
+});
+
+test("travel: when reminders go out", () => {
+  const weekBefore = travel.reminderTime({ anchor: "out", days: -7, at: "10:00", hours: null }, TRIP);
+  assert.equal(weekBefore.toISOString(), "2026-12-13T08:00:00.000Z");
+  const threeHours = travel.reminderTime({ anchor: "out", days: null, at: null, hours: 3 }, TRIP);
+  assert.equal(threeHours.toISOString(), "2026-12-20T01:15:00.000Z");
+  const beforeReturn = travel.reminderTime({ anchor: "ret", days: -1, at: "10:00", hours: null }, TRIP);
+  assert.equal(beforeReturn.toISOString(), "2026-12-26T08:00:00.000Z");
+  assert.equal(travel.reminderTime({ anchor: "ret", days: -1, at: "10:00", hours: null }, { ...TRIP, ret_date: null }), null);
+  assert.equal(travel.defaultReminders("he").length, 4);
+  assert.equal(travel.cleanReminder({ anchor: "out", hours: 100, text: "x" }).error, "bad_hours");
+  assert.equal(travel.cleanReminder({ anchor: "out", days: -1, at: "25:00", text: "x" }).error, "bad_at");
+  assert.deepEqual(travel.cleanReminder({ anchor: "ret", days: 2, at: "9:30", text: " שלום ", email: true }), { ok: true, r: { anchor: "ret", days: 2, at: "09:30", hours: null, text: "שלום", email: 1, active: 1 } });
+});
+
+test("travel: a message's words for each passenger, and who is in a group", () => {
+  const text = travel.fillTravelText("{name}, מחר טסים ל{dest}: טיסה {flight} ב־{time} ({date}). {agency}", { name: "נועה לוי", agency: "סוכנות שמש", t: TRIP });
+  assert.equal(text, "נועה, מחר טסים לרומא: טיסה LY 385 ב־06:15 (20.12.2026). סוכנות שמש");
+  assert.equal(travel.tripMatches(TRIP, {}), true);
+  assert.equal(travel.tripMatches(TRIP, travel.cleanFilter({ flight: "ly386" })), true);
+  assert.equal(travel.tripMatches(TRIP, travel.cleanFilter({ flight: "LY 999" })), false);
+  assert.equal(travel.tripMatches(TRIP, travel.cleanFilter({ out_date: "2026-12-20", dest: " רומא" })), true);
+  assert.equal(travel.tripMatches(TRIP, travel.cleanFilter({ ret_date: "2026-12-28" })), false);
+  assert.deepEqual(travel.cleanFilter({ flight: "", out_date: "bad", dest: "  " }), {});
+});
+
+test("workshops: a group from the form, and its schedule", () => {
+  assert.equal(ws.cleanGroup({ name: "", time: "17:00", start_date: "2026-12-13" }).error, "name_required");
+  assert.equal(ws.cleanGroup({ name: "ג׳ודו", time: "7pm", start_date: "2026-12-13" }).error, "bad_time");
+  assert.equal(ws.cleanGroup({ name: "ג׳ודו", time: "17:00", start_date: "2026-12-13", end_date: "2026-12-01" }).error, "end_before_start");
+  const g = ws.cleanGroup({ name: " ג׳ודו  לילדים ", time: "9:30", start_date: "2026-12-13", days: [3, "0", 9, 3], sessions_total: "4" });
+  assert.equal(g.ok, true);
+  assert.equal(g.group.name, "ג׳ודו לילדים");
+  assert.equal(g.group.time, "09:30");
+  assert.equal(g.group.days, "0,3");
+  // 2026-12-13 is a Sunday: Sundays and Wednesdays, four sessions.
+  assert.deepEqual(ws.scheduleDates(g.group, "2027-02-01"), ["2026-12-13", "2026-12-16", "2026-12-20", "2026-12-23"]);
+  assert.deepEqual(ws.scheduleDates({ ...g.group, sessions_total: null, end_date: "2026-12-21" }, "2027-02-01"), ["2026-12-13", "2026-12-16", "2026-12-20"]);
+  assert.deepEqual(ws.scheduleDates({ ...g.group, days: "" }, "2027-02-01"), []);
+  assert.equal(ws.scheduleLine({ days: "0,3", time: "17:00" }, "he"), "א׳, ד׳ · 17:00");
+  assert.equal(ws.dayDate("2026-12-16", "he", "2026-12-11"), "יום ד׳ 16.12");
+});
+
+test("workshops: participants from the form", () => {
+  assert.deepEqual(ws.cleanParticipants([{ name: "נועם", contact: "רונית", phone: "052-123-4567", email: " A@B.co " }, { name: "", contact: "" }]),
+    { ok: true, list: [{ name: "נועם", contact: "רונית", phone: "0521234567", email: "a@b.co" }] });
+  assert.equal(ws.cleanParticipants([{ contact: "אמא" }]).error, "participant_name_required");
+  assert.equal(ws.cleanParticipants([{ name: "x", phone: "123" }]).error, "bad_phone");
+  assert.equal(ws.cleanParticipants([{ name: "x", email: "no" }]).error, "bad_email");
+});
+
+test("workshops: the card's face", () => {
+  const st = { group: "ג׳ודו לילדים", next: { date: "2026-12-16", time: "17:00", place: null }, held: 9, present: 8, left: 5, month: 3, due: "2027-01-01" };
+  assert.deepEqual(ws.wsFace(st, "he", "2026-12-11"), { label: "ג׳ודו לילדים", value: "יום ד׳ 16.12 · 17:00", sub: "נוכחות 8 מתוך 9 · נשארו 5 מפגשים · תשלום הבא: 1.1.2027" });
+  assert.equal(ws.wsFace({ ...st, left: 1, held: 0, due: null }, "he", "2026-12-11").sub, "נשאר מפגש אחד");
+  assert.equal(ws.wsFace({ ...st, next: null, left: 0, due: null }, "en", "2026-12-11").value, "No session coming up");
+  assert.deepEqual(ws.wsFace({ ...st, group: null }, "he", "2026-12-11"), { label: "שיעורים החודש", value: "3", sub: "תשלום הבא: 1.1.2027" });
+});
+
+test("workshops: reminders and messages", () => {
+  const s = { date: "2026-12-16", time: "17:00" };
+  assert.equal(ws.reminderTime({ days: -1, at: "18:00", hours: null }, s).toISOString(), "2026-12-15T16:00:00.000Z");
+  assert.equal(ws.reminderTime({ days: null, at: null, hours: 2 }, s).toISOString(), "2026-12-16T13:00:00.000Z");
+  assert.equal(ws.cleanReminder({ hours: 60, text: "x" }).error, "bad_hours");
+  assert.equal(ws.cleanReminder({ days: 1, at: "10:00", text: "x" }).error, "bad_days");
+  assert.equal(ws.defaultReminders("ar").length, 2);
+  assert.equal(ws.fillWsText("{name}, תזכורת: מחר {group} ב־{time} ב{place}.", { name: "נועם לוי", business: "הדר", group: "ג׳ודו", date: "2026-12-16", time: "17:00", place: "אולם", lang: "he" }),
+    "נועם, תזכורת: מחר ג׳ודו ב־17:00 באולם.");
+  assert.equal(ws.cancelText("he", { name: "נועם לוי", group: "ג׳ודו", date: "2026-12-16", time: "17:00", today: "2026-12-11" }), "נועם, המפגש של ג׳ודו (יום ד׳ 16.12 17:00) בוטל.");
+});
+
+test("messages: the welcome and miss-you wording follows the kind of card", async () => {
+  const { noticeText, noticeDefault, defaultDesign, textsFor } = await import("../lib/design.ts");
+  const he = { ...textsFor(defaultDesign({ id: "b", name: "ספריית העיר", reward: "", color: "#333333" }), "he"), title: "ספריית העיר" };
+  // A stamps card keeps the stamps wording; a library, an appointments card and a class get their own.
+  assert.match(noticeText(he, "he", { kind: "welcome", name: "דנה כהן" }), /כל קנייה מקרבת/);
+  assert.match(noticeText(he, "he", { kind: "welcome", name: "דנה כהן", program: "stamps" }), /כל קנייה מקרבת/);
+  assert.equal(noticeText(he, "he", { kind: "welcome", name: "דנה כהן", program: "library" }), "ברוכים הבאים לספריית העיר, דנה! 📚 הספרים שלך ותאריכי ההחזרה יופיעו בכרטיס");
+  assert.match(noticeText(he, "he", { kind: "missyou", name: "דנה", program: "appointments" }), /לקבוע תור/);
+  assert.match(noticeText(he, "he", { kind: "missyou", name: "דנה", program: "workshops" }), /במפגש הבא/);
+  assert.equal(noticeDefault("ar", "welcome", false, "attendance"), noticeDefault("ar", "welcome", false, "workshops"));
+  assert.match(noticeDefault("en", "missyou", false, "events"), /new events/);
+  // Russian has no own wording per card: the general one.
+  assert.match(noticeDefault("ru", "welcome", false, "library"), /Добро пожаловать/);
+  // Every kind of card has its own wording, except stamps and average.
+  for (const p of ["cashback", "appointments", "library", "pass", "entry", "gift", "club", "service", "coupon", "events", "workshops", "attendance", "travel"]) {
+    for (const k of ["welcome", "missyou"]) {
+      for (const l of ["he", "ar", "en"]) assert.notEqual(noticeDefault(l, k, false, p), noticeDefault(l, k, false, "stamps"), `${p} ${k} ${l}`);
+    }
+  }
+});
+
+test("Evently: events, sections, rows, prices and the ticket's words", () => {
+  const ok = evt.cleanEvent({ title: "  ערב  סטנדאפ ", date: "2026-12-24", time: "9:30", doors: "", hold_hours: "", max_per_order: 6 });
+  assert.ok(ok.ok);
+  assert.equal(ok.event.title, "ערב סטנדאפ");
+  assert.equal(ok.event.time, "09:30");
+  assert.equal(ok.event.doors, null);
+  assert.equal(ok.event.hold_hours, 48);
+  // 24.12.2026 09:30 in Israel is 07:30 UTC (winter time).
+  assert.equal(ok.starts_at, "2026-12-24T07:30:00.000Z");
+  for (const [p, code] of [[{ date: "2026-12-24", time: "21:00" }, "title_required"], [{ title: "x", time: "21:00" }, "date_required"], [{ title: "x", date: "2026-12-24", time: "24:00" }, "bad_time"],
+    [{ title: "x", date: "2026-12-24", time: "21:00", doors: "8pm" }, "bad_doors"], [{ title: "x", date: "2026-12-24", time: "21:00", hold_hours: 0 }, "bad_hold"], [{ title: "x", date: "2026-12-24", time: "21:00", max_per_order: 51 }, "bad_max"]]) {
+    assert.equal(evt.cleanEvent(p).error, code);
+  }
+  assert.equal(evt.parsePrice("120"), 12000);
+  assert.equal(evt.parsePrice("₪ 80.5"), 8050);
+  assert.equal(evt.parsePrice(""), 0);
+  assert.equal(evt.parsePrice("-5"), null);
+  assert.equal(evt.parsePrice("abc"), null);
+  const seats = evt.cleanSection({ name: "אולם", kind: "seats", rows: 3, per_row: 4, price: "99", x: 90, w: 50 });
+  assert.ok(seats.ok);
+  assert.equal(seats.section.capacity, 12);
+  assert.equal(seats.section.w, 10, "a section never runs off the map");
+  assert.equal(evt.cleanSection({ name: "x", kind: "seats", rows: 40, per_row: 60 }).error, "too_many_seats");
+  assert.equal(evt.cleanSection({ name: "x", kind: "ga", capacity: 0 }).error, "bad_capacity");
+  assert.equal(evt.cleanSection({ name: "x", kind: "vip" }).error, "bad_kind");
+  assert.deepEqual([0, 1, 25, 26, 27, 51, 52, 59].map((i) => evt.rowLabel(i, "A")), ["A", "B", "Z", "AA", "AB", "AZ", "BA", "BH"]);
+  assert.equal(evt.rowLabel(4, "1"), "5");
+  const grid = evt.seatGrid({ rows: 2, per_row: 3, row_start: "A" });
+  assert.equal(grid.length, 6);
+  assert.deepEqual(grid[4], { ri: 1, si: 1, row_label: "B", seat_no: 2 });
+  assert.equal(evt.money(0, "he"), "חינם");
+  assert.equal(evt.money(12050, "en"), "120.50 ₪");
+  assert.equal(evt.ticketNumber(1), "1001");
+  assert.equal(evt.whenText({ date: "2026-12-24", time: "21:00" }, "he"), "יום ה׳ 24.12.2026 · 21:00");
+  assert.equal(evt.seatText("en", "Hall", { row_label: "C", seat_no: 7 }), "Hall · Row C · Seat 7");
+  assert.equal(evt.seatText("he", "עמידה", null), "עמידה");
+  const face = evt.ticketFace({ title: "ערב", date: "2026-12-24", time: "21:00" }, "עמידה", "reserved", "he");
+  assert.equal(face.sub, "עמידה · ממתין לתשלום");
+  for (const l of ["he", "ar", "en"]) assert.equal(Object.keys(evt.evWords(l)).length, Object.keys(evt.evWords("he")).length);
+});
+
+test("Travel client files: IDs, passports, flight numbers, money and the account", () => {
+  assert.ok(crm.validIsraeliId("123456782"));
+  assert.ok(crm.validIsraeliId("000000018"));
+  assert.ok(!crm.validIsraeliId("123456789"));
+  assert.ok(!crm.validIsraeliId("000000000"));
+  assert.ok(!crm.validIsraeliId("12a456782"));
+  const p = crm.cleanPerson({ relation: "child", name: "נועה", name_latin: "noa levi", id_number: "18", passport_no: "ab 12345", passport_country: "isr", passport_expiry: "2030-01-01" });
+  assert.ok(p.ok);
+  assert.equal(p.person.id_number, "000000018");
+  assert.equal(p.person.passport_no, "AB12345");
+  assert.equal(p.person.name_latin, "NOA LEVI");
+  assert.equal(p.person.passport_country, "ISR");
+  assert.ok(!("id_number" in crm.cleanPerson({ relation: "self", name: "דנה" }).person), "no ID field means: leave it as it is");
+  assert.equal(crm.cleanPerson({ relation: "self", name: "דנה", id_number: "" }).person.id_number, null, "an empty ID clears it");
+  assert.equal(crm.cleanPerson({ relation: "self", name: "דנה", id_number: "123456789" }).error, "bad_id");
+  assert.equal(crm.cleanIdent("ly 381"), "LY381");
+  assert.equal(crm.cleanIdent("W6-2812"), "W62812");
+  assert.equal(crm.cleanIdent("LY0081"), "LY81");
+  assert.equal(crm.cleanIdent("12 345"), null);
+  assert.equal(crm.cleanIdent("nope"), null);
+  assert.equal(crm.parseMoney("12,400.50"), 1240050);
+  assert.equal(crm.parseMoney("₪ 900"), 90000);
+  assert.equal(crm.parseMoney(""), null);
+  assert.equal(crm.parseMoney("-5"), "bad");
+  assert.equal(crm.passportWarning("2026-12-01", "2026-12-10", "2026-12-20"), "expired");
+  assert.equal(crm.passportWarning("2027-05-01", "2026-12-10", "2026-12-20"), "short");
+  assert.equal(crm.passportWarning("2027-07-01", "2026-12-10", "2026-12-20"), null);
+  const acc = crm.balanceOf([{ kind: "charge", amount: 1000, voided: null }, { kind: "payment", amount: 400, voided: null }, { kind: "payment", amount: 300, voided: "x" }, { kind: "refund", amount: 100, voided: null }]);
+  assert.deepEqual(acc, { charged: 1000, paid: 300, balance: 700 });
+  assert.equal(crm.cleanLedger({ kind: "payment", amount: "0", date: "2026-12-01" }).error, "bad_amount");
+  assert.equal(crm.cleanLedger({ kind: "charge", amount: "10", date: "2026-12-01", method: "cash" }).row.method, null, "a charge has no payment method");
+});
+
+test("Travel client files: reading flight data and telling what changed", () => {
+  const aero = { flights: [{ fa_flight_id: "X1", status: "Scheduled", scheduled_out: "2026-12-19T05:40:00Z", estimated_out: "2026-12-19T06:30:00Z", scheduled_in: "2026-12-19T09:05:00Z",
+    origin: { code_iata: "TLV", timezone: "Asia/Jerusalem" }, destination: { code_iata: "FCO", timezone: "Europe/Rome" }, gate_origin: "B7", terminal_origin: "3" }] };
+  const s = crm.fromAeroApi(aero, "2026-12-19");
+  assert.equal(s.dep_sched, "2026-12-19 07:40");
+  assert.equal(s.dep_est, "2026-12-19 08:30");
+  assert.equal(s.arr_sched, "2026-12-19 10:05");
+  assert.equal(s.from, "TLV");
+  assert.equal(crm.fromAeroApi(aero, "2026-12-20"), null, "another day's flight isn't this one");
+  const adb = crm.fromAeroDataBox([{ status: "Delayed", departure: { airport: { iata: "TLV", timeZone: "Asia/Jerusalem" }, scheduledTime: { local: "2026-12-19 07:40+02:00", utc: "2026-12-19 05:40Z" }, revisedTime: { local: "2026-12-19 08:10+02:00", utc: "2026-12-19 06:10Z" }, gate: "C2" }, arrival: { airport: { iata: "FCO" } } }], "2026-12-19");
+  assert.equal(adb.status, "delayed");
+  assert.equal(adb.dep_est, "2026-12-19 08:10");
+  assert.equal(adb.dep_utc, "2026-12-19T06:10:00.000Z");
+  const avs = crm.fromAviationstack({ data: [{ flight_date: "2026-12-19", flight_status: "cancelled", departure: { iata: "TLV", scheduled: "2026-12-19T07:40:00+00:00" }, arrival: { iata: "FCO" } }] }, "2026-12-19");
+  assert.equal(avs.status, "canceled");
+  assert.equal(avs.dep_sched, "2026-12-19 07:40");
+  const old = { status: "scheduled", dep_sched: "2026-12-19 07:40", dep_est: "2026-12-19 07:40", dep_gate: null, dep_terminal: "3" };
+  const ch = crm.diffFlight(old, { ...s, status: "delayed" });
+  assert.ok(ch.find((c) => c.kind === "dep_time" && c.tell && c.after === "2026-12-19 08:30"));
+  assert.ok(ch.find((c) => c.kind === "dep_gate" && c.tell));
+  assert.equal(crm.diffFlight(old, { ...s, dep_est: "2026-12-19 07:50", dep_gate: null }).find((c) => c.kind === "dep_time").tell, false, "a 10 minute move is kept, not told");
+  const f = { ident: "LY381", to_code: "FCO", dep_date: "2026-12-19" };
+  assert.equal(crm.changeText(ch.find((c) => c.kind === "dep_time"), f, "רומא", "he"), "LY381 לרומא: שעת היציאה השתנתה ל־08:30 (במקום 07:40).");
+  assert.equal(crm.changeText({ kind: "status", before: "scheduled", after: "canceled", tell: true }, f, "רומא", "en"), "Flight LY381 to רומא is canceled. The agency will get back to you with a solution.");
+  assert.equal(crm.changeText({ kind: "status", before: "scheduled", after: "departed", tell: true }, f, "רומא", "he"), "LY381: המריאה");
+  assert.equal(crm.changeText({ kind: "status", before: "scheduled", after: "departed", tell: false }, f, "רומא", "he"), null);
+  const now = new Date("2026-12-19T00:00:00Z");
+  const base = { status: "scheduled", dep_utc: "2026-12-19T05:40:00Z", dep_date: "2026-12-19", dep_time: null, arr_utc: null, alert: false };
+  assert.equal(crm.nextCheck(base, now).getTime() - now.getTime(), 10 * 60_000, "within 6 hours: every 10 minutes");
+  assert.equal(crm.nextCheck({ ...base, alert: true }, now).getTime() - now.getTime(), 30 * 60_000, "with a push alert: every 30");
+  assert.equal(crm.nextCheck({ ...base, dep_utc: "2026-12-30T05:40:00Z" }, now).getTime() - now.getTime(), 12 * 3_600_000);
+  assert.equal(crm.nextCheck({ ...base, status: "arrived" }, now), null);
+  assert.equal(crm.nextCheck({ ...base, status: "canceled" }, now), null);
+});
+
+test("Perkly Clinic and Perkly Vet: reminders after a missed date, review requests, products", () => {
+  // Due 2027-01-01. Israel is UTC+2 in January: 10:00 is 08:00Z.
+  const due = "2027-01-01";
+  assert.equal(clinic.recallStageNow(due, [], new Date("2027-01-08T07:59:00Z")), null, "not before a week after, 10:00");
+  assert.deepEqual(clinic.recallStageNow(due, [], new Date("2027-01-08T08:00:00Z")), { stage: "o7", skip: [] });
+  assert.equal(clinic.recallStageNow(due, ["o7"], new Date("2027-01-15T08:00:00Z")), null, "the week reminder went out; three weeks not yet");
+  assert.deepEqual(clinic.recallStageNow(due, ["o7"], new Date("2027-01-22T09:00:00Z")), { stage: "o21", skip: [] });
+  assert.deepEqual(clinic.recallStageNow(due, [], new Date("2027-01-22T09:00:00Z")), { stage: "o21", skip: ["o7"] }, "a missed earlier one is marked, not sent");
+  assert.deepEqual(clinic.recallStageNow(due, [], new Date("2027-01-26T09:00:00Z")), { stage: null, skip: ["o7", "o21"] }, "never more than three days late");
+  assert.equal(clinic.recallStageNow(due, ["d7", "d1", "o7", "o21"], new Date("2027-02-10T09:00:00Z")), null);
+  const w = clinic.recallWindow("2027-01-22");
+  assert.ok(w.from <= "2027-01-01" && w.to >= "2027-01-01" && w.to === "2027-01-15");
+  assert.match(clinic.recallText("o7", "he", "מרפאת השרון", "רקס", "חיסון כלבת", due), /^🐾 חיסון כלבת לרקס: המועד עבר \(1\.1(\.2027)?\)\. אפשר לקבוע תור במרפאת השרון$/);
+  assert.ok(clinic.recallText("o21", "en", "Vet", "Rex", "rabies vaccine", due).startsWith("🐾 Last reminder: Rex's rabies vaccine"));
+  assert.ok(clinic.recallText("o7", "ar", "عيادة", "ركس", "تطعيم", due).includes("فات الموعد"));
+
+  const visit = "2027-01-10T08:00:00.000Z";
+  assert.equal(clinic.reviewDue(visit, new Date("2027-01-10T10:59:00Z"), 3, null), false, "not before the hours set");
+  assert.equal(clinic.reviewDue(visit, new Date("2027-01-10T11:00:00Z"), 3, null), true);
+  assert.equal(clinic.reviewDue(visit, new Date("2027-01-12T08:01:00Z"), 3, null), false, "not after two days");
+  assert.equal(clinic.reviewDue(visit, new Date("2027-01-10T11:00:00Z"), 3, "2026-12-01T00:00:00Z"), false, "asked within 120 days");
+  assert.equal(clinic.reviewDue(visit, new Date("2027-01-10T11:00:00Z"), 3, "2026-09-01T00:00:00Z"), true);
+  assert.equal(clinic.reviewDue("nonsense", new Date(), 3, null), false);
+  assert.equal(clinic.reviewText("he", "קליניקת אור", "https://g.page/r/x/review"), "תודה שביקרתם בקליניקת אור! נשמח לשמוע איך היה: https://g.page/r/x/review");
+  assert.equal(clinic.cleanReviewUrl(""), null);
+  assert.equal(clinic.cleanReviewUrl("http://g.page/r/x"), undefined, "https only");
+  assert.equal(clinic.cleanReviewUrl("javascript:alert(1)"), undefined);
+  assert.equal(clinic.cleanReviewUrl("https://localhost/x"), undefined);
+  assert.equal(clinic.cleanReviewUrl(" https://g.page/r/abc/review "), "https://g.page/r/abc/review");
+  assert.equal(clinic.cleanReviewUrl("https://x.co/" + "a".repeat(300)), undefined);
+  assert.ok(clinic.isSuite("vet") && clinic.isSuite("clinic") && !clinic.isSuite("appointments"));
+
+  assert.equal(productOf({ program: "appointments", suite: "clinic" }), "clinic");
+  assert.equal(productOf({ program: "service", suite: "vet" }), "vet");
+  assert.equal(productOf({ program: "appointments", suite: null }), null);
+  assert.equal(productOf({ program: "workshops" }), "workshops");
+  assert.equal(productOf({ program: "vet" }), null, "a card program is never a suite");
+  assert.ok(isSuiteProduct("clinic") && !isSuiteProduct("travel"));
+  assert.equal(PRODUCTS.vet.login, "/vet/login");
+});
+
+test("purchase message on a balance card: thanks, what was earned and the balance", async () => {
+  const { noticeText, noticeOn, defaultDesign, sanitizeDesign, PURCHASE_DEFAULTS } = await import("../lib/design.ts");
+  const d = defaultDesign({ name: "סופר השכונה", reward: "", color: "#123456" });
+  assert.equal(d.walletPurchase, false, "off until the owner turns it on");
+  assert.equal(noticeOn(d, "purchase"), false);
+  assert.equal(noticeOn(sanitizeDesign({ ...d, walletPurchase: true }), "purchase"), true);
+  const he = { ...d.texts.he, title: "סופר השכונה" };
+  const n = { kind: "purchase", name: "דנה כהן", earned: "₪4.50", balance: "₪31.50" };
+  assert.equal(noticeText(he, "he", n), "תודה שקנית בסופר השכונה! צברת ₪4.50 לקנייה הבאה. היתרה שלך: ₪31.50");
+  assert.match(noticeText({ ...d.texts.he, title: "Corner" }, "en", n), /You earned ₪4.50 for your next purchase\. Your balance: ₪31.50/);
+  const own = sanitizeDesign({ ...d, texts: { ...d.texts, he: { ...d.texts.he, purchase: "{name}, תודה! +{earned} · יש לך {balance}" } } });
+  assert.equal(noticeText(own.texts.he, "he", n), "דנה, תודה! +₪4.50 · יש לך ₪31.50");
+  assert.equal(sanitizeDesign({ ...d, texts: { ...d.texts, he: { ...d.texts.he, purchase: "x".repeat(300) } } }).texts.he.purchase.length, 120);
+  for (const l of ["he", "ar", "en", "ru", "de", "fr"]) assert.match(PURCHASE_DEFAULTS[l], /\{earned\}.*\{balance\}/);
+});
+
+test("each kind of card shows only its own settings", async () => {
+  const { programFields } = await import("../lib/program-fields.ts");
+  const cb = programFields("cashback");
+  assert.deepEqual([cb.chooser, cb.stamps, cb.target, cb.reward, cb.giftLabel, cb.rewardMode, cb.expiry, cb.referral], [true, false, false, false, false, false, false, false]);
+  const st = programFields("stamps");
+  assert.ok(st.stamps && st.target && st.reward && st.rewardMode && st.expiry && st.referral);
+  assert.deepEqual(programFields(undefined), st, "no program = stamps");
+  const avg = programFields("average");
+  assert.ok(avg.target && avg.expiry && avg.stamps && !avg.rewardMode && !avg.referral);
+  const appt = programFields("appointments", "none");
+  assert.ok(!appt.chooser && !appt.target && !appt.stamps && !appt.expiry);
+  assert.ok(programFields("appointments", "stamps").stamps && programFields("appointments", "points").expiry && !programFields("appointments", "points").stamps);
+  for (const p of ["library", "gift"]) assert.equal(programFields(p).reward, false, p);
+  for (const p of ["club", "coupon", "pass"]) assert.ok(!programFields(p).chooser && !programFields(p).target && programFields(p).reward, p);
+});
+
+test("design checks follow the card: no stamp or reward checks on a balance card", async () => {
+  const { designChecks, defaultDesign } = await import("../lib/design.ts");
+  const d = defaultDesign({ name: "סופר", reward: "", color: "#123456" });
+  d.texts.he.reward = "";
+  d.stamp = { icon: "image", image: null };
+  const stampCard = designChecks(d, []);
+  assert.ok(stampCard.some((c) => c.key === "chkMissingText") && stampCard.some((c) => c.key === "chkStampImageMissing"), "a stamp card needs both");
+  const balance = designChecks(d, [], { stamps: false, reward: false });
+  assert.ok(!balance.some((c) => c.key.startsWith("chkStamp") || c.key === "chkMissingText"), JSON.stringify(balance.map((c) => c.key)));
+});
+
+test("Workshops: the team, classes with several groups, the week and who a message goes to", async () => {
+  const { cleanStaff, cleanGroup, audienceOf, weekStart, endTime, staffWeek, STAFF_COLORS } = await import("../lib/workshops.ts");
+  // A team member: a name is needed; a phone is checked; colors are given in turn.
+  assert.deepEqual(cleanStaff({ name: "  " }), { ok: false, error: "staff_name_required" });
+  assert.deepEqual(cleanStaff({ name: "דנה", phone: "12" }), { ok: false, error: "bad_phone" });
+  const a = cleanStaff({ name: "דנה לוי", role: "מאמנת", phone: "052-123-4567" });
+  assert.ok(a.ok && a.staff.color === STAFF_COLORS[0] && a.staff.phone === "0521234567" && a.staff.role === "מאמנת");
+  const b = cleanStaff({ name: "יוסי" }, [STAFF_COLORS[0]]);
+  assert.ok(b.ok && b.staff.color === STAFF_COLORS[1], "the next free color");
+  assert.ok(cleanStaff({ name: "x", color: "#abcdef" }).staff.color === "#ABCDEF");
+  // A group keeps its class and instructor.
+  const g = cleanGroup({ name: "שחייה א׳ 17:00", course: "שחייה", staff: "st1", time: "17:00", start_date: "2026-12-20", days: [0] });
+  assert.ok(g.ok && g.group.course === "שחייה" && g.group.staff === "st1");
+  const g2 = cleanGroup({ name: "ציור", time: "16:00", start_date: "2026-12-20" });
+  assert.ok(g2.ok && g2.group.course === null && g2.group.staff === null);
+  // The audience of a message.
+  assert.deepEqual(audienceOf({ to: "course", name: " שחייה " }), { kind: "course", name: "שחייה" });
+  assert.deepEqual(audienceOf({ to: "staff", id: "st1" }), { kind: "staff", id: "st1" });
+  assert.deepEqual(audienceOf({ group: "g1" }), { kind: "group", id: "g1" }, "the old screens send { group }");
+  assert.deepEqual(audienceOf({ group: null }), { kind: "all" });
+  assert.equal(audienceOf({ to: "course", name: "" }), null);
+  assert.equal(audienceOf({ to: "nobody" }), null);
+  // The week starts on Sunday; a session's end; an instructor's hours.
+  assert.equal(weekStart("2026-12-22"), "2026-12-20");
+  assert.equal(weekStart("2026-12-20"), "2026-12-20");
+  assert.equal(weekStart("2026-12-26"), "2026-12-20");
+  assert.equal(endTime("17:00", 90), "18:30");
+  assert.equal(endTime("23:30", 90), "23:59");
+  assert.deepEqual(staffWeek([{ days: "0,3", time: "17:00", minutes: 60 }, { days: "2", time: "18:00", minutes: 90 }]), { hours: 3.5, meetings: 3 });
 });
