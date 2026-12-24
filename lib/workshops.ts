@@ -18,6 +18,10 @@ export type Group = {
   end_date: string | null;
   sessions_total: number | null;
   price: string | null;
+  /** The class ("חוג") this group is one of: groups of the same class meet on other days or hours. */
+  course: string | null;
+  /** The instructor (ws_staff id) who teaches the group. */
+  staff: string | null;
 };
 
 export type Session = { id: string; grp: string; date: string; time: string; starts_at: string; place: string | null; note: string | null; source: string; canceled: string | null };
@@ -62,11 +66,75 @@ export function cleanGroup(p: Record<string, unknown>): { ok: true; group: Group
   const days = cleanDays(p.days);
   return {
     ok: true,
-    group: { name, teacher: text(p.teacher, 60), place: text(p.place, 80), days: days.join(","), time, minutes, start_date, end_date, sessions_total: total, price: text(p.price, 60) },
+    group: {
+      name, teacher: text(p.teacher, 60), place: text(p.place, 80), days: days.join(","), time, minutes, start_date, end_date, sessions_total: total, price: text(p.price, 60),
+      course: text(p.course, 60), staff: typeof p.staff === "string" && p.staff ? p.staff.slice(0, 64) : null,
+    },
   };
 }
 
 export const PARTICIPANTS_MAX = 80;
+
+// ---- The team ----
+
+/** An instructor or coach. Groups point at them; the weekly calendar shows their hours in their color. */
+export type Staff = { id: string; name: string; phone: string | null; role: string | null; color: string };
+
+/** Calendar colors, given in turn to new team members (the business can pick another). */
+export const STAFF_COLORS = ["#7C5CFF", "#0EA5A4", "#F97316", "#E11D48", "#2563EB", "#16A34A", "#CA8A04", "#9333EA", "#0891B2", "#DB2777"];
+
+/** A team member from the business's form, or the first problem found. */
+export function cleanStaff(p: Record<string, unknown>, used: string[] = []): { ok: true; staff: Omit<Staff, "id"> } | { ok: false; error: string } {
+  const name = text(p.name, 60);
+  if (!name) return { ok: false, error: "staff_name_required" };
+  const phone = typeof p.phone === "string" ? p.phone.replace(/[^\d+]/g, "").slice(0, 16) : "";
+  if (phone && phone.replace(/\D/g, "").length < 9) return { ok: false, error: "bad_phone" };
+  const color = typeof p.color === "string" && /^#[0-9a-fA-F]{6}$/.test(p.color)
+    ? p.color.toUpperCase()
+    : STAFF_COLORS.find((c) => !used.includes(c)) ?? STAFF_COLORS[used.length % STAFF_COLORS.length];
+  return { ok: true, staff: { name, phone: phone || null, role: text(p.role, 30), color } };
+}
+
+/** Who a message goes to: everyone, one group, every group of a class, or every group an instructor teaches. */
+export type Audience = { kind: "all" } | { kind: "group"; id: string } | { kind: "course"; name: string } | { kind: "staff"; id: string };
+
+/** The audience from a request ({ to: "group", id } / { to: "course", name } / { to: "staff", id }; old screens send { group }). */
+export function audienceOf(b: Record<string, unknown>): Audience | null {
+  const to = typeof b.to === "string" ? b.to : b.group ? "group" : "all";
+  const id = typeof b.id === "string" ? b.id : typeof b.group === "string" ? b.group : "";
+  if (to === "all") return { kind: "all" };
+  if (to === "group") return id ? { kind: "group", id } : null;
+  if (to === "staff") return id ? { kind: "staff", id } : null;
+  if (to === "course") {
+    const name = text(b.name, 60);
+    return name ? { kind: "course", name } : null;
+  }
+  return null;
+}
+
+/** The Sunday that starts the week of a date (weeks in Israel start on Sunday). */
+export function weekStart(date: string): string {
+  return plusDays(date, -weekday(date));
+}
+
+/** "17:00" + 90 minutes = "18:30" (the same day; the calendar shows where a session ends). */
+export function endTime(time: string, minutes: number): string {
+  const [h, m] = time.split(":").map(Number);
+  const t = Math.min(h * 60 + m + minutes, 24 * 60 - 1);
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
+/** An instructor's week from their groups' regular schedules: hours per week, and one line per group. */
+export function staffWeek(groups: Pick<Group, "days" | "time" | "minutes">[]): { hours: number; meetings: number } {
+  let minutes = 0;
+  let meetings = 0;
+  for (const g of groups) {
+    const n = cleanDays(g.days).length;
+    meetings += n;
+    minutes += n * g.minutes;
+  }
+  return { hours: Math.round((minutes / 60) * 10) / 10, meetings };
+}
 
 export type ParticipantInput = { id?: string; name: string; contact: string | null; phone: string | null; email: string | null };
 

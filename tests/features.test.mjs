@@ -1771,3 +1771,77 @@ test("Perkly Clinic and Perkly Vet: reminders after a missed date, review reques
   assert.ok(isSuiteProduct("clinic") && !isSuiteProduct("travel"));
   assert.equal(PRODUCTS.vet.login, "/vet/login");
 });
+
+test("purchase message on a balance card: thanks, what was earned and the balance", async () => {
+  const { noticeText, noticeOn, defaultDesign, sanitizeDesign, PURCHASE_DEFAULTS } = await import("../lib/design.ts");
+  const d = defaultDesign({ name: "סופר השכונה", reward: "", color: "#123456" });
+  assert.equal(d.walletPurchase, false, "off until the owner turns it on");
+  assert.equal(noticeOn(d, "purchase"), false);
+  assert.equal(noticeOn(sanitizeDesign({ ...d, walletPurchase: true }), "purchase"), true);
+  const he = { ...d.texts.he, title: "סופר השכונה" };
+  const n = { kind: "purchase", name: "דנה כהן", earned: "₪4.50", balance: "₪31.50" };
+  assert.equal(noticeText(he, "he", n), "תודה שקנית בסופר השכונה! צברת ₪4.50 לקנייה הבאה. היתרה שלך: ₪31.50");
+  assert.match(noticeText({ ...d.texts.he, title: "Corner" }, "en", n), /You earned ₪4.50 for your next purchase\. Your balance: ₪31.50/);
+  const own = sanitizeDesign({ ...d, texts: { ...d.texts, he: { ...d.texts.he, purchase: "{name}, תודה! +{earned} · יש לך {balance}" } } });
+  assert.equal(noticeText(own.texts.he, "he", n), "דנה, תודה! +₪4.50 · יש לך ₪31.50");
+  assert.equal(sanitizeDesign({ ...d, texts: { ...d.texts, he: { ...d.texts.he, purchase: "x".repeat(300) } } }).texts.he.purchase.length, 120);
+  for (const l of ["he", "ar", "en", "ru", "de", "fr"]) assert.match(PURCHASE_DEFAULTS[l], /\{earned\}.*\{balance\}/);
+});
+
+test("each kind of card shows only its own settings", async () => {
+  const { programFields } = await import("../lib/program-fields.ts");
+  const cb = programFields("cashback");
+  assert.deepEqual([cb.chooser, cb.stamps, cb.target, cb.reward, cb.giftLabel, cb.rewardMode, cb.expiry, cb.referral], [true, false, false, false, false, false, false, false]);
+  const st = programFields("stamps");
+  assert.ok(st.stamps && st.target && st.reward && st.rewardMode && st.expiry && st.referral);
+  assert.deepEqual(programFields(undefined), st, "no program = stamps");
+  const avg = programFields("average");
+  assert.ok(avg.target && avg.expiry && avg.stamps && !avg.rewardMode && !avg.referral);
+  const appt = programFields("appointments", "none");
+  assert.ok(!appt.chooser && !appt.target && !appt.stamps && !appt.expiry);
+  assert.ok(programFields("appointments", "stamps").stamps && programFields("appointments", "points").expiry && !programFields("appointments", "points").stamps);
+  for (const p of ["library", "gift"]) assert.equal(programFields(p).reward, false, p);
+  for (const p of ["club", "coupon", "pass"]) assert.ok(!programFields(p).chooser && !programFields(p).target && programFields(p).reward, p);
+});
+
+test("design checks follow the card: no stamp or reward checks on a balance card", async () => {
+  const { designChecks, defaultDesign } = await import("../lib/design.ts");
+  const d = defaultDesign({ name: "סופר", reward: "", color: "#123456" });
+  d.texts.he.reward = "";
+  d.stamp = { icon: "image", image: null };
+  const stampCard = designChecks(d, []);
+  assert.ok(stampCard.some((c) => c.key === "chkMissingText") && stampCard.some((c) => c.key === "chkStampImageMissing"), "a stamp card needs both");
+  const balance = designChecks(d, [], { stamps: false, reward: false });
+  assert.ok(!balance.some((c) => c.key.startsWith("chkStamp") || c.key === "chkMissingText"), JSON.stringify(balance.map((c) => c.key)));
+});
+
+test("Workshops: the team, classes with several groups, the week and who a message goes to", async () => {
+  const { cleanStaff, cleanGroup, audienceOf, weekStart, endTime, staffWeek, STAFF_COLORS } = await import("../lib/workshops.ts");
+  // A team member: a name is needed; a phone is checked; colors are given in turn.
+  assert.deepEqual(cleanStaff({ name: "  " }), { ok: false, error: "staff_name_required" });
+  assert.deepEqual(cleanStaff({ name: "דנה", phone: "12" }), { ok: false, error: "bad_phone" });
+  const a = cleanStaff({ name: "דנה לוי", role: "מאמנת", phone: "052-123-4567" });
+  assert.ok(a.ok && a.staff.color === STAFF_COLORS[0] && a.staff.phone === "0521234567" && a.staff.role === "מאמנת");
+  const b = cleanStaff({ name: "יוסי" }, [STAFF_COLORS[0]]);
+  assert.ok(b.ok && b.staff.color === STAFF_COLORS[1], "the next free color");
+  assert.ok(cleanStaff({ name: "x", color: "#abcdef" }).staff.color === "#ABCDEF");
+  // A group keeps its class and instructor.
+  const g = cleanGroup({ name: "שחייה א׳ 17:00", course: "שחייה", staff: "st1", time: "17:00", start_date: "2026-12-20", days: [0] });
+  assert.ok(g.ok && g.group.course === "שחייה" && g.group.staff === "st1");
+  const g2 = cleanGroup({ name: "ציור", time: "16:00", start_date: "2026-12-20" });
+  assert.ok(g2.ok && g2.group.course === null && g2.group.staff === null);
+  // The audience of a message.
+  assert.deepEqual(audienceOf({ to: "course", name: " שחייה " }), { kind: "course", name: "שחייה" });
+  assert.deepEqual(audienceOf({ to: "staff", id: "st1" }), { kind: "staff", id: "st1" });
+  assert.deepEqual(audienceOf({ group: "g1" }), { kind: "group", id: "g1" }, "the old screens send { group }");
+  assert.deepEqual(audienceOf({ group: null }), { kind: "all" });
+  assert.equal(audienceOf({ to: "course", name: "" }), null);
+  assert.equal(audienceOf({ to: "nobody" }), null);
+  // The week starts on Sunday; a session's end; an instructor's hours.
+  assert.equal(weekStart("2026-12-22"), "2026-12-20");
+  assert.equal(weekStart("2026-12-20"), "2026-12-20");
+  assert.equal(weekStart("2026-12-26"), "2026-12-20");
+  assert.equal(endTime("17:00", 90), "18:30");
+  assert.equal(endTime("23:30", 90), "23:59");
+  assert.deepEqual(staffWeek([{ days: "0,3", time: "17:00", minutes: 60 }, { days: "2", time: "18:00", minutes: 90 }]), { hours: 3.5, meetings: 3 });
+});

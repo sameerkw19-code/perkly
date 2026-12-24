@@ -6,10 +6,11 @@ import { allow } from "../../../lib/server/rate-limit";
 import { pushAppleBusiness } from "../../../lib/server/apple-push";
 import { israelDate } from "../../../lib/library";
 import { mailReady, type MailEnv } from "../../../lib/server/mailer";
-import { cleanGroup, cleanParticipants, dateOf, plusDays, timeOf } from "../../../lib/workshops";
+import { audienceOf, cleanGroup, cleanParticipants, dateOf, plusDays, timeOf, weekStart, type Audience } from "../../../lib/workshops";
 import {
   addSession, attendanceOf, cancelSession, countRecipients, groupById, listGroups, listReminders, markAttendance, participants, removeGroup, removeParticipant,
   moveParticipant, restoreSession, saveGroup, saveReminder, sendLinks, sendMessage, sessionById, sessionsOf, sessionsOn, setDue, wsBusiness, wsLang, type WsBusiness,
+  listStaff, removeStaff, saveStaff, staffById, weekSessions,
 } from "../../../lib/server/workshops";
 
 export const dynamic = "force-dynamic";
@@ -57,16 +58,24 @@ export async function GET(request: Request) {
     const g = await groupById(db, b.id, s.grp);
     return json({ session: s, group: g ? { id: g.id, name: g.name } : null, people: await attendanceOf(db, b.id, s) });
   }
+  // The weekly calendar: one week (from its Sunday), every session with its class, instructor and participants.
+  const week = url.searchParams.get("week");
+  if (week !== null) {
+    const start = weekStart(dateOf(week) ?? today);
+    return json({ start, today, ...(await weekSessions(db, b.id, start)) });
+  }
   const day = dateOf(url.searchParams.get("day")) ?? today;
-  const [groups, todays, unassigned, reminders, messages, lang, mine] = await Promise.all([
+  const [groups, todays, unassigned, reminders, messages, lang, mine, staff] = await Promise.all([
     listGroups(db, b.id, now),
     sessionsOn(db, b.id, day),
     participants(db, b.id, null, nowIso),
     listReminders(db, b),
-    db.prepare("SELECT m.id, m.text, m.grp, g.name AS grp_name, m.recipients, m.emailed, m.created FROM ws_messages m LEFT JOIN ws_groups g ON g.id = m.grp WHERE m.business = ? ORDER BY m.created DESC LIMIT 20")
-      .bind(b.id).all<{ id: string; text: string; grp: string | null; grp_name: string | null; recipients: number; emailed: number; created: string }>(),
+    db.prepare(`SELECT m.id, m.text, m.grp, g.name AS grp_name, m.course, t.name AS staff_name, m.recipients, m.emailed, m.created
+       FROM ws_messages m LEFT JOIN ws_groups g ON g.id = m.grp LEFT JOIN ws_staff t ON t.id = m.staff WHERE m.business = ? ORDER BY m.created DESC LIMIT 20`)
+      .bind(b.id).all<{ id: string; text: string; grp: string | null; grp_name: string | null; course: string | null; staff_name: string | null; recipients: number; emailed: number; created: string }>(),
     wsLang(db, b),
     getMemberships(db, user.id),
+    listStaff(db, b.id),
   ]);
   return json({
     me: { name: user.name, email: user.email },
@@ -74,6 +83,7 @@ export async function GET(request: Request) {
     role,
     businesses: mine.filter((m) => m.program === "workshops").map((m) => ({ id: m.business, name: m.businessName })),
     groups,
+    staff,
     day,
     sessions: todays,
     unassigned,
@@ -82,6 +92,15 @@ export async function GET(request: Request) {
     today,
     mail: mailReady(env as unknown as MailEnv),
   });
+}
+
+/** The message's audience, checked to belong to this business (a group or instructor of another business is refused). */
+async function checkAudience(db: D1Database, business: string, body: Record<string, unknown>): Promise<Audience | null> {
+  const a = audienceOf(body);
+  if (!a) return null;
+  if (a.kind === "group") return (await groupById(db, business, a.id)) ? a : null;
+  if (a.kind === "staff") return (await staffById(db, business, a.id)) ? a : null;
+  return a;
 }
 
 export async function POST(request: Request) {
@@ -176,19 +195,30 @@ export async function POST(request: Request) {
       return json({ ok: true, ...(await sendLinks(db, mailEnv, b, g, origin, now, only)) });
     }
     case "count": {
-      const g = body.group ? await groupById(db, b.id, body.group) : null;
-      if (body.group && !g) return fail("not_found", 404);
-      return json({ ok: true, ...(await countRecipients(db, b.id, g?.id ?? null)), all: !g });
+      const a = await checkAudience(db, b.id, body);
+      if (!a) return fail("not_found", 404);
+      return json({ ok: true, ...(await countRecipients(db, b.id, a)), all: a.kind === "all" });
     }
     case "message": {
       const text = typeof body.text === "string" ? body.text.replace(/\s+/g, " ").trim().slice(0, 300) : "";
       if (!text) return fail("text_required", 400);
-      const g = body.group ? await groupById(db, b.id, body.group) : null;
-      if (body.group && !g) return fail("not_found", 404);
+      const a = await checkAudience(db, b.id, body);
+      if (!a) return fail("not_found", 404);
       if (!(await allow(db, `ws-msg:${b.id}`, 30, 3600))) return fail("rate_limited", 429);
-      const r = await sendMessage(db, mailEnv, b, g, text, body.email === true, user.id, now);
+      const r = await sendMessage(db, mailEnv, b, a, text, body.email === true, user.id, now);
       if (!r.count) return fail("no_recipients", 404, "Nobody here yet");
       return json({ ok: true, ...r });
+    }
+    case "save_staff": {
+      if (!manager) return fail("forbidden", 403);
+      const r = await saveStaff(db, b.id, typeof body.id === "string" && body.id ? body.id : null, (body.staff ?? {}) as Record<string, unknown>, now);
+      if (r.ok) pushAppleBusiness(db, b.id);
+      return r.ok ? json({ ok: true, id: r.id }) : fail(r.error, r.error === "not_found" ? 404 : 400);
+    }
+    case "remove_staff": {
+      if (!manager) return fail("forbidden", 403);
+      const ok = typeof body.id === "string" && (await removeStaff(db, b.id, body.id, now));
+      return ok ? json({ ok: true }) : fail("not_found", 404);
     }
     case "save_reminder": {
       const r = await saveReminder(db, b.id, typeof body.id === "string" && body.id ? body.id : null, (body.reminder ?? {}) as Record<string, unknown>);

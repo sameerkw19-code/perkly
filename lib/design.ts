@@ -83,6 +83,8 @@ export type Texts = {
   welcome: string; birthday: string;
   /** "We miss you" to a customer who hasn't visited for MISS_YOU_DAYS. Empty: the default wording. */
   missYou: string;
+  /** After a purchase on a balance card: thanks, what was earned and the balance. Empty: the default wording. */
+  purchase: string;
 };
 
 /** Fonts a business can pick. All are free Google Fonts; "system" needs no download. */
@@ -197,6 +199,8 @@ export type Design = {
   birthdayGift: boolean;
   /** "We miss you" to a customer who hasn't visited for MISS_YOU_DAYS (Apple and Google Wallet). Off unless turned on. */
   walletMissYou: boolean;
+  /** After each purchase on a balance card: "thanks, you earned X for your next purchase" (Apple and Google Wallet). Off unless turned on. */
+  walletPurchase: boolean;
   /** Languages the card is shown in, in card order. Set by the business; a language not listed never appears. */
   langs: Lang[];
   texts: Record<Lang, Texts>;
@@ -206,7 +210,7 @@ export type Design = {
   look: CardLook;
 };
 
-export const LIMITS = { title: 40, subtitle: 40, reward: 80, gift: 14, promo: 60, notify: 120, notifyReward: 120, welcome: 120, birthday: 120, missYou: 120 };
+export const LIMITS = { title: 40, subtitle: 40, reward: 80, gift: 14, promo: 60, notify: 120, notifyReward: 120, welcome: 120, birthday: 120, missYou: 120, purchase: 120 };
 /** Days without a visit before the "we miss you" message. */
 export const MISS_YOU_DAYS = 30;
 export const BIRTHDAY_GIFT_DAYS = 7;
@@ -277,7 +281,7 @@ export function cardLang(d: Design, wanted?: string | null): Lang {
 
 /** `lang`: the card's language (English for businesses abroad). */
 export function defaultDesign(b: { name: string; reward: string; color: string }, lang: Lang = "he"): Design {
-  const t = (l: Lang): Texts => ({ title: b.name.slice(0, LIMITS.title), subtitle: "", reward: b.reward.slice(0, LIMITS.reward), gift: GIFT[l], promo: "", notify: "", notifyReward: "", welcome: "", birthday: "", missYou: "" });
+  const t = (l: Lang): Texts => ({ title: b.name.slice(0, LIMITS.title), subtitle: "", reward: b.reward.slice(0, LIMITS.reward), gift: GIFT[l], promo: "", notify: "", notifyReward: "", welcome: "", birthday: "", missYou: "", purchase: "" });
   return {
     v: 1,
     layout: "gradient",
@@ -295,6 +299,7 @@ export function defaultDesign(b: { name: string; reward: string; color: string }
     birthdayApprove: false,
     birthdayGift: false,
     walletMissYou: false,
+    walletPurchase: false,
     progressImage: null,
     langs: [lang],
     texts: Object.fromEntries(CARD_LANGS.map((l) => [l, t(l)])) as Record<Lang, Texts>,
@@ -334,6 +339,7 @@ export function sanitizeDesign(input: unknown, library = false): Design | null {
       welcome: cleanText(t.welcome, LIMITS.welcome),
       birthday: cleanText(t.birthday, LIMITS.birthday),
       missYou: cleanText(t.missYou, LIMITS.missYou),
+      purchase: cleanText(t.purchase, LIMITS.purchase),
     };
   }
   return {
@@ -356,6 +362,7 @@ export function sanitizeDesign(input: unknown, library = false): Design | null {
     birthdayApprove: d.birthdayApprove === true,
     birthdayGift: d.birthdayGift === true,
     walletMissYou: d.walletMissYou === true,
+    walletPurchase: d.walletPurchase === true,
     progressImage: asset(d.progressImage),
     langs: sanitizeLangs(d.langs, library),
     texts,
@@ -440,15 +447,21 @@ export function onColor(hex: string): string {
 export type Check = { level: "ok" | "warn" | "bad" | "info"; key: string; vars?: Record<string, string | number> };
 export type AssetMeta = { id: string; width: number; height: number };
 
-/** Checks shown in the editor. The server refuses to publish while any check is "bad". */
-export function designChecks(d: Design, assets: AssetMeta[]): Check[] {
+/**
+ * Checks shown in the editor. The server refuses to publish while any check is "bad".
+ * `card`: what the kind of card uses (lib/program-fields.ts). A card without stamps skips the stamp checks, and one
+ * without a reward (a balance card, a library) doesn't need the reward text.
+ */
+export function designChecks(d: Design, assets: AssetMeta[], card: { stamps?: boolean; reward?: boolean } = {}): Check[] {
+  const usesStamps = card.stamps !== false;
+  const usesReward = card.reward !== false;
   const out: Check[] = [];
   // With a gradient the text sits on both colors, so the weaker one counts.
   const backs = d.layout === "gradient" ? [d.colors.bg, d.look.bg2] : [d.colors.bg];
   const text = Math.min(...backs.map((b) => contrast(d.colors.fg, b)));
   out.push({ level: text >= 4.5 ? "ok" : text >= 3 ? "warn" : "bad", key: text >= 4.5 ? "chkTextOk" : text >= 3 ? "chkTextWarn" : "chkTextBad", vars: { r: text.toFixed(1) } });
   const stamp = Math.min(...backs.map((b) => contrast(d.colors.stamp, b)));
-  out.push({ level: stamp >= 3 ? "ok" : stamp >= 1.6 ? "warn" : "bad", key: stamp >= 3 ? "chkStampOk" : "chkStampWarn", vars: { r: stamp.toFixed(1) } });
+  if (usesStamps) out.push({ level: stamp >= 3 ? "ok" : stamp >= 1.6 ? "warn" : "bad", key: stamp >= 3 ? "chkStampOk" : "chkStampWarn", vars: { r: stamp.toFixed(1) } });
 
   const meta = (id: string | null) => (id ? assets.find((a) => a.id === id) : undefined);
   const logo = meta(d.logo);
@@ -466,8 +479,8 @@ export function designChecks(d: Design, assets: AssetMeta[]): Check[] {
   const wallet = meta(d.walletHero);
   if (d.walletHero && !wallet) out.push({ level: "bad", key: "chkMissingImage" });
   else if (wallet && wallet.width < IMAGE_MIN.wallet) out.push({ level: "warn", key: "chkWalletSmall", vars: { w: wallet.width } });
-  if (d.stamp.icon === "logo" && !d.logo) out.push({ level: "bad", key: "chkStampLogoMissing" });
-  if (d.stamp.icon === "image") {
+  if (usesStamps && d.stamp.icon === "logo" && !d.logo) out.push({ level: "bad", key: "chkStampLogoMissing" });
+  if (usesStamps && d.stamp.icon === "image") {
     const img = meta(d.stamp.image);
     if (!img) out.push({ level: "bad", key: "chkStampImageMissing" });
     else if (Math.min(img.width, img.height) < IMAGE_MIN.stamp) out.push({ level: "warn", key: "chkStampImageSmall" });
@@ -475,7 +488,7 @@ export function designChecks(d: Design, assets: AssetMeta[]): Check[] {
 
   // Only the languages the business picked are checked. Other languages are not shown anywhere.
   const langs = d.langs;
-  const missing = langs.filter((l) => !d.texts[l].title || !d.texts[l].reward);
+  const missing = langs.filter((l) => !d.texts[l].title || (usesReward && !d.texts[l].reward));
   if (missing.length) for (const l of missing) out.push({ level: "bad", key: "chkMissingText", vars: { l } });
   else out.push({ level: "ok", key: "chkAllLangs" });
   if (langs.some((l) => d.texts[l].title.length > WALLET_LIMITS.title || d.texts[l].reward.length > WALLET_LIMITS.reward)) {
@@ -507,6 +520,7 @@ export function textsFor(d: Design, lang: Lang): Texts {
     welcome: d.texts[l].welcome ?? "",
     birthday: d.texts[l].birthday ?? "",
     missYou: d.texts[l].missYou ?? "",
+    purchase: d.texts[l].purchase ?? "",
   };
 }
 
@@ -519,7 +533,9 @@ export type StampNotice =
   | { kind: "birthday"; name: string; gift: boolean }
   | { kind: "missyou"; name: string; program?: string }
   /** A message the business scheduled for a special day; `text` is its own wording. */
-  | { kind: "special"; name: string; text: string };
+  | { kind: "special"; name: string; text: string }
+  /** A purchase on a balance card: `earned` and `balance` are already written as money ("₪4.50"). */
+  | { kind: "purchase"; name: string; earned: string; balance: string };
 
 /** Whether the business turned on this kind of notification. Special days are always sent: the business scheduled them. */
 export function noticeOn(d: Design, kind: StampNotice["kind"]): boolean {
@@ -527,6 +543,7 @@ export function noticeOn(d: Design, kind: StampNotice["kind"]): boolean {
   if (kind === "welcome") return d.walletWelcome;
   if (kind === "birthday") return d.walletBirthday;
   if (kind === "missyou") return d.walletMissYou;
+  if (kind === "purchase") return d.walletPurchase;
   return true;
 }
 
@@ -635,6 +652,16 @@ export const NOTICE_DEFAULTS: Record<Lang, { one: string; many: string; reward: 
   fr: { one: "Merci pour votre achat chez {business} ! Tampon ajouté, plus que {left} avant : {reward}", many: "Merci pour votre achat chez {business} ! {added} tampons ajoutés, plus que {left} avant : {reward}", reward: "🎉 Récompense chez {business} : {reward} ! À utiliser lors de votre prochaine visite" },
 };
 
+/** Default wording after a purchase on a balance card. {earned} and {balance} are filled in as money. */
+export const PURCHASE_DEFAULTS: Record<Lang, string> = {
+  he: "תודה שקנית ב{business}! צברת {earned} לקנייה הבאה. היתרה שלך: {balance}",
+  ar: "شكراً لشرائك من {business}! جمعت {earned} للشراء القادم. رصيدك: {balance}",
+  en: "Thanks for shopping at {business}! You earned {earned} for your next purchase. Your balance: {balance}",
+  ru: "Спасибо за покупку в {business}! Вы накопили {earned} на следующую покупку. Баланс: {balance}",
+  de: "Danke für deinen Einkauf bei {business}! Du hast {earned} für den nächsten Einkauf gesammelt. Guthaben: {balance}",
+  fr: "Merci pour votre achat chez {business} ! Vous avez cumulé {earned} pour votre prochain achat. Solde : {balance}",
+};
+
 /** The notification text in one language: the business's own wording, or the default. */
 export function noticeText(texts: Texts, lang: Lang, notice: StampNotice): string {
   const d = NOTICE_DEFAULTS[lang] ?? NOTICE_DEFAULTS.en;
@@ -644,6 +671,7 @@ export function noticeText(texts: Texts, lang: Lang, notice: StampNotice): strin
     : notice.kind === "birthday" ? texts.birthday || noticeDefault(lang, "birthday", notice.gift)
     : notice.kind === "missyou" ? texts.missYou || noticeDefault(lang, "missyou", false, notice.program)
     : notice.kind === "special" ? notice.text
+    : notice.kind === "purchase" ? texts.purchase || (PURCHASE_DEFAULTS[lang] ?? PURCHASE_DEFAULTS.en)
     : texts.notify || (notice.added === 1 ? d.one : d.many);
   const name = notice.name.trim().split(/\s+/)[0] ?? "";
   const vars: Record<string, string> = {
@@ -652,9 +680,11 @@ export function noticeText(texts: Texts, lang: Lang, notice: StampNotice): strin
     reward: texts.reward,
     business: texts.title,
     name,
+    earned: notice.kind === "purchase" ? notice.earned : "",
+    balance: notice.kind === "purchase" ? notice.balance : "",
   };
   return template
-    .replace(/\{(added|left|reward|business|name)\}/g, (_, k: string) => vars[k])
+    .replace(/\{(added|left|reward|business|name|earned|balance)\}/g, (_, k: string) => vars[k])
     .replace(/\s+([,،!.])/g, "$1")
     .replace(/([,،])(?=[!.])/g, "")
     .replace(/^[,،]\s*/, "")

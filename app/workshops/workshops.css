@@ -30,8 +30,55 @@
 .wsk-attend .trv-seg button.wsk-absent { background: #C2362B; }
 .wsk-unassigned { margin-top: 18px; }
 .wsk-date { width: auto !important; }
+/* The weekly calendar: seven day columns, each session a block in its instructor's color (--c). */
+.wsk-week-bar { flex-wrap: wrap; gap: 10px; }
+.wsk-week-bar select { width: auto !important; min-height: 42px; }
+.wsk-week-nav { display: flex; gap: 6px; }
+.wsk-week-nav .trv-btn-soft { min-width: 44px; min-height: 42px; font-size: 18px; }
+.wsk-legend { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13.5px; color: var(--tv-muted); }
+.wsk-legend li, .wsk-staff { display: inline-flex; align-items: center; gap: 6px; }
+.wsk-legend i, .wsk-staff i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.wsk-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: start; }
+.wsk-wday { background: #FBFAFF; border: 1px solid var(--tv-line); border-radius: 16px; padding: 8px; min-width: 0; min-height: 120px; }
+.wsk-wday.is-today { border-color: var(--tv-purple); box-shadow: 0 0 0 2px #E9E2FF; }
+.wsk-wday-head { margin: 0 0 8px; display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 14px; font-weight: 800; color: var(--tv-ink); }
+.wsk-wday-head small { color: var(--tv-muted); font-weight: 600; }
+.wsk-wday-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.wsk-block { --c: #94A3B8; background: #fff; border: 1px solid var(--tv-line); border-inline-start: 5px solid var(--c); border-radius: 12px; overflow: hidden; }
+.wsk-block.is-off { opacity: .55; }
+.wsk-block.is-off b { text-decoration: line-through; }
+.wsk-block-head { all: unset; box-sizing: border-box; width: 100%; display: grid; gap: 1px; padding: 8px 10px; cursor: pointer; text-align: start; }
+.wsk-block-head:focus-visible { outline: 3px solid var(--tv-purple); outline-offset: -3px; }
+.wsk-block-head b { font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+.wsk-block-head small { font-size: 12px; color: var(--tv-muted); overflow-wrap: anywhere; }
+.wsk-block-time { font-size: 12.5px; font-weight: 800; color: var(--c); filter: brightness(.8); }
+.wsk-block-body { border-top: 1px solid #F0EEF7; padding: 8px 10px 10px; display: grid; gap: 8px; }
+.wsk-names { margin: 0; padding-inline-start: 18px; font-size: 13px; display: grid; gap: 2px; max-height: 220px; overflow-y: auto; }
+.wsk-block-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.wsk-block-acts .trv-btn, .wsk-block-acts .trv-btn-soft { min-height: 38px; padding: 6px 12px; font-size: 13.5px; }
+
+/* The team. */
+.wsk-team { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.wsk-member { --c: #7C5CFF; border-top: 5px solid var(--c); display: grid; gap: 10px; align-content: start; min-width: 0; }
+.wsk-member-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.wsk-member-head > span:nth-child(2) { display: grid; min-width: 0; }
+.wsk-swatch { width: 14px; height: 14px; border-radius: 50%; background: var(--c); flex: none; }
+.wsk-member-acts { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+.wsk-load { margin: 0; font-weight: 700; color: var(--tv-ink); }
+.wsk-member-groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.wsk-member-groups li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; border-bottom: 1px solid #F0EEF7; padding-bottom: 6px; font-size: 14px; }
+.wsk-member-groups li > span:last-child { margin-inline-start: auto; color: var(--tv-muted); }
+.wsk-staff-form { margin: 12px 0; }
+.wsk-orphans { margin-top: 12px; }
+@media (max-width: 1100px) {
+  .wsk-week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 @media (max-width: 860px) {
   .wsk-people li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .wsk-week { grid-template-columns: minmax(0, 1fr); }
+  .wsk-wday { min-height: 0; }
+  .wsk-wday.is-empty { display: none; }
+  .wsk-team { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 520px) {
   .wsk-people li { grid-template-columns: minmax(0, 1fr); }

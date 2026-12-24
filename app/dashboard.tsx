@@ -44,6 +44,7 @@ import { AWAY_DAYS, daysSince, isAway, STAMPS_AT_ONCE } from "../lib/visits";
 import { OPEN_DEFAULT, parseOpenHours, type OpenHours } from "../lib/open-hours";
 import { weekChange } from "../lib/weekly";
 import { Brand } from "../components/brand";
+import { programFields } from "../lib/program-fields";
 
 type Role = "owner" | "staff";
 type Business = { id: string; name: string; reward: string; target: number; color: string; join_code: string | null; staff_adjust?: number; reward_mode?: "bank" | "block"; reward_expiry_days?: number; birthdays?: number; social?: Social; program?: "stamps" | "cashback" | "average" | "appointments" | "library" | SimpleProgram; cashback_bp?: number; cashback_min?: number; currency?: string; avg_cap?: number; pos_only?: number; near_text?: string | null; near_text_evening?: string | null; near_morning_from?: number; near_evening_from?: number; referral_stamps?: number; report_email?: number; appt_extra?: "none" | "stamps" | "points" | "cashback"; appt_points?: number; work_hours?: string | null; open_hours?: string | null; appt_slot?: number; services?: string | null; loan_days?: number; loan_ext_days?: number; loan_max_ext?: number;
@@ -706,7 +707,7 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
               <div className="page-head"><div><h1>{t("design")}</h1><p className="muted">{t("designNoBalance")}</p></div></div>
               <CardEditor key={b.id + ":" + data.editor.publishedVersion} businessId={b.id} target={b.target} editor={data.editor} t={t} lang={lang} notify={notify} reload={load}
                 paid={!!data.access?.ok && !data.access.free} upgradeHref={`/start?b=${encodeURIComponent(b.id)}`} specialDays={isOwner || manage}
-                cashback={b.program === "cashback" ? { bp: b.cashback_bp ?? 200, currency: b.currency === "USD" ? "USD" : "ILS" } : null} average={b.program === "average"} appointments={b.program === "appointments"} library={b.program === "library"} simple={isSimple(b.program) ? { program: b.program, settings: { club_pct: b.club_pct, coupon_until: b.coupon_until, reward: b.reward } } : undefined} currency={b.currency === "USD" ? "USD" : "ILS"} program={b.program} />
+                cashback={b.program === "cashback" ? { bp: b.cashback_bp ?? 200, currency: b.currency === "USD" ? "USD" : "ILS" } : null} average={b.program === "average"} appointments={b.program === "appointments"} library={b.program === "library"} simple={isSimple(b.program) ? { program: b.program, settings: { club_pct: b.club_pct, coupon_until: b.coupon_until, reward: b.reward } } : undefined} currency={b.currency === "USD" ? "USD" : "ILS"} program={b.program} balanceMessages={b.program === "cashback" || (b.program === "appointments" && b.appt_extra === "cashback")} apptExtra={b.appt_extra} />
             </>
           )}
 
@@ -750,7 +751,7 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
                   const r = await call({ action: "update_business", ...values });
                   if (r) { notify(t("saved")); load(); }
                 }} />
-                <p className="form-hint">{t("targetNote")}</p>
+                {programFields(b.program, b.appt_extra).target && <p className="form-hint">{t("targetNote")}</p>}
               </section>
               <section className="panel join-panel">
                 <div className="section-head"><h2><QrCode size={18} /> {t("joinQr")}</h2></div>
@@ -775,7 +776,7 @@ export default function Dashboard({ mode }: { mode?: "library" } = {}) {
               <Branches branches={data.branches ?? []} t={t} busy={busy} call={call} reload={load} />
               <OpenHoursPanel business={b} t={t} busy={busy} call={call} reload={load} notify={notify} />
               <NearText business={b} t={t} lang={lang} busy={busy} call={call} reload={load} />
-              <Referral business={b} t={t} busy={busy} call={call} reload={load} />
+              {programFields(b.program, b.appt_extra).referral && <Referral business={b} t={t} busy={busy} call={call} reload={load} />}
               <section className="panel">
                 <button className="btn soft" onClick={() => setModal({ type: "business" })}><Store size={16} />{t("newBusiness")}</button>
               </section>
@@ -1083,14 +1084,14 @@ function BusinessForm({ t, busy, initial, submitLabel, onSubmit, onInvalid }: {
   onSubmit: (v: { name: string; reward: string; target: number; color: string; staffAdjust?: boolean; birthdays?: boolean; rewardMode?: string; rewardExpiryDays?: number; social?: Social; program?: string; cashbackBp?: number; cashbackMin?: number; avgCap?: number }) => void;
   onInvalid?: (message: string) => void;
 }) {
+  // The kind of card picked in the form (stamps, balance or average can be switched here; the others are fixed):
+  // only the fields that kind uses are shown. Hidden fields keep their saved values.
+  const [prog, setProg] = useState<string>(initial?.program ?? "stamps");
+  const fields = programFields(initial ? prog : "stamps", initial?.appt_extra);
   return (
     <form className="stack-form" onChange={(e) => {
-      // The average card allows longer rounds (up to 50 purchases); stamp cards stop at 30.
       const el = e.target as unknown as HTMLInputElement;
-      if (el.name === "program") {
-        const field = e.currentTarget.elements.namedItem("target") as HTMLInputElement | null;
-        if (field) field.max = el.value === "average" ? "50" : "30";
-      }
+      if (el.name === "program") setProg(el.value);
     }} onSubmit={(e) => {
       e.preventDefault();
       const form = e.currentTarget;
@@ -1107,48 +1108,61 @@ function BusinessForm({ t, busy, initial, submitLabel, onSubmit, onInvalid }: {
         social = checked.value;
       }
       onSubmit({
-        name: String(f.get("name")), reward: String(f.get("reward")), target: Number(f.get("target")), color: String(f.get("color")),
+        name: String(f.get("name")), reward: String(f.get("reward") ?? initial?.reward ?? ""), target: Number(f.get("target") ?? initial?.target), color: String(f.get("color")),
         ...(initial ? {
-          staffAdjust: f.get("staffAdjust") === "on", birthdays: f.get("birthdays") === "on", rewardMode: String(f.get("rewardMode")), rewardExpiryDays: Number(f.get("rewardExpiryDays")), social,
-          program: String(f.get("program") || "stamps"), cashbackBp: Math.round(Number(f.get("cashbackPct")) * 100), cashbackMin: Math.round(Number(f.get("cashbackMin") || 0) * 100),
-          avgCap: Math.round(Number(f.get("avgCap") || 0) * 100),
+          staffAdjust: f.get("staffAdjust") === "on", birthdays: f.get("birthdays") === "on", social,
+          // Fields the card doesn't use aren't in the form: their saved values are sent back unchanged.
+          rewardMode: String(f.get("rewardMode") ?? initial.reward_mode ?? "bank"), rewardExpiryDays: Number(f.get("rewardExpiryDays") ?? initial.reward_expiry_days ?? 0),
+          // Only stamps, balance and average can be switched here; any other card keeps its kind.
+          program: fields.chooser ? String(f.get("program") || "stamps") : initial.program,
+          cashbackBp: f.has("cashbackPct") ? Math.round(Number(f.get("cashbackPct")) * 100) : initial.cashback_bp,
+          cashbackMin: f.has("cashbackMin") ? Math.round(Number(f.get("cashbackMin") || 0) * 100) : initial.cashback_min,
+          avgCap: f.has("avgCap") ? Math.round(Number(f.get("avgCap") || 0) * 100) : initial.avg_cap,
         } : {}),
       });
     }}>
       <label>{t("businessName")}<input name="name" required maxLength={80} defaultValue={initial?.name} /></label>
-      <label>{t("rewardText")}<input name="reward" required maxLength={160} defaultValue={initial?.reward ?? ""} /></label>
+      {fields.reward && <label>{t("rewardText")}<input name="reward" required maxLength={160} defaultValue={initial?.reward ?? ""} /></label>}
       <div className="form-row">
-        <label>{t("target")}<input name="target" type="number" min={2} max={initial?.program === "average" ? 50 : 30} required defaultValue={initial?.target ?? 9} /></label>
+        {fields.target && <label>{t("target")}<input name="target" type="number" min={2} max={prog === "average" ? 50 : 30} required defaultValue={initial?.target ?? 9} /></label>}
         <label>{t("color")}<input name="color" type="color" defaultValue={initial?.color ?? "#7558E8"} /></label>
       </div>
       {initial && (
         <>
-          <fieldset className="mode-set">
-            <legend>{t("programLabel")}</legend>
-            <label className="check"><input type="radio" name="program" value="stamps" defaultChecked={initial.program !== "cashback"} /><span>{t("programStamps")}</span></label>
-            <label className="check"><input type="radio" name="program" value="cashback" defaultChecked={initial.program === "cashback"} /><span>{t("programCashback")}</span></label>
-            <label className="check"><input type="radio" name="program" value="average" defaultChecked={initial.program === "average"} /><span>{t("programAverage")}</span></label>
-            <div className="form-row">
-              <label>{t("cashbackPct")}<input name="cashbackPct" type="number" inputMode="decimal" min={0.1} max={50} step={0.1} required dir="ltr" defaultValue={(initial.cashback_bp ?? 200) / 100} /></label>
-              <label>{t("cashbackMin")}<input name="cashbackMin" type="number" inputMode="decimal" min={0} step={0.01} dir="ltr" defaultValue={(initial.cashback_min ?? 0) / 100} /></label>
-            </div>
-            <label>{t("avgCap")}<input name="avgCap" type="number" inputMode="decimal" min={0} step={0.01} dir="ltr" defaultValue={(initial.avg_cap ?? 0) / 100} /></label>
-            <small className="form-hint">{t("programHint")}</small>
-          </fieldset>
-          <fieldset className="mode-set">
-            <legend>{t("rewardModeLabel")}</legend>
-            <label className="check"><input type="radio" name="rewardMode" value="bank" defaultChecked={initial.reward_mode !== "block"} /><span>{t("modeBank")}</span></label>
-            <label className="check"><input type="radio" name="rewardMode" value="block" defaultChecked={initial.reward_mode === "block"} /><span>{t("modeBlock")}</span></label>
-            <small className="form-hint">{t("modeSwitchNote")}</small>
-          </fieldset>
-          <label>{t("expiryLabel")}
-            <select name="rewardExpiryDays" defaultValue={String(initial.reward_expiry_days ?? 0)}>
-              <option value="0">{t("expiryNone")}</option>
-              {[30, 60, 90, 180, 365].map((d) => <option key={d} value={d}>{t("expiryDays", { n: d })}</option>)}
-            </select>
-            <small className="form-hint">{t("expiryNote")}</small>
-          </label>
-          <label className="check"><input type="checkbox" name="staffAdjust" defaultChecked={!!initial.staff_adjust} /><span>{t("staffAdjustSetting")}</span></label>
+          {fields.chooser && (
+            <fieldset className="mode-set">
+              <legend>{t("programLabel")}</legend>
+              <label className="check"><input type="radio" name="program" value="stamps" defaultChecked={prog === "stamps"} /><span>{t("programStamps")}</span></label>
+              <label className="check"><input type="radio" name="program" value="cashback" defaultChecked={prog === "cashback"} /><span>{t("programCashback")}</span></label>
+              <label className="check"><input type="radio" name="program" value="average" defaultChecked={prog === "average"} /><span>{t("programAverage")}</span></label>
+              {prog === "cashback" && (
+                <div className="form-row">
+                  <label>{t("cashbackPct")}<input name="cashbackPct" type="number" inputMode="decimal" min={0.1} max={50} step={0.1} required dir="ltr" defaultValue={(initial.cashback_bp ?? 200) / 100} /></label>
+                  <label>{t("cashbackMin")}<input name="cashbackMin" type="number" inputMode="decimal" min={0} step={0.01} dir="ltr" defaultValue={(initial.cashback_min ?? 0) / 100} /></label>
+                </div>
+              )}
+              {prog === "average" && <label>{t("avgCap")}<input name="avgCap" type="number" inputMode="decimal" min={0} step={0.01} dir="ltr" defaultValue={(initial.avg_cap ?? 0) / 100} /></label>}
+              <small className="form-hint">{t(prog === "cashback" ? "programHintCb" : prog === "average" ? "programHintAvg" : "programHintStamps")}</small>
+            </fieldset>
+          )}
+          {fields.rewardMode && (
+            <fieldset className="mode-set">
+              <legend>{t("rewardModeLabel")}</legend>
+              <label className="check"><input type="radio" name="rewardMode" value="bank" defaultChecked={initial.reward_mode !== "block"} /><span>{t("modeBank")}</span></label>
+              <label className="check"><input type="radio" name="rewardMode" value="block" defaultChecked={initial.reward_mode === "block"} /><span>{t("modeBlock")}</span></label>
+              <small className="form-hint">{t("modeSwitchNote")}</small>
+            </fieldset>
+          )}
+          {fields.expiry && (
+            <label>{t("expiryLabel")}
+              <select name="rewardExpiryDays" defaultValue={String(initial.reward_expiry_days ?? 0)}>
+                <option value="0">{t("expiryNone")}</option>
+                {[30, 60, 90, 180, 365].map((d) => <option key={d} value={d}>{t("expiryDays", { n: d })}</option>)}
+              </select>
+              <small className="form-hint">{t("expiryNote")}</small>
+            </label>
+          )}
+          <label className="check"><input type="checkbox" name="staffAdjust" defaultChecked={!!initial.staff_adjust} /><span>{t(prog === "cashback" ? "staffAdjustSettingCb" : "staffAdjustSetting")}</span></label>
           <label className="check"><input type="checkbox" name="birthdays" defaultChecked={initial.birthdays !== 0} /><span>{t("birthdaysSetting")}</span></label>
           <small className="form-hint">{t("birthdaysSettingHint")}</small>
           <fieldset className="mode-set social-set">
